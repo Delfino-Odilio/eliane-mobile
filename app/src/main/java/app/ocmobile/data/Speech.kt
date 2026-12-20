@@ -116,15 +116,23 @@ object Speech {
      * Settings), at a normal pitch and pace. The engine's default voice is often its oldest, flattest one,
      * which is what made reading sound robotic.
      */
-    fun applyVoice(tts: android.speech.tts.TextToSpeech, text: String, pitch: Float = 1f) {
+    /** Returns a plain-words problem ("" when fine) so the voice screen can show why she is mute. */
+    fun applyVoice(tts: android.speech.tts.TextToSpeech, text: String, pitch: Float = 1f): String {
         val loc = ttsLocale(text)
+        var problem = ""
         // if the engine has no data for that locale, fall back to the speech language instead of
         // silently speaking with whatever voice was set before
-        if (tts.setLanguage(loc) < android.speech.tts.TextToSpeech.LANG_AVAILABLE) tts.language = Locale.forLanguageTag(tag())
+        val lang = runCatching { tts.setLanguage(loc) }.getOrDefault(android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED)
+        if (lang < android.speech.tts.TextToSpeech.LANG_AVAILABLE) {
+            problem = "sem voz ${loc.toLanguageTag()} instalada no motor Android"
+            runCatching { tts.language = Locale.forLanguageTag(tag()) }
+        }
         // the most natural voice, or one of the two offered after it; any other voice picked before falls back to the first
-        voicesFor(tts, loc).let { vs -> (vs.take(3).firstOrNull { it.name == Graph.prefs.ttsVoice } ?: vs.firstOrNull())?.let { tts.voice = it } }
-        tts.setPitch(pitch)
-        tts.setSpeechRate(1f)
+        runCatching {
+            voicesFor(tts, loc).let { vs -> (vs.take(3).firstOrNull { it.name == Graph.prefs.ttsVoice } ?: vs.firstOrNull())?.let { tts.voice = it } }
+        }
+        runCatching { tts.setPitch(pitch); tts.setSpeechRate(1f) }
+        return problem
     }
 
     /**

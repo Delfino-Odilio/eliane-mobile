@@ -575,7 +575,7 @@ private fun ElevenLabsSection() {
     var loading by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     Txt("Voz ElevenLabs (feminina)", Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp), size = 17.sp)
-    Txt("Cole sua chave da ElevenLabs: ela fala com voz feminina natural em português. Precisa de internet e consome créditos da sua conta; sem chave ou sem internet, usa a voz do Android. A chave fica só neste celular.",
+    Txt("A voz feminina padrão já vem escolhida; falta só a sua chave. Cole sua chave da ElevenLabs: ela fala com voz feminina natural em português. Precisa de internet e consome créditos da sua conta; sem chave ou sem internet, usa a voz do Android. A chave fica só neste celular — cada usuário cola a sua, nenhuma chave vem embutida no app.",
         Modifier.padding(horizontal = 24.dp, vertical = 6.dp), size = 14.sp, color = c.textDim, lineHeight = 20.sp)
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -587,6 +587,23 @@ private fun ElevenLabsSection() {
     Box(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
         OcTextField(key, { key = it; prefs.elevenKey = it.trim() }, placeholder = "Chave API da ElevenLabs (sk_…)", password = true, mono = true)
     }
+    SettingsRow("Testar voz agora", subtitle = "Ela fala uma frase de teste e mostra o erro se houver", icon = Ic.Volume, onClick = {
+        val ctx = Graph.app
+        note = "Testando…"
+        scope.launch {
+            val sample = "Oi, eu sou a Eliane. Minha voz está funcionando."
+            val spoke = if (app.ocmobile.data.ElevenLabs.enabled)
+                runCatching { app.ocmobile.data.ElevenLabs.speak(ctx, listOf(sample)) }.getOrDefault(false) else false
+            note = when {
+                spoke -> "Voz ElevenLabs funcionando (${app.ocmobile.data.ElevenLabs.voiceName})."
+                app.ocmobile.data.ElevenLabs.enabled -> {
+                    Speaker.toggle(ctx, sample)
+                    "ElevenLabs não falou: ${app.ocmobile.data.ElevenLabs.lastError.ifBlank { "erro desconhecido" }}. Testando a voz do Android…"
+                }
+                else -> { Speaker.toggle(ctx, sample); "Sem chave ElevenLabs: testando a voz do Android. Cole sua chave acima para a voz feminina natural." }
+            }
+        }
+    })
     SettingsRow("Carregar vozes da minha conta", subtitle = if (loading) "Carregando…" else "Lista as vozes femininas para escolher", icon = Ic.Waveform, onClick = {
         if (!loading) {
             loading = true; note = ""

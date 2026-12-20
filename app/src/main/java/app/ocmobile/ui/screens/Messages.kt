@@ -333,7 +333,14 @@ object Speaker {
             speaking = true; val g = ++gen
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
                 val spoke = runCatching { app.ocmobile.data.ElevenLabs.speak(ctx, parts) }.getOrDefault(false)
-                if (gen == g) { speaking = false; if (!spoke) toggleAndroid(ctx, text) }
+                if (gen == g) {
+                    speaking = false
+                    if (!spoke) {
+                        app.ocmobile.data.ElevenLabs.lastError.takeIf { it.isNotBlank() }
+                            ?.let { Graph.chats.toasts.tryEmit("$it — usando a voz do Android.") }
+                        toggleAndroid(ctx, text)
+                    }
+                }
             }
             return
         }
@@ -355,6 +362,12 @@ object Speaker {
                 if (i == parts.lastIndex) lastQueued = ok
             }
             speaking = lastQueued
+            if (!lastQueued) {
+                // engine refused (usually no voice data for the language): reset it so the
+                // next tap recreates it, and say why instead of staying mute
+                Graph.chats.toasts.tryEmit("A voz do Android recusou falar. Confira Configurações do Android → Saída de texto para voz (instale a voz em português), ou cole sua chave ElevenLabs em Configurações → Voz.")
+                runCatching { tts?.shutdown() }; tts = null; ready = false
+            }
         }
         if (ready) go() else tts = android.speech.tts.TextToSpeech(ctx.applicationContext) { st ->
             if (st == android.speech.tts.TextToSpeech.SUCCESS) {

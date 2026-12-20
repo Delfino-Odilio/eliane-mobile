@@ -143,7 +143,8 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
         }
         val clean = text.replace(Regex("```[\\s\\S]*?```"), " code omitted. ").replace(Regex("[`*#>_|\\[\\]]"), "").replace(Regex("\\((/|https?://)[^)]*\\)"), "").take(2500) // i18n-ignore
         // the mascot speaks only a touch higher: raising the pitch more made any voice sound synthetic
-        app.ocmobile.data.Speech.applyVoice(t, clean, pitch = if (cloud) 1.06f else 1f)
+        val voiceProblem = app.ocmobile.data.Speech.applyVoice(t, clean, pitch = if (cloud) 1.06f else 1f)
+        if (voiceProblem.isNotBlank()) { ttsState = voiceProblem; lastError = voiceProblem }
         talk = Talk.Speaking
         // sentence-sized pieces: one giant utterance gets cut off mid-reply by several TTS engines
         val parts = app.ocmobile.data.Speech.chunks(clean)
@@ -155,8 +156,14 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             val ok = t.speak(part, mode, null, if (i == parts.lastIndex) "voice-$gen" else "voice-$gen-$i") == TextToSpeech.SUCCESS
             if (i == parts.lastIndex) lastQueued = ok
         }
-        // if the last piece didn't queue, its done-callback never comes: don't stay Speaking forever
-        if (!lastQueued) { talk = Talk.Idle; listenNext(); return }
+        // if the last piece didn't queue, its done-callback never comes: don't stay Speaking forever.
+        // Say why instead of going mute: engine refusing usually means no voice data for the language.
+        if (!lastQueued) {
+            lastError = "voz Android recusou falar"
+            ttsState = "erro ao falar — confira Configurações do Android → Saída de texto para voz (instale a voz em português)"
+            caption = "Não consegui falar com a voz do Android. Confira a saída de texto para voz do aparelho, ou cole sua chave ElevenLabs em Configurações → Voz."
+            talk = Talk.Idle; listenNext(); return
+        }
         // watchdog: some engines drop the done-callback (network voice, engine death) — after a
         // generous estimate of the speaking time, hand the mic back instead of freezing
         scope.launch {
@@ -179,7 +186,12 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             scope.launch {
                 val spoke = runCatching { app.ocmobile.data.ElevenLabs.speak(ctx, parts) }.getOrDefault(false)
                 if (disposed || speechGen != gen) return@launch
-                if (spoke) { talk = Talk.Idle; listenNext() } else speakAndroid(text)
+                if (spoke) { talk = Talk.Idle; listenNext() } else {
+                    // visible reason + Android voice takes over: never mute
+                    val why = app.ocmobile.data.ElevenLabs.lastError
+                    if (why.isNotBlank()) { lastError = why; ttsState = "$why · usando voz Android" }
+                    speakAndroid(text)
+                }
             }
             // watchdog like the Android path: a stuck request must hand the mic back
             scope.launch {
@@ -307,6 +319,13 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             if (disposed) { tts?.shutdown(); return@TextToSpeech }
             if (st == TextToSpeech.SUCCESS) {
                 ttsReady = true; ttsState = "pronta"
+                runCatching {
+                    tts?.setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
+                    )
+                }
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     // only the current reply's last piece hands the mic back; callbacks from an
                     // interrupted/flushed reply used to restart listening a second time
@@ -317,7 +336,10 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                     override fun onStart(id: String?) {}
                     override fun onDone(id: String?) = finished(id)
                     @Deprecated("api") override fun onError(id: String?) = finished(id)
-                    override fun onError(id: String?, errorCode: Int) = finished(id)
+                    override fun onError(id: String?, errorCode: Int) {
+                        if (id == "voice-$speechGen") { lastError = "voz Android erro $errorCode"; ttsState = "erro ao falar ($errorCode)" }
+                        finished(id)
+                    }
                     override fun onStop(id: String?, interrupted: Boolean) = finished(id)
                 })
                 val pending = pendingSpeech; pendingSpeech = null
