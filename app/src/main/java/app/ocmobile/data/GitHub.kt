@@ -144,6 +144,21 @@ object GitHub {
         state.value = State.Idle
     }
 
+    /** Confere se o gh dentro do Ubuntu continua logado de verdade (token válido). */
+    suspend fun verify(): Boolean {
+        if (!signedIn) return false
+        val out = StringBuilder()
+        val rc = runCatching {
+            Graph.runtime.runGuest(listOf("/bin/bash", "-lc", "gh api user --jq .login"), timeoutSec = 60) { out.appendLine(it) }
+        }.getOrDefault(-1)
+        val login = out.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+        if (rc == 0 && !login.isNullOrBlank()) {
+            if (login != Graph.prefs.githubLogin) Graph.prefs.githubLogin = login
+            return true
+        }
+        return false
+    }
+
     /** Who commits are signed by now (from the environment's git config). */
     suspend fun gitIdentity(): Pair<String, String>? {
         val out = StringBuilder()
