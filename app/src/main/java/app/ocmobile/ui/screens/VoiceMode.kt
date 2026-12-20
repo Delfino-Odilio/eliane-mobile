@@ -124,32 +124,6 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     // in the cloud look the voice is the cloud's: a little higher
     val cloud = Oc.look.id == "cloud" || forceCloud
 
-    fun speak(text: String) {
-        val t = tts
-        if (!speaker || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
-        // ElevenLabs female voice when the user pasted their key (Settings → Voice); any failure
-        // (no internet, bad key, no credits) falls back to the Android TTS below, never mute
-        if (app.ocmobile.data.ElevenLabs.enabled) {
-            val clean = text.replace(Regex("```[\\s\\S]*?```"), " code omitted. ").replace(Regex("[`*#>_|\\[\\]]"), "").replace(Regex("\\((/|https?://)[^)]*\\)"), "").take(2500) // i18n-ignore
-            val parts = app.ocmobile.data.Speech.chunks(clean)
-            if (parts.isEmpty()) { talk = Talk.Idle; listenNext(); return }
-            talk = Talk.Speaking; ttsState = "ElevenLabs · ${app.ocmobile.data.ElevenLabs.voiceName}"
-            val gen = ++speechGen
-            scope.launch {
-                val spoke = runCatching { app.ocmobile.data.ElevenLabs.speak(ctx, parts) }.getOrDefault(false)
-                if (disposed || speechGen != gen) return@launch
-                if (spoke) { talk = Talk.Idle; listenNext() } else speakAndroid(text)
-            }
-            // watchdog like the Android path: a stuck request must hand the mic back
-            scope.launch {
-                delay(20_000L + parts.sumOf { it.length } * 160L)
-                if (!disposed && talk == Talk.Speaking && speechGen == gen) { app.ocmobile.data.ElevenLabs.stop(); talk = Talk.Idle; listenNext() }
-            }
-            return
-        }
-        speakAndroid(text)
-    }
-
     fun speakAndroid(text: String) {
         val t = tts
         if (!speaker || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
@@ -189,6 +163,32 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             delay(10_000L + parts.sumOf { it.length } * 110L)
             if (!disposed && talk == Talk.Speaking && speechGen == gen) { tts?.stop(); talk = Talk.Idle; listenNext() }
         }
+    }
+
+    fun speak(text: String) {
+        val t = tts
+        if (!speaker || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
+        // ElevenLabs female voice when the user pasted their key (Settings → Voice); any failure
+        // (no internet, bad key, no credits) falls back to the Android TTS below, never mute
+        if (app.ocmobile.data.ElevenLabs.enabled) {
+            val clean = text.replace(Regex("```[\\s\\S]*?```"), " code omitted. ").replace(Regex("[`*#>_|\\[\\]]"), "").replace(Regex("\\((/|https?://)[^)]*\\)"), "").take(2500) // i18n-ignore
+            val parts = app.ocmobile.data.Speech.chunks(clean)
+            if (parts.isEmpty()) { talk = Talk.Idle; listenNext(); return }
+            talk = Talk.Speaking; ttsState = "ElevenLabs · ${app.ocmobile.data.ElevenLabs.voiceName}"
+            val gen = ++speechGen
+            scope.launch {
+                val spoke = runCatching { app.ocmobile.data.ElevenLabs.speak(ctx, parts) }.getOrDefault(false)
+                if (disposed || speechGen != gen) return@launch
+                if (spoke) { talk = Talk.Idle; listenNext() } else speakAndroid(text)
+            }
+            // watchdog like the Android path: a stuck request must hand the mic back
+            scope.launch {
+                delay(20_000L + parts.sumOf { it.length } * 160L)
+                if (!disposed && talk == Talk.Speaking && speechGen == gen) { app.ocmobile.data.ElevenLabs.stop(); talk = Talk.Idle; listenNext() }
+            }
+            return
+        }
+        speakAndroid(text)
     }
 
     /** Send a phrase and wait for the agent's reply. */
