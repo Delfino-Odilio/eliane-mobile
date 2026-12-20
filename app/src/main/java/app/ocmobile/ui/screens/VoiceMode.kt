@@ -175,10 +175,6 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
         }
     }
 
-    /** Back to listening after speaking, with a short pause so the recognizer doesn't hear
-     *  the tail of Eliane's own voice and answer herself. */
-    fun listenSoon() { scope.launch { delay(400); if (!disposed && talk == Talk.Idle) listen() } }
-
     fun listen() {
         if (disposed || listening) return
         val r = recognizer ?: run { caption = "Speech recognition is not available on this device"; return }
@@ -247,6 +243,10 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             else talk = Talk.Idle
         }
     }
+    /** Back to listening after speaking, with a short pause so the recognizer doesn't hear
+     *  the tail of Eliane's own voice and answer herself. */
+    fun listenSoon() { scope.launch { delay(400); if (!disposed && talk == Talk.Idle) listen() } }
+
     listenNext = { listenSoon() }
 
     DisposableEffect(Unit) {
