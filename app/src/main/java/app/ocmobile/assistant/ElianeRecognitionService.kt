@@ -35,7 +35,7 @@ class ElianeRecognitionService : RecognitionService() {
             override fun onError(error: Int) { runCatching { listener.error(error) } }
             override fun onResults(results: Bundle?) { runCatching { listener.results(results) } }
             override fun onPartialResults(partialResults: Bundle?) { runCatching { listener.partialResults(partialResults) } }
-            override fun onEvent(eventType: Int, params: Bundle?) { runCatching { listener.event(eventType, params) } }
+            override fun onEvent(eventType: Int, params: Bundle?) { /* RecognitionService.Callback has no event() */ }
         })
         // Keep the caller's language extras; default to the app's speech language (pt-BR for Delfino).
         val intent = Intent(recognizerIntent)
