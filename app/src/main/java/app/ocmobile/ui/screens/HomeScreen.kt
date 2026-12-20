@@ -194,7 +194,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                                 Modifier.clip(Oc.round(18.dp)).background(c.surface).border(1.dp, c.border, Oc.round(18.dp))
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                             ) {
-                                if (unifiedStreaming.isBlank()) Txt("Pensando…", size = 15.sp, color = c.textDim, raw = true)
+                                if (unifiedStreaming.isBlank()) app.ocmobile.ui.components.WaitingBubble()
                                 else Txt(unifiedStreaming, size = 15.sp, lineHeight = 21.sp, raw = true)
                             }
                             if (unifiedSource.isNotBlank())

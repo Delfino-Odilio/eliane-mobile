@@ -1,5 +1,11 @@
 package app.ocmobile.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -21,93 +27,126 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ocmobile.Graph
+import app.ocmobile.data.Hybrid
 import app.ocmobile.data.OpenRouter
 import app.ocmobile.runtime.RuntimeState
 import app.ocmobile.ui.Nav
 import app.ocmobile.ui.Route
+import app.ocmobile.ui.theme.Ic
 import app.ocmobile.ui.theme.Oc
 
 /**
- * Visible brain switcher right above the composer: IA local x provedor online x automático,
- * each with a connected dot. One tap switches to the provider the user wants (and is
- * connected to); tapping Online without a key opens the OpenRouter connection screen.
- * The conversation context travels with the switch (see Hybrid), both ways.
+ * The brain button in the chat: ONE button that toggles the single active brain.
+ * Local on = online off; tap it and online turns on while the local server is turned
+ * off (and the other way around) — exclusive, via [Hybrid.switchBrain], which never
+ * restarts the server in a loop. Tapping towards online without an OpenRouter key
+ * opens the connection screen instead of switching. The conversation context travels.
  */
 @Composable
 fun BrainSwitchBar(nav: Nav) {
-    val c = Oc.c
-    var mode by remember { mutableStateOf(Graph.prefs.brainMode) }
-    val rt by Graph.runtime.state.collectAsState()
-    val localOn = rt is RuntimeState.Running
-    val onlineOn = OpenRouter.connected
-    fun pick(m: String) {
-        if (m == "online" && !onlineOn) { nav.push(Route.OpenRouter); return }
-        mode = m; Graph.prefs.brainMode = m
-        when (m) {
-            "local" -> {
-                Graph.prefs.aiMode = "local"
-                if (!localOn && !Graph.devices.isRemote) runCatching { Graph.runtime.startServer() }
-                Graph.chats.toasts.tryEmit("Agora responde a IA local, no aparelho — contexto da conversa levado junto.")
-            }
-            "online" -> {
-                Graph.prefs.aiMode = "openrouter"
-                Graph.chats.toasts.tryEmit("Agora responde o provedor online · OpenRouter — contexto da conversa levado junto.")
-            }
-            else -> {
-                if (onlineOn) Graph.prefs.aiMode = "openrouter"
-                Graph.chats.toasts.tryEmit("Automático: um cérebro por vez — online se conectado, senão local.")
-            }
-        }
-    }
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Txt("Cérebro:", size = 13.sp, color = c.textDim, raw = true)
+        BrainToggleButton(onNeedOnline = { nav.push(Route.OpenRouter) })
+    }
+}
+
+/** The brain button itself, also used on the voice screen. */
+@Composable
+fun BrainToggleButton(onNeedOnline: () -> Unit) {
+    val c = Oc.c
+    var mode by remember { mutableStateOf(Graph.prefs.brainMode) }
+    val rt by Graph.runtime.state.collectAsState()
+    val localOn = rt is RuntimeState.Running
+    val localStarting = rt is RuntimeState.Starting
+    val onlineOn = OpenRouter.connected
+    // "auto" shows the brain it resolves to; one tap makes the other one explicit
+    val active = if (mode == "auto") Hybrid.chosenBrain() else mode
+    val toOnline = active != "online"
+    fun toggle() {
+        val target = if (toOnline) "online" else "local"
+        if (!Hybrid.switchBrain(target)) { onNeedOnline(); return }
+        mode = target
+        Graph.chats.toasts.tryEmit(
+            if (target == "online")
+                "Cérebro online ligado · OpenRouter — IA local desligada. Contexto levado junto."
+            else
+                "Cérebro local ligado, no aparelho — online desligado. Contexto levado junto."
+        )
+    }
+    Row(
+        Modifier.clip(RoundedCornerShape(999.dp))
+            .background(c.accent.copy(alpha = 0.14f))
+            .border(1.dp, c.accent.copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+            .tap(onClick = ::toggle).padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Ico(if (active == "online") Ic.Globe else Ic.Cpu, tint = c.accent, size = 19.dp)
         Spacer(Modifier.width(8.dp))
-        BrainChip("IA local", localOn, mode == "local") { pick("local") }
-        Spacer(Modifier.width(6.dp))
-        BrainChip("Online", onlineOn, mode == "online") { pick("online") }
-        Spacer(Modifier.width(6.dp))
-        BrainChip("Auto", null, mode == "auto") { pick("auto") }
-        Spacer(Modifier.weight(1f))
         Txt(
-            when (mode) {
-                "local" -> if (localOn) "local conectada" else "local iniciando…"
-                "online" -> if (onlineOn) OpenRouter.modelName else "online não conectado"
-                else -> if (onlineOn) "auto: online" else "auto: local"
-            },
+            if (active == "online") "Cérebro: Online" else "Cérebro: IA local",
+            size = 14.sp, weight = FontWeight.SemiBold, color = c.accent, raw = true,
+        )
+        Spacer(Modifier.width(7.dp))
+        Box(
+            Modifier.size(8.dp).clip(CircleShape).background(
+                when {
+                    active == "online" && onlineOn -> Color(0xFF3FA796)
+                    active == "local" && localOn -> Color(0xFF3FA796)
+                    active == "local" && localStarting -> Color(0xFFE0A33E)
+                    else -> c.textDim.copy(alpha = 0.45f)
+                }
+            )
+        )
+        Spacer(Modifier.width(8.dp))
+        Txt(
+            when {
+                active == "online" -> if (onlineOn) OpenRouter.modelName else "não conectado"
+                localOn -> "conectada"
+                localStarting -> "iniciando…"
+                else -> "desligada"
+            } + " · toque para trocar para " + if (toOnline) "online" else "local",
             size = 12.sp, color = c.textDim, raw = true, maxLines = 1,
         )
     }
 }
 
+/**
+ * "Wait for her" indicator while a reply is loading: pulsing brain dot, animated
+ * typing dots and a plain "aguarde" — so the user knows she is working, not stuck.
+ */
 @Composable
-private fun BrainChip(label: String, connected: Boolean?, selected: Boolean, onClick: () -> Unit) {
+fun WaitingBubble(label: String = "Eliane está pensando… aguarde") {
     val c = Oc.c
+    val t = rememberInfiniteTransition(label = "waiting")
+    val ph by t.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
+        label = "waiting-phase",
+    )
     Row(
-        Modifier.clip(RoundedCornerShape(999.dp))
-            .background(if (selected) c.accent.copy(alpha = 0.16f) else c.surfaceHigh.copy(alpha = 0.6f))
-            .border(1.dp, if (selected) c.accent.copy(alpha = 0.6f) else c.border, RoundedCornerShape(999.dp))
-            .tap(onClick = onClick).padding(horizontal = 11.dp, vertical = 6.dp),
+        Modifier.clip(RoundedCornerShape(18.dp)).background(c.surface)
+            .border(1.dp, c.border, RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (connected != null) {
+        Ico(Ic.Sparkle, tint = c.accent, size = 17.dp)
+        Spacer(Modifier.width(8.dp))
+        Txt(label, size = 15.sp, color = c.textDim, raw = true)
+        Spacer(Modifier.width(7.dp))
+        repeat(3) { i ->
+            val on = ((ph * 3).toInt() % 3) == i
             Box(
-                Modifier.size(8.dp).clip(CircleShape)
-                    .background(if (connected) Color(0xFF3FA796) else c.textDim.copy(alpha = 0.45f))
+                Modifier.size(7.dp).graphicsLayer { alpha = if (on) 1f else 0.3f; scaleX = if (on) 1.25f else 1f; scaleY = scaleX }
+                    .clip(CircleShape).background(c.accent)
             )
-            Spacer(Modifier.width(6.dp))
+            if (i < 2) Spacer(Modifier.width(4.dp))
         }
-        Txt(
-            label, size = 13.sp, raw = true,
-            weight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) c.accent else c.text,
-        )
-        if (selected) Txt(" ✓", size = 13.sp, color = c.accent, weight = FontWeight.SemiBold, raw = true)
     }
 }

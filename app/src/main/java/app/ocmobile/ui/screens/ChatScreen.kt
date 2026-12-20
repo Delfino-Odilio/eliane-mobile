@@ -420,6 +420,10 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                                 Spacer(Modifier.width(10.dp))
                                 Txt(if (outcome.ok) "Done" else "That didn't work", size = 15.sp, color = c.textDim)
                             }
+                            if (sendingNow && !busy) app.ocmobile.ui.components.WaitingBubble(
+                                if (app.ocmobile.data.Hybrid.chosenBrain() == "online") "Eliane está pensando no cérebro online… aguarde"
+                                else "Eliane está pensando no cérebro local… aguarde"
+                            )
                             if (busy) app.ocmobile.ui.components.ThinkingIndicator(
                                 if (statuses[id] == "retry") app.ocmobile.ui.components.Work.Wait else workKind(chat.messages.lastOrNull()),
                                 Modifier.padding(vertical = 4.dp),

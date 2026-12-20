@@ -139,22 +139,19 @@ object BrainCommands {
                 Hybrid.localLabel,
             )
         }
-        Graph.prefs.brainMode = want
-        if (want == "online" || want == "auto") Graph.prefs.aiMode = "openrouter"
-        if (want == "local") {
-            Graph.prefs.aiMode = "local"
-            // wake the local brain now so the next message doesn't wait for the start
-            if (Graph.runtime.state.value !is RuntimeState.Running && !Graph.devices.isRemote) {
-                Graph.scope.launch { runCatching { Graph.runtime.startServer() } }
-            }
-        }
+        // exclusive switch through the one path (button/ring/commands): online on =
+        // local server off, local on = online off; never a restart loop
+        if (want == "auto") {
+            Graph.prefs.brainMode = "auto"
+            if (OpenRouter.connected) Graph.prefs.aiMode = "openrouter"
+        } else Hybrid.switchBrain(want)
         val localStatus = if (Graph.runtime.state.value is RuntimeState.Running) "servidor local rodando" else "servidor local iniciando"
         val msg = when (want) {
             "online" -> "Pronto: agora quem responde é o provedor online · OpenRouter (${OpenRouter.modelName}). " +
-                "O contexto da conversa veio junto. Pedido que mexe no aparelho eu passo para a IA local assumir. Diga /provedor para voltar."
+                "A IA local foi desligada. O contexto da conversa veio junto. Pedido que mexe no aparelho: troque para a local no botão de cérebro ou diga /provedor."
             "local" -> "Pronto: agora quem responde é a IA local, no aparelho ($localStatus). " +
                 "O contexto da conversa veio junto. Ela responde a mensagem inteira, sem troca automática. Diga /provedor para voltar."
-            else -> "Pronto: modo automático — o provedor online é o principal e a IA local assume o que mexe no aparelho."
+            else -> "Pronto: modo automático — um cérebro por vez: online se conectado, senão local. Sem troca no meio da mensagem."
         }
         return Hybrid.Reply(msg, if (want == "local") Hybrid.localLabel else Hybrid.onlineLabel)
     }

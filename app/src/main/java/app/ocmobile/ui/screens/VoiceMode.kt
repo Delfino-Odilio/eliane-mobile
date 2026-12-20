@@ -389,7 +389,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                         when (t) {
                             Talk.Idle -> if (resting) "Diga “Eliane” para chamar" else if (session == null) "Let's talk" + Graph.prefs.userName.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty() else "Tap to talk"
                             Talk.Listening -> "Listening…"
-                            Talk.Thinking -> "Thinking…"
+                            Talk.Thinking -> "Pensando… aguarde"
                             Talk.Speaking -> "Tap to interrupt"
                         },
                         size = 24.sp, family = Oc.heading,
@@ -402,6 +402,12 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                         if (brainLabel.isNotBlank()) Txt(brainLabel, size = 12.sp, color = c.textDim, align = TextAlign.Center, modifier = Modifier.padding(top = 6.dp), raw = true)
                     }
                 }
+                if (talk == Talk.Thinking) app.ocmobile.ui.components.WaitingBubble()
+                Spacer(Modifier.height(10.dp))
+                app.ocmobile.ui.components.BrainToggleButton(onNeedOnline = {
+                    caption = "O cérebro online ainda não está conectado. Conecte a OpenRouter em Configurações → OpenRouter."
+                })
+                Spacer(Modifier.height(10.dp))
                 Txt(
                     "Mic: ${if (granted) "ok" else "negado"} · Ouvido: $recognizerName · Voz: $ttsState" +
                         if (lastError.isNotBlank()) " · Último erro: $lastError" else "",

@@ -9,6 +9,7 @@ import app.ocmobile.api.str
 import app.ocmobile.runtime.RuntimeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -133,6 +134,42 @@ object Hybrid {
             while (root.length() > 40) root.remove(root.keys().next())
             Graph.prefs.brainTurns = root.toString()
         }
+    }
+
+    /**
+     * Exclusive brain switch — the ONE path used by the brain button, the token ring and
+     * /provedor, /trocar, /conectar. Turning online ON turns the local server OFF (once,
+     * only if it is actually running/starting); turning local ON starts it (startServer is
+     * idempotent: already running/starting = no-op). Picking the brain that is already
+     * chosen changes nothing, so tapping repeatedly can never restart the server in a loop
+     * (the event-stream timeout / "Stopping a server left from before" cycle).
+     * Returns false when online was asked for but OpenRouter is not connected yet.
+     */
+    fun switchBrain(target: String): Boolean {
+        if (target == "online" && !OpenRouter.connected) return false
+        if (target != "local" && target != "online") return false
+        if (Graph.prefs.brainMode == target) return true // already there: never churn the server
+        Graph.prefs.brainMode = target
+        if (target == "online") {
+            Graph.prefs.aiMode = "openrouter"
+            val st = Graph.runtime.state.value
+            if (!Graph.devices.isRemote && (st is RuntimeState.Running || st is RuntimeState.Starting))
+                runCatching { Graph.runtime.stopServer() }
+        } else {
+            Graph.prefs.aiMode = "local"
+            if (!Graph.devices.isRemote) {
+                runCatching { Graph.runtime.startServer() }
+                // switched back right after stopping: the old supervise may still be exiting
+                // and swallow that start; one delayed, idempotent retry (only if still local)
+                // lands it without any restart loop.
+                Graph.scope.launch {
+                    delay(1800)
+                    if (Graph.prefs.brainMode == "local" && Graph.runtime.state.value is RuntimeState.Stopped)
+                        runCatching { Graph.runtime.startServer() }
+                }
+            }
+        }
+        return true
     }
 
     /** The single brain that will answer the next message: "local" or "online". */

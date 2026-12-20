@@ -508,12 +508,12 @@ private fun BrainSection(nav: Nav, onDismiss: () -> Unit) {
     }
     val onlineOn = app.ocmobile.data.OpenRouter.connected
     fun pick(m: String) {
-        mode = m; Graph.prefs.brainMode = m
-        when (m) {
-            "local" -> { Graph.prefs.aiMode = "local"; runCatching { Graph.runtime.startServer() } }
-            "online" -> Graph.prefs.aiMode = "openrouter"
-            else -> if (onlineOn) Graph.prefs.aiMode = "openrouter"
-        }
+        mode = m
+        // exclusive: online on turns the local server off, local on turns online off
+        if (m == "auto") {
+            Graph.prefs.brainMode = "auto"
+            if (onlineOn) Graph.prefs.aiMode = "openrouter"
+        } else app.ocmobile.data.Hybrid.switchBrain(m)
     }
     Txt("Cérebro da Eliane", size = 18.sp, weight = FontWeight.SemiBold, raw = true)
     Spacer(Modifier.height(4.dp))
