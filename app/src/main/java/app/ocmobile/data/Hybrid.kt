@@ -1,0 +1,263 @@
+package app.ocmobile.data
+
+import android.content.Context
+import app.ocmobile.Graph
+import app.ocmobile.api.MessageInfo
+import app.ocmobile.api.Part
+import app.ocmobile.api.TimeInfo
+import app.ocmobile.api.str
+import app.ocmobile.runtime.RuntimeState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.json.JSONObject
+
+/**
+ * Eliane's two brains in ONE chat (no separate OpenRouter screen):
+ *
+ * - Normal question with OpenRouter connected: the online brain answers right in the current
+ *   chat, with Eliane's hidden prompt, and the local server stays stopped.
+ * - Device/offline activity (or the local server already running): both brains work at the
+ *   same time and only ONE reply is generated — the first visible answer wins and the other
+ *   brain is cancelled/blocked (online socket cut, local session aborted).
+ * - No internet / online failure: falls back to the local brain on the phone.
+ *
+ * Every reply carries where it was generated ([onlineLabel] / [localLabel]), shown under it.
+ */
+object Hybrid {
+    val onlineLabel: String get() = "Cérebro online · OpenRouter (${OpenRouter.modelName})"
+    const val localLabel = "Cérebro local · no aparelho"
+
+    data class Reply(val text: String, val source: String, val sessionId: String? = null)
+
+    // Words that mean "do it on this phone / without internet": the local brain must join.
+    private val DEVICE = Regex(
+        """(?i)\b(offline|sem internet|sem rede|no (meu )?(celular|aparelho|dispositivo|telefone)|do (celular|aparelho|dispositivo)|arquivos?|pastas?|downloads?|terminal|comando|instalar|desinstalar|abrir o app|fecha o app|apaga|apagar|cria(r)? (um |o )?arquivo|salva(r)? (no|em)|foto|galeria|contatos?|alarme|lembrete no|lanterna|wifi|wi-fi|bluetooth|bateria|armazenamento|memória do celular|memoria do celular|executa|rodar no|script)\b"""
+    )
+
+    fun isDeviceTask(text: String): Boolean = DEVICE.containsMatchIn(text)
+
+    /** The label recorded for a reply message, or null for replies from before this existed. */
+    fun originOf(messageId: String): String? = runCatching {
+        JSONObject(Graph.prefs.brainOrigins.ifBlank { "{}" }).optString(messageId).ifBlank { null }
+    }.getOrNull()
+
+    fun recordOrigin(messageId: String, label: String) {
+        runCatching {
+            val o = JSONObject(Graph.prefs.brainOrigins.ifBlank { "{}" })
+            o.put(messageId, label)
+            // keep the map small: only the newest origins matter for the chat on screen
+            while (o.length() > 300) o.remove(o.keys().next())
+            Graph.prefs.brainOrigins = o.toString()
+        }
+    }
+
+    /** (role, content) pairs from a chat's visible messages, oldest first. */
+    fun historyOf(chat: Chat): List<Pair<String, String>> = chat.messages.mapNotNull { m ->
+        val text = m.parts.filter { it.type == "text" && it.raw.str("synthetic") != "true" }
+            .joinToString("\n\n") { it.text }.trim()
+        if (text.isBlank()) null else (if (m.info.isUser) "user" else "assistant") to text
+    }
+
+    /** Puts an online reply into the current chat as a normal assistant message. Main thread only. */
+    fun injectAssistant(chat: Chat, text: String, source: String): ChatMessage {
+        val id = "zzzz-brain-" + System.nanoTime()
+        val now = System.currentTimeMillis()
+        val m = ChatMessage(
+            id,
+            MessageInfo(
+                id = id, sessionID = chat.id, role = "assistant",
+                time = TimeInfo(created = now, completed = now),
+                modelID = if (source == localLabel) "local" else OpenRouter.model,
+                providerID = if (source == localLabel) "local" else "openrouter",
+            ),
+        )
+        m.parts.add(Part(buildJsonObject {
+            put("id", JsonPrimitive("$id-p")); put("messageID", JsonPrimitive(id))
+            put("type", JsonPrimitive("text")); put("text", JsonPrimitive(text))
+        }))
+        chat.messages.add(m)
+        recordOrigin(id, source)
+        return m
+    }
+
+    /** Streaming update of an injected reply while the online brain is still writing. */
+    fun updateAssistant(m: ChatMessage, text: String) {
+        val i = m.parts.indexOfFirst { it.type == "text" }
+        if (i >= 0) m.parts[i] = m.parts[i].withText(text)
+    }
+
+    /**
+     * Asks Eliane once, choosing/racing the brains as described above.
+     * [history] is the conversation so far WITHOUT [text]; [sessionId] reuses a local session
+     * (the current chat) when there is one. [onDelta] receives (text so far, source label) —
+     * only from the winning brain, so the chat never shows two replies.
+     */
+    suspend fun ask(
+        ctx: Context,
+        text: String,
+        history: List<Pair<String, String>>,
+        sessionId: String? = null,
+        onDelta: (String, String) -> Unit = { _, _ -> },
+    ): Reply {
+        val online = OpenRouter.enabled
+        val device = isDeviceTask(text)
+        val localRunning = Graph.runtime.state.value is RuntimeState.Running
+        val race = online && Graph.prefs.hybridRace && (device || localRunning)
+
+        if (!online) return localAsk(ctx, text, sessionId, onDelta)
+        if (!race) {
+            // online answers in the current chat; the local server is stopped, not needed
+            if (localRunning && sessionId == null) runCatching { Graph.runtime.stopServer() }
+            return try {
+                val reply = OpenRouter.chat(history + ("user" to text)) { onDelta(it, onlineLabel) }
+                Reply(reply, onlineLabel, sessionId)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // offline or the online brain failed: the local brain on the phone takes over
+                localAsk(ctx, text, sessionId, onDelta)
+            }
+        }
+        return raceAsk(ctx, text, history, sessionId, onDelta)
+    }
+
+    /** Both brains at once: first visible answer wins, the other is cancelled/blocked. */
+    private suspend fun raceAsk(
+        ctx: Context,
+        text: String,
+        history: List<Pair<String, String>>,
+        sessionId: String?,
+        onDelta: (String, String) -> Unit,
+    ): Reply = coroutineScope {
+        val winner = CompletableDeferred<String>()
+        val winnerName = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        fun claim(name: String): Boolean {
+            if (!winnerName.compareAndSet(null, name)) return false
+            winner.complete(name); return true
+        }
+        var localSession: String? = sessionId
+
+        val onlineJob = async {
+            try {
+                val reply = OpenRouter.chat(history + ("user" to text)) { soFar ->
+                    if (soFar.isNotBlank()) claim("online") // first visible answer wins
+                    if (winnerName.get() == "online") onDelta(soFar, onlineLabel)
+                }
+                claim("online")
+                Reply(reply, onlineLabel, localSession)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // online failed (offline?): only lose if the local brain can still answer
+                if (!winner.isCompleted) throw e
+                throw e
+            }
+        }
+        val localJob = async {
+            val reply = localAsk(
+                ctx, text, sessionId,
+                onDelta = { soFar, src -> if (winnerName.get() == null || winnerName.get() == "local") onDelta(soFar, src) },
+                onVisible = { claim("local") }, onSession = { localSession = it },
+            )
+            claim("local")
+            reply
+        }
+
+        // Wait for the winner, but if one brain fails before producing anything, the other goes on.
+        var onlineError: Exception? = null
+        var localError: Exception? = null
+        while (true) {
+            val who = withTimeoutOrNull(200) { winner.await() }
+            if (who != null) {
+                return@coroutineScope if (who == "online") {
+                    // block the local brain: abort its turn so only the online reply exists
+                    localSession?.let { sid -> runCatching { Graph.chats.stop(sid) } }
+                    localJob.cancel()
+                    try { onlineJob.await() } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        // online won the first token but then died: let the local brain finish instead
+                        localAsk(ctx, text, localSession, onDelta)
+                    }
+                } else {
+                    onlineJob.cancel() // cuts the OpenRouter socket (see OpenRouter.chat)
+                    try { localJob.await() } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        val reply = OpenRouter.chat(history + ("user" to text)) { onDelta(it, onlineLabel) }
+                        Reply(reply, onlineLabel, localSession)
+                    }
+                }
+            }
+            if (onlineJob.isCompleted && onlineError == null) {
+                onlineError = runCatching { onlineJob.await() }.exceptionOrNull() as? Exception
+                if (onlineError != null && localJob.isCompleted) break
+            }
+            if (localJob.isCompleted && localError == null) {
+                localError = runCatching { localJob.await() }.exceptionOrNull() as? Exception
+                if (localError != null && onlineJob.isCompleted) break
+            }
+            if (onlineJob.isCompleted && !localJob.isCompleted && onlineError != null) {
+                // online is out; the local reply is the only one left
+                return@coroutineScope localJob.await()
+            }
+            if (localJob.isCompleted && !onlineJob.isCompleted && localError != null) {
+                return@coroutineScope onlineJob.await()
+            }
+        }
+        throw (onlineError ?: localError ?: IllegalStateException("Nenhum cérebro respondeu. Tente de novo."))
+    }
+
+    /** The local brain: OpenCode on the phone, started on demand for device/offline work. */
+    private suspend fun localAsk(
+        ctx: Context,
+        text: String,
+        sessionId: String?,
+        onDelta: (String, String) -> Unit,
+        onVisible: () -> Unit = {},
+        onSession: (String) -> Unit = {},
+    ): Reply {
+        if (Graph.runtime.state.value !is RuntimeState.Running && !Graph.devices.isRemote) {
+            Graph.runtime.startServer()
+            withTimeoutOrNull(90_000) { Graph.runtime.state.first { it is RuntimeState.Running } }
+                ?: throw IllegalStateException("O cérebro local ainda está iniciando. Tente de novo em instantes.")
+        }
+        val id = sessionId ?: Graph.chats.createSession(CHAT_DIR.also {
+            if (!Graph.devices.isRemote) Graph.paths.host(it).mkdirs()
+        }).id
+        onSession(id)
+        val chat = Graph.chats.chat(id)
+        if (chat.directory == null) chat.directory = Graph.chats.session(id)?.directory
+        val beforeIds = chat.messages.mapTo(HashSet()) { it.id }
+        val beforeCount = chat.messages.size
+        Graph.chats.send(ctx, id, text, emptyList())
+        // first visible local answer (text or a tool step) claims the race
+        var visible = false
+        var wasBusy = withTimeoutOrNull(15_000) { Graph.chats.statuses.first { it[id] != null } } != null
+        val deadline = System.currentTimeMillis() + 10 * 60_000
+        while (System.currentTimeMillis() < deadline) {
+            if (!visible) {
+                val fresh = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
+                val seen = fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }
+                if (seen) { visible = true; onVisible() }
+                val soFar = fresh.flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text }
+                if (soFar.isNotBlank()) onDelta(soFar, localLabel)
+            }
+            if (Graph.chats.statuses.value[id] != null) wasBusy = true
+            val done = chat.messages.drop(beforeCount).any { !it.info.isUser && it.info.time.completed != null }
+            if (done || (wasBusy && Graph.chats.statuses.value[id] == null)) break
+            delay(250)
+        }
+        delay(300)
+        val reply = chat.messages.drop(beforeCount).lastOrNull { !it.info.isUser }
+            ?: chat.messages.lastOrNull { !it.info.isUser && it.id !in beforeIds }
+        val answer = reply?.parts?.filter { it.type == "text" }?.joinToString("\n\n") { it.text }?.trim().orEmpty()
+            .ifBlank { reply?.info?.errorMessage.orEmpty() }
+        if (answer.isBlank()) throw IllegalStateException("O cérebro local não respondeu. Tente de novo.")
+        reply?.let { recordOrigin(it.id, localLabel) }
+        return Reply(answer, localLabel, id)
+    }
+}

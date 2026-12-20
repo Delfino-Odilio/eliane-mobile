@@ -99,6 +99,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     var resting by remember { mutableStateOf(false) }
     var speaker by remember { mutableStateOf(true) }
     var caption by remember { mutableStateOf("") }
+    var brainLabel by remember { mutableStateOf("") }
     var level by remember { mutableFloatStateOf(0f) }
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; if (!it) caption = "Microphone access is needed to talk" }
@@ -190,7 +191,9 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
         speakAndroid(text)
     }
 
-    // OpenRouter direct mode: the voice conversation's own history, no local session/server
+    // Unified voice: same two brains as the chat. OpenRouter connected: online answers with
+    // Eliane's hidden prompt and the local server stays stopped; device/offline task: both
+    // brains race, fastest visible reply wins, the other is cancelled. One reply, labelled.
     val directHistory = remember { mutableListOf<Pair<String, String>>() }
 
     /** Send a phrase and wait for the agent's reply. */
@@ -198,32 +201,20 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
         if (talk == Talk.Thinking || disposed) return
         // "pede para a Muse …": vai para a fila da Muse do usuário, não para o modelo daqui
         app.ocmobile.data.MuseBridge.command(text)?.let { caption = it; speak(it); return }
-        talk = Talk.Thinking; caption = text
+        talk = Talk.Thinking; caption = text; brainLabel = ""
         scope.launch {
             try {
-                if (app.ocmobile.data.OpenRouter.enabled) {
-                    directHistory.add("user" to text)
-                    val answer = app.ocmobile.data.OpenRouter.chat(directHistory.toList()) { caption = it }
-                    directHistory.add("assistant" to answer)
-                    if (disposed) return@launch
-                    caption = answer
-                    speak(answer)
-                    return@launch
+                val history = if (session != null) app.ocmobile.data.Hybrid.historyOf(Graph.chats.chat(session!!)) else directHistory.toList()
+                val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history, sessionId = session) { soFar, source ->
+                    caption = soFar; brainLabel = source
                 }
-                val id = session ?: Graph.chats.createSession(CHAT_DIR.also { if (!Graph.devices.isRemote) Graph.paths.host(it).mkdirs() }).id.also { session = it }
-                val chat = Graph.chats.chat(id)
-                if (chat.directory == null) chat.directory = Graph.chats.session(id)?.directory
-                runCatching { chat.load() }
-                val before = chat.messages.size
-                Graph.chats.send(ctx, id, text, emptyList())
-                // wait for the agent to start and finish (the session status disappears when it's idle)
-                withTimeoutOrNull(15_000) { Graph.chats.statuses.first { it[id] != null } }
-                withTimeoutOrNull(10 * 60_000) { Graph.chats.statuses.first { it[id] == null } }
-                delay(300)
-                val reply = chat.messages.drop(before).lastOrNull { !it.info.isUser }
-                val answer = reply?.let { assistantText(it) }.orEmpty().ifBlank { reply?.info?.errorMessage.orEmpty() }
-                caption = answer
-                speak(answer)
+                reply.sessionId?.let { session = it }
+                if (session == null || reply.source == app.ocmobile.data.Hybrid.onlineLabel) {
+                    directHistory.add("user" to text); directHistory.add("assistant" to reply.text)
+                }
+                if (disposed) return@launch
+                caption = reply.text; brainLabel = reply.source
+                speak(reply.text)
             } catch (e: Exception) {
                 if (disposed) return@launch
                 caption = e.message ?: "Something went wrong"
@@ -384,7 +375,10 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                 }
                 Spacer(Modifier.height(14.dp))
                 Box(Modifier.height(96.dp).padding(horizontal = 32.dp), contentAlignment = Alignment.TopCenter) {
-                    Txt(caption.takeLast(240), size = 16.sp, color = c.textDim, lineHeight = 22.sp, maxLines = 4, align = TextAlign.Center)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Txt(caption.takeLast(240), size = 16.sp, color = c.textDim, lineHeight = 22.sp, maxLines = 4, align = TextAlign.Center)
+                        if (brainLabel.isNotBlank()) Txt(brainLabel, size = 12.sp, color = c.textDim, align = TextAlign.Center, modifier = Modifier.padding(top = 6.dp), raw = true)
+                    }
                 }
                 Txt(
                     "Mic: ${if (granted) "ok" else "negado"} · Ouvido: $recognizerName · Voz: $ttsState" +

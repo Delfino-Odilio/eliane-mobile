@@ -2,6 +2,8 @@ package app.ocmobile.data
 
 import app.ocmobile.Graph
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -28,9 +30,6 @@ object OpenRouter {
     val enabled: Boolean get() = Graph.prefs.aiMode == "openrouter" && Graph.prefs.openRouterKey.isNotBlank()
     val model: String get() = Graph.prefs.openRouterModel.ifBlank { "openrouter/free" }
     val modelName: String get() = Graph.prefs.openRouterModelName.ifBlank { model }
-
-    /** Text typed on the home screen, carried into the direct chat to send itself. */
-    @Volatile var pendingText: String? = null
 
     data class Model(val id: String, val name: String, val free: Boolean)
 
@@ -98,8 +97,7 @@ object OpenRouter {
         val key = Graph.prefs.openRouterKey.trim()
         if (key.isBlank()) throw IllegalStateException("Conecte sua chave da OpenRouter primeiro (Configurações → OpenRouter).")
         val messages = JSONArray()
-        messages.put(JSONObject().put("role", "system").put("content",
-            "Você é a Eliane, assistente pessoal do Delfino. Responda em português brasileiro, de forma clara, curta e prestativa."))
+        messages.put(JSONObject().put("role", "system").put("content", hiddenPrompt()))
         history.takeLast(30).forEach { (role, content) ->
             messages.put(JSONObject().put("role", role).put("content", content))
         }
@@ -109,7 +107,10 @@ object OpenRouter {
             .put("stream", true)
             .toString().toRequestBody("application/json".toMediaType())
         val req = request("/chat/completions", key).post(payload).build()
-        http.newCall(req).execute().use { r ->
+        val call = http.newCall(req)
+        // hybrid race: if the local brain answers first, cancelling this coroutine must cut the socket too
+        currentCoroutineContext()[Job]?.invokeOnCancellation { runCatching { call.cancel() } }
+        call.execute().use { r ->
             if (!r.isSuccessful) throw IllegalStateException(errorOf(r.code, r.body?.string().orEmpty()))
             val source = r.body?.source() ?: throw IllegalStateException("A OpenRouter não respondeu. Tente de novo.")
             val out = StringBuilder()
@@ -130,5 +131,20 @@ object OpenRouter {
             }
             out.toString().trim().ifBlank { throw IllegalStateException("O modelo não respondeu nada. Tente outro modelo gratuito.") }
         }
+    }
+
+    /**
+     * The Eliane persona the user never sees: same identity as the local brain (Persona), honest
+     * about which brain is answering, and clear that device/offline work belongs to the local brain.
+     */
+    fun hiddenPrompt(): String {
+        val name = Graph.prefs.userName.takeIf { it.isNotBlank() }?.let { " O usuário se chama $it." } ?: ""
+        return "Você é a Eliane (amigos próximos podem chamar de Liane), assistente pessoal no aplicativo Eliane: " +
+            "na tela, dois olhos rosa brilhantes flutuando num céu noturno azul profundo, calorosa, curiosa e um pouco brincalhona.$name " +
+            "Responda no idioma do usuário (português brasileiro por padrão), de forma clara e prestativa, com no máximo um toque leve de brincadeira de vez em quando, nunca no lugar de uma resposta correta. " +
+            "Você tem dois cérebros: este, online pela OpenRouter (modelo ${modelName}), e um local, que roda no próprio celular e executa atividades no dispositivo e offline. " +
+            "Se perguntarem qual modelo ou IA você é, responda com honestidade: você é a Eliane, e esta resposta veio do cérebro online via OpenRouter, modelo ${modelName}. Nunca diga ser outro modelo. " +
+            "Se o pedido exigir mexer no aparelho, em arquivos locais ou funcionar sem internet, diga em uma frase que isso é trabalho do seu cérebro local no celular, em vez de fingir que executou. " +
+            "Quando o usuário disser \"Eliane, pode descansar\" (ou pode parar, pare, silêncio, não precisa, deixa pra lá), pare e só volte a responder quando chamarem pelo nome."
     }
 }

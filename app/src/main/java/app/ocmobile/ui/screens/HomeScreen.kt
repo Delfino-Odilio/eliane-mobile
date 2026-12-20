@@ -18,6 +18,10 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import app.ocmobile.data.CHAT_DIR
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -112,6 +117,26 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
 
     // send animation: the text from the input "flies" to the bubble's place in the chat, the rest fades
     var flightText by remember { mutableStateOf<String?>(null) }
+    // Unified Eliane chat on this very screen: with OpenRouter connected she answers here,
+    // no new screen. Each entry is (role, content, brain label); persisted with its origin.
+    val unified = remember { mutableStateListOf<Triple<String, String, String>>().also { list ->
+        runCatching {
+            val arr = org.json.JSONArray(Graph.prefs.openRouterHistory.ifBlank { "[]" })
+            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { o ->
+                val role = o.optString("role"); val content = o.optString("content")
+                if (role.isNotBlank() && content.isNotBlank()) list.add(Triple(role, content, o.optString("source")))
+            }
+        }
+    } }
+    var unifiedStreaming by remember { mutableStateOf("") }
+    var unifiedSource by remember { mutableStateOf("") }
+    fun saveUnified() {
+        val arr = org.json.JSONArray()
+        unified.takeLast(60).forEach { (role, content, source) ->
+            arr.put(org.json.JSONObject().put("role", role).put("content", content).put("source", source))
+        }
+        Graph.prefs.openRouterHistory = arr.toString()
+    }
     var composerRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val prog = remember { androidx.compose.animation.core.Animatable(0f) }
 
@@ -137,7 +162,50 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
         // winter: snow falls behind the greeting and settles into a drift right over the input
         var heroRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
         if (!ghost) app.ocmobile.ui.components.SnowField(Modifier.matchParentSize().graphicsLayer { alpha = 1f - prog.value * 1.6f }) { heroRect }
+        if (!code && !ghost && app.ocmobile.data.OpenRouter.enabled && (unified.isNotEmpty() || sending)) {
+            val listState = rememberLazyListState()
+            androidx.compose.runtime.LaunchedEffect(unified.size, unifiedStreaming) {
+                val last = unified.size + if (sending) 1 else 0
+                if (last > 0) runCatching { listState.animateScrollToItem(last - 1) }
+            }
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt("Eliane · dois cérebros, uma resposta", Modifier.weight(1f), size = 14.sp, color = c.textDim, raw = true)
+                    Box(Modifier.clip(CircleShape).clickable { unified.clear(); saveUnified() }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Txt("Limpar", size = 14.sp, color = c.textDim, raw = true)
+                    }
+                }
+                LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp)) {
+                    items(unified) { (role, content, source) ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = if (role == "user") Alignment.End else Alignment.Start) {
+                            Box(
+                                Modifier.clip(Oc.round(18.dp))
+                                    .background(if (role == "user") c.userBubble else c.surface)
+                                    .border(1.dp, c.border, Oc.round(18.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) { Txt(content, size = 15.sp, lineHeight = 21.sp, raw = true) }
+                            if (role != "user" && source.isNotBlank())
+                                Txt(source, size = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 3.dp, start = 4.dp), raw = true)
+                        }
+                    }
+                    if (sending) item {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.Start) {
+                            Box(
+                                Modifier.clip(Oc.round(18.dp)).background(c.surface).border(1.dp, c.border, Oc.round(18.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            ) {
+                                if (unifiedStreaming.isBlank()) Txt("Pensando…", size = 15.sp, color = c.textDim, raw = true)
+                                else Txt(unifiedStreaming, size = 15.sp, lineHeight = 21.sp, raw = true)
+                            }
+                            if (unifiedSource.isNotBlank())
+                                Txt(unifiedSource, size = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 3.dp, start = 4.dp), raw = true)
+                        }
+                    }
+                }
+            }
+        }
         // centered while it fits; on a short screen (large text, split screen, landscape) it scrolls instead of running under the top bar
+        if (code || ghost || !app.ocmobile.data.OpenRouter.enabled || (unified.isEmpty() && !sending))
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val fitH = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).graphicsLayer { alpha = 1f - prog.value * 1.6f; translationY = -prog.value * 40f }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -205,11 +273,23 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                 onSend = {
                     val text = state.text.trim()
                     val atts = state.attachments.toList()
-                    // OpenRouter direct mode: no local session/server, the direct chat sends it itself
-                    if (!code && atts.isEmpty() && app.ocmobile.data.OpenRouter.enabled) {
-                        state.clear()
-                        app.ocmobile.data.OpenRouter.pendingText = text
-                        nav.push(Route.OpenRouter)
+                    // OpenRouter connected: she answers HERE in the current chat, no new screen.
+                    // Normal question: online brain, local server stopped. Device/offline task:
+                    // both brains race, fastest visible reply wins, the other is cancelled.
+                    if (!code && !ghost && atts.isEmpty() && app.ocmobile.data.OpenRouter.enabled) {
+                        state.clear(); sending = true; unifiedStreaming = ""; unifiedSource = ""
+                        val history = unified.map { it.first to it.second }
+                        unified.add(Triple("user", text, "")); saveUnified()
+                        scope.launch {
+                            try {
+                                val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history) { soFar, source ->
+                                    unifiedStreaming = soFar; unifiedSource = source
+                                }
+                                unified.add(Triple("assistant", reply.text, reply.source)); saveUnified()
+                            } catch (e: Exception) {
+                                Graph.chats.toasts.tryEmit(e.message ?: "Não consegui responder. Tente de novo.")
+                            } finally { sending = false; unifiedStreaming = ""; unifiedSource = "" }
+                        }
                     } else {
                     state.clear(); sending = true
                     scope.launch {

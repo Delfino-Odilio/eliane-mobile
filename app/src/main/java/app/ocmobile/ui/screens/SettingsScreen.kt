@@ -748,7 +748,8 @@ private fun OpenRouterSettingsCard(nav: Nav) {
                 prefs.openRouterKey = k; key = k
                 prefs.aiMode = "openrouter"; direct = true
                 prefs.signedIn = "openrouter"; prefs.loginSeen = true
-                status = "$label. Modo direto ligado: chat e voz falam com a OpenRouter, sem servidor local."
+                runCatching { Graph.runtime.stopServer() }
+                status = "$label. Conectado: a Eliane responde no chat atual e na voz pelo cérebro online, servidor local parado."
             } catch (e: Exception) {
                 error = e.message ?: "Não consegui validar a chave. Confira a internet e tente de novo."
                 status = null
@@ -759,8 +760,8 @@ private fun OpenRouterSettingsCard(nav: Nav) {
     SettingsGroup {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Txt(
-                if (app.ocmobile.data.OpenRouter.enabled) "Conectado, direto sem servidor local · $modelName"
-                else "Crie a chave no site da OpenRouter e cole aqui. Sem servidor local, sem cair no Android 14+.",
+                if (app.ocmobile.data.OpenRouter.enabled) "Conectado · cérebro online no chat atual da Eliane · $modelName"
+                else "Crie a chave no site da OpenRouter e cole aqui. Ela responde no chat atual, sem tela nova e sem servidor local.",
                 size = 15.sp, color = c.textDim, lineHeight = 21.sp, raw = true,
             )
             Spacer(Modifier.height(14.dp))
@@ -774,8 +775,15 @@ private fun OpenRouterSettingsCard(nav: Nav) {
             status?.let { Spacer(Modifier.height(10.dp)); Txt(it, size = 14.sp, color = c.ok, lineHeight = 19.sp, raw = true) }
             error?.let { Spacer(Modifier.height(10.dp)); Txt(it, size = 14.sp, color = c.danger, lineHeight = 19.sp, raw = true) }
         }
-        SettingsRow("Modo direto (OpenRouter)", subtitle = "Desligado: volta ao OpenCode local no celular", icon = Ic.Key, trailing = {
-            OcSwitch(direct) { on -> direct = on; prefs.aiMode = if (on) "openrouter" else "local" }
+        SettingsRow("Cérebro online (OpenRouter)", subtitle = "Desligado: só o cérebro local no celular", icon = Ic.Key, trailing = {
+            OcSwitch(direct) { on ->
+                direct = on; prefs.aiMode = if (on) "openrouter" else "local"
+                if (on && prefs.openRouterKey.isNotBlank()) runCatching { Graph.runtime.stopServer() }
+            }
+        })
+        SettingsRow("Dois cérebros ao mesmo tempo", subtitle = "Dispositivo/offline: online e local correm juntos, a mais rápida vence e a outra é bloqueada", icon = Ic.Zap, trailing = {
+            var hybrid by remember { mutableStateOf(prefs.hybridRace) }
+            OcSwitch(hybrid) { on -> hybrid = on; prefs.hybridRace = on }
         })
         SettingsRow("Modelo", subtitle = modelName, icon = Ic.Cpu, chevron = true, onClick = {
             showModels = !showModels
@@ -794,7 +802,7 @@ private fun OpenRouterSettingsCard(nav: Nav) {
             Txt("Modelos sem o selo “grátis” consomem créditos da sua conta OpenRouter.",
                 Modifier.padding(horizontal = 20.dp, vertical = 10.dp), size = 13.sp, color = c.textDim, raw = true)
         }
-        SettingsRow("Conversa direta", subtitle = "Chat com a OpenRouter, sem servidor local", icon = Ic.Chat, onClick = { nav.push(Route.OpenRouter) })
+        SettingsRow("Chat da Eliane", subtitle = "É lá que ela responde, online ou local, com a origem embaixo de cada resposta", icon = Ic.Chat, onClick = { nav.root(Route.Home) })
     }
 }
 

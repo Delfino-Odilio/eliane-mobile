@@ -246,6 +246,13 @@ fun AssistantBlock(m: ChatMessage, last: Boolean, onImage: (String) -> Unit, onL
                 val files = remember(m.parts.size, info.time.completed) { changedFiles(m.parts) }
                 if (files.isNotEmpty()) ReplyFilesButton(files, Graph.chats.session(info.sessionID)?.directory)
             }
+            // which brain generated this reply, right under it: online (OpenRouter) or local (on the phone)
+            val origin = app.ocmobile.data.Hybrid.originOf(m.id) ?: when {
+                info.providerName == "openrouter" -> app.ocmobile.data.Hybrid.onlineLabel
+                info.providerName == "local" -> app.ocmobile.data.Hybrid.localLabel
+                else -> app.ocmobile.data.Hybrid.localLabel + (info.modelName?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+            }
+            Txt(origin, size = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp), raw = true)
             if (last) Txt((if (app.ocmobile.data.Persona.on) "Eliane" else "OpenCode") + " can make mistakes. Check important changes.", size = 13.sp, color = c.textDim, modifier = Modifier.padding(top = 2.dp))
         } }
     }

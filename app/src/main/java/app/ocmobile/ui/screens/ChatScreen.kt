@@ -623,7 +623,37 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                         val drop = dropped
                         state.clear(); stick = true; editing = null; sendingNow = true
                         scope.launch {
-                            runCatching { if (e != null) hub.edit(ctx, id, e, text, atts, drop) else hub.send(ctx, id, text, atts) }
+                            runCatching {
+                                if (e != null) hub.edit(ctx, id, e, text, atts, drop)
+                                else if (atts.isEmpty() && app.ocmobile.data.OpenRouter.enabled) {
+                                    // OpenRouter connected: she answers HERE, in the current chat — no new
+                                    // screen. Normal question: online brain, local server stopped. Device/
+                                    // offline task: both brains race, fastest visible reply wins, the
+                                    // other is cancelled (see Hybrid). One reply only, labelled by brain.
+                                    val history = app.ocmobile.data.Hybrid.historyOf(chat)
+                                    val beforeIds = chat.messages.mapTo(HashSet()) { it.id }
+                                    var injected: app.ocmobile.data.ChatMessage? = null
+                                    val device = app.ocmobile.data.Hybrid.isDeviceTask(text)
+                                    if (!device) chat.addLocalUser(text)
+                                    val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history, sessionId = id) { soFar, source ->
+                                        if (source == app.ocmobile.data.Hybrid.onlineLabel) {
+                                            val m = injected ?: app.ocmobile.data.Hybrid.injectAssistant(chat, soFar, source).also { injected = it }
+                                            app.ocmobile.data.Hybrid.updateAssistant(m, soFar)
+                                        }
+                                    }
+                                    if (reply.source == app.ocmobile.data.Hybrid.onlineLabel) {
+                                        // online won: block any local reply from this turn, keep only hers
+                                        chat.messages.removeAll { it.id !in beforeIds && !it.info.isUser && it !== injected }
+                                        val m = injected
+                                        if (m == null) app.ocmobile.data.Hybrid.injectAssistant(chat, reply.text, reply.source)
+                                        else app.ocmobile.data.Hybrid.updateAssistant(m, reply.text)
+                                        if (!device) runCatching { Graph.runtime.stopServer() }
+                                    } else {
+                                        // local won: its reply is already in the chat; drop any online draft
+                                        injected?.let { chat.messages.remove(it) }
+                                    }
+                                } else hub.send(ctx, id, text, atts)
+                            }
                                 .onFailure {
                                     // the risk notice was declined: the text comes back to the input
                                     if (it is app.ocmobile.data.MegaSearch.Cancelled) { state.text = text; state.attachments.addAll(atts) }

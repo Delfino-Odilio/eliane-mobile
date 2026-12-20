@@ -227,6 +227,10 @@ private fun Shell(rt: RuntimeState) {
                 "route:backup" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.Backup) }
                 "route:skills" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.Skills) }
                 "route:phone" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.PhoneTools) }
+                "route:openrouter" -> { drawer.slideClose(); nav.root(Route.Home); nav.push(Route.OpenRouter) }
+                "route:login" -> { drawer.slideClose(); nav.root(Route.Home); nav.push(Route.Login) }
+                "route:providers" -> { drawer.slideClose(); nav.root(Route.Home); nav.push(Route.Providers) }
+                "route:github-screen" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.GitHub) }
                 "route:intro" -> app.ocmobile.ui.components.Intro.replay.intValue++
                 else -> if (r.startsWith("route:connect:")) { drawer.slideClose(); nav.push(Route.Connect(r.removePrefix("route:connect:"))) }
                     else if (r.startsWith("route:console:")) { drawer.slideClose(); nav.push(Route.ConsoleLogin(r.removePrefix("route:console:"))) }
@@ -273,7 +277,9 @@ private fun Shell(rt: RuntimeState) {
     // The server starts by itself when the app opens.
     var autostarted by remember { mutableStateOf(false) }
     LaunchedEffect(rt) {
-        if (!autostarted && rt is RuntimeState.Stopped && Graph.prefs.autoStartServer) { autostarted = true; Graph.runtime.startServer() }
+        // OpenRouter connected: online brain answers in the current chat, local server stays
+        // stopped; the hybrid race starts it on demand for device/offline work (see Hybrid)
+        if (!autostarted && rt is RuntimeState.Stopped && Graph.prefs.autoStartServer && !app.ocmobile.data.OpenRouter.enabled) { autostarted = true; Graph.runtime.startServer() }
     }
     LaunchedEffect(rt is RuntimeState.Running) {
         if (rt is RuntimeState.Running) { Graph.catalog.refresh(); Graph.chats.refreshSessions() }

@@ -261,8 +261,12 @@ class Prefs(ctx: Context) {
     var openRouterKey by str("openrouter_key", "")
     var openRouterModel by str("openrouter_model", "openrouter/free")
     var openRouterModelName by str("openrouter_model_name", "Modelos gratuitos (automático)")
-    /** The direct chat's history as JSON [{role, content}], so it survives closing the app. */
+    /** The unified chat's history as JSON [{role, content, source}], so it survives closing the app. */
     var openRouterHistory by str("openrouter_history", "")
+    /** Hybrid brains: on a device/offline task the local brain and OpenRouter race; fastest visible reply wins. */
+    var hybridRace by bool("hybrid_race", true)
+    /** Which brain generated each reply, JSON {messageId: label}, shown under the reply. */
+    var brainOrigins by str("brain_origins", "")
 
     // Ponte com a Muse de quem instalou o app: cada usuário conecta a Eliane dele com a Muse
     // dele. Token gerado neste aparelho e fila de pedidos, só aqui; nada embutido no APK.
