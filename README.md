@@ -24,18 +24,6 @@ Nesta versão (mantida por [@Dosguinho](https://github.com/Dosguinho)):
 - **Sem tela de atualização** — nada de janela "nova versão disponível" interrompendo o uso.
 - **Build e release pelo GitHub Actions** deste repositório (workflow `instalar.yml`).
 
-<p align="center">
-  <img src="docs/readme/home.webp" width="24%" alt="Tela inicial">
-  <img src="docs/readme/chat-plot.webp" width="24%" alt="Resposta com gráfico">
-  <img src="docs/readme/usage.webp" width="24%" alt="Uso e contexto">
-  <img src="docs/readme/providers.webp" width="24%" alt="Provedores">
-</p>
-<p align="center">
-  <img src="docs/readme/settings.webp" width="24%" alt="Configurações">
-  <img src="docs/readme/reflect.webp" width="24%" alt="Reflect">
-  <img src="docs/readme/devices.webp" width="24%" alt="Dispositivos remotos">
-</p>
-
 ## Instalação
 
 Baixe o APK na [release mais recente](../../releases/latest) — atualmente a **v0.0.4-beta-2**:
