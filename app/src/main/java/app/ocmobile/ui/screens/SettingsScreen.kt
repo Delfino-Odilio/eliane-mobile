@@ -763,9 +763,9 @@ private fun OpenRouterSettingsCard(nav: Nav) {
             try {
                 val label = app.ocmobile.data.OpenRouter.validate(k)
                 prefs.openRouterKey = k; key = k
-                prefs.aiMode = "openrouter"; prefs.brainMode = "auto"; direct = true
+                direct = true
                 prefs.signedIn = "openrouter"; prefs.loginSeen = true
-                runCatching { Graph.runtime.stopServer() }
+                app.ocmobile.data.Hybrid.switchBrain("online")
                 status = "$label. Conectado: a Eliane responde no chat atual e na voz pelo cérebro online, servidor local parado."
             } catch (e: Exception) {
                 error = e.message ?: "Não consegui validar a chave. Confira a internet e tente de novo."
@@ -794,7 +794,7 @@ private fun OpenRouterSettingsCard(nav: Nav) {
         }
         SettingsRow("Cérebro online (OpenRouter)", subtitle = "Desligado: só o cérebro local no celular", icon = Ic.Key, trailing = {
             OcSwitch(direct) { on ->
-                direct = on; prefs.aiMode = if (on) "openrouter" else "local"; prefs.brainMode = if (on) "online" else "local"
+                direct = on; if (!app.ocmobile.data.Hybrid.switchBrain(if (on) "online" else "local")) direct = false
             }
         })
         SettingsRow("Modelo", subtitle = modelName, icon = Ic.Cpu, chevron = true, onClick = {

@@ -117,9 +117,8 @@ fun LoginScreen(nav: Nav) {
             try {
                 val label = OpenRouter.validate(k)
                 Graph.prefs.openRouterKey = k; apiKey = k
-                Graph.prefs.aiMode = "openrouter"
                 Graph.prefs.signedIn = "openrouter"
-                runCatching { Graph.runtime.stopServer() }
+                app.ocmobile.data.Hybrid.switchBrain("online")
                 status = "$label. Conectado: ela responde no chat atual pelo cérebro online, servidor local parado."
                 leave()
             } catch (e: Exception) {

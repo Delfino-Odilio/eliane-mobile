@@ -40,6 +40,16 @@ class OpenCodeApi(private val prefs: Prefs) {
     private val jsonType = "application/json".toMediaType()
 
     val http: OkHttpClient = OkHttpClient.Builder()
+        // localhost never goes through a system proxy/VPN (it can accept 127.0.0.1 and
+        // never answer: health/stream timeouts while the server is listening fine)
+        .proxySelector(object : java.net.ProxySelector() {
+            override fun select(uri: java.net.URI): List<java.net.Proxy> =
+                if (uri.host == "127.0.0.1" || uri.host == "localhost") listOf(java.net.Proxy.NO_PROXY)
+                else java.net.ProxySelector.getDefault()?.select(uri) ?: listOf(java.net.Proxy.NO_PROXY)
+            override fun connectFailed(uri: java.net.URI, sa: java.net.SocketAddress, ioe: java.io.IOException) {
+                java.net.ProxySelector.getDefault()?.connectFailed(uri, sa, ioe)
+            }
+        })
         .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 32 })
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)

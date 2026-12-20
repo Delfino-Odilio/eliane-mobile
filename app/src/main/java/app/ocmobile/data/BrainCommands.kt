@@ -141,10 +141,7 @@ object BrainCommands {
         }
         // exclusive switch through the one path (button/ring/commands): online on =
         // local server off, local on = online off; never a restart loop
-        if (want == "auto") {
-            Graph.prefs.brainMode = "auto"
-            if (OpenRouter.connected) Graph.prefs.aiMode = "openrouter"
-        } else Hybrid.switchBrain(want)
+        Hybrid.switchBrain(want)
         val localStatus = if (Graph.runtime.state.value is RuntimeState.Running) "servidor local rodando" else "servidor local iniciando"
         val msg = when (want) {
             "online" -> "Pronto: agora quem responde é o provedor online · OpenRouter (${OpenRouter.modelName}). " +

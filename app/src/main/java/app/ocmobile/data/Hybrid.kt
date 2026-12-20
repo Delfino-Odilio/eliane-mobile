@@ -147,10 +147,13 @@ object Hybrid {
      */
     fun switchBrain(target: String): Boolean {
         if (target == "online" && !OpenRouter.connected) return false
-        if (target != "local" && target != "online") return false
-        if (Graph.prefs.brainMode == target) return true // already there: never churn the server
+        if (target != "local" && target != "online" && target != "auto") return false
+        val effective = if (target == "auto") (if (OpenRouter.connected) "online" else "local") else target
         Graph.prefs.brainMode = target
-        if (target == "online") {
+        // same brain again: still reconcile server state idempotently (a settings toggle
+        // may have stopped/started it behind our back) — start/stop below are no-ops
+        // when already in the desired state, so this can never churn or loop.
+        if (effective == "online") {
             Graph.prefs.aiMode = "openrouter"
             val st = Graph.runtime.state.value
             if (!Graph.devices.isRemote && (st is RuntimeState.Running || st is RuntimeState.Starting))
@@ -164,7 +167,7 @@ object Hybrid {
                 // lands it without any restart loop.
                 Graph.scope.launch {
                     delay(1800)
-                    if (Graph.prefs.brainMode == "local" && Graph.runtime.state.value is RuntimeState.Stopped)
+                    if (chosenBrain() == "local" && Graph.runtime.state.value is RuntimeState.Stopped)
                         runCatching { Graph.runtime.startServer() }
                 }
             }
