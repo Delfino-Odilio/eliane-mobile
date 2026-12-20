@@ -23,7 +23,8 @@ object BrainCommands {
     fun isCommand(text: String): Boolean {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
-            setOf("/trocar", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo")
+            setOf("/ajuda", "/help", "/comandos", "/trocar", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo")
+        if (Regex("""^(ajuda|help|comandos|quais (sao )?os comandos|lista(r)? (os )?comandos|me ajuda)$""").containsMatchIn(t)) return true
         return Regex("""^(troca|trocar|muda|mudar|usa|usar|ativa|ativar|volta|voltar)\b.*\b(ia local|local|online|provedor|openrouter|automatico)\b""").containsMatchIn(t) ||
             Regex("""^(lista|listar|mostra|mostrar|quais)\b.*\bmodelos?\b""").containsMatchIn(t) ||
             Regex("""^(troca|trocar|muda|mudar)\b.*\bmodelo\b""").containsMatchIn(t)
@@ -35,12 +36,40 @@ object BrainCommands {
         val t = norm(text)
         val arg = t.substringAfter(' ', "").trim()
         return when {
+            t.startsWith("/ajuda") || t.startsWith("/help") || t.startsWith("/comandos") ||
+                Regex("""^(ajuda|help|comandos|quais (sao )?os comandos|lista(r)? (os )?comandos|me ajuda)$""").containsMatchIn(t) -> ajuda()
             t.startsWith("/models") || t.startsWith("/modelos") || t.startsWith("/modelo") -> models(arg)
             Regex("""^(lista|listar|mostra|mostrar|quais)\b.*\bmodelos?\b""").containsMatchIn(t) -> models("")
             Regex("""^(troca|trocar|muda|mudar)\b.*\bmodelo\b""").containsMatchIn(t) ->
                 models(t.replace(Regex("""^.*\bmodelo\b\s*(para\s+|pra\s+)?"""), "").trim())
             else -> trocar(t, arg)
         }
+    }
+
+    /** /ajuda: every command, answered by the app itself in chat and voice alike. */
+    private fun ajuda(): Hybrid.Reply {
+        val mode = when (Graph.prefs.brainMode) {
+            "local" -> "IA local"
+            "online" -> "provedor online"
+            else -> "automático (online principal, local no aparelho)"
+        }
+        val text = """
+            Comandos da Eliane (chat e voz):
+            • /ajuda — esta lista (por voz: "ajuda" ou "quais os comandos")
+            • /trocar — alterna IA local ↔ provedor online
+            • /online — só o provedor online · OpenRouter
+            • /local — só a IA local, no aparelho (se demorar +15s, o online assume)
+            • /auto — automático: online principal, local assume o que mexe no aparelho
+            • /models — lista os modelos online e locais
+            • /models online <nome> — troca o modelo online
+            • /models local <nome> — troca o modelo local
+            • "pede para a Muse …" — deixa um pedido para a sua Muse
+            • "o que a Muse respondeu" — lê a última resposta da sua Muse
+
+            Agora quem responde: $mode.
+            Dica: toque na roda no topo do chat para trocar de cérebro e ver se está conectado.
+        """.trimIndent()
+        return Hybrid.Reply(text, if (Graph.prefs.brainMode == "local") Hybrid.localLabel else Hybrid.onlineLabel)
     }
 
     private fun trocar(t: String, arg: String): Hybrid.Reply {

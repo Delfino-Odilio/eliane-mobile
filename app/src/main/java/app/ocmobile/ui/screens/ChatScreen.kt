@@ -606,7 +606,8 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                         PermissionPanel(myPerm, chat.directory)
                     }
                 }
-            } else Box(Modifier.bottomBarPadding()) {
+            } else Column(Modifier.bottomBarPadding()) {
+                Txt("Dica: /ajuda lista os comandos · /trocar alterna IA local/online · /models troca o modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
                 ComposerHost(
                     state = state, nav = nav, busy = busy || sendingNow, sessionId = id,
                     placeholder = if (sendingNow) "Sending…" else if (editing != null) "Edit your message" else if (megaLive) "Add a hint while it searches" else if (busy) "Change something on the way" else if (Oc.look.id == "claude") "Reply or hold to talk" else "Reply to ${if (app.ocmobile.data.Persona.on) "Eliane" else "OpenCode"}…",
