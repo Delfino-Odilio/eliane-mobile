@@ -624,7 +624,7 @@ private fun Android14NoticeHost() {
         "Atenção",
         onDismiss = { closedThisSession = true },
         confirmText = "Entendi",
-        onConfirm = { Graph.prefs.android14NoticeSeen = true },
+        onConfirm = { Graph.prefs.android14NoticeSeen = true; closedThisSession = true },
         dismissText = "Agora não",
     ) {
         Txt(
