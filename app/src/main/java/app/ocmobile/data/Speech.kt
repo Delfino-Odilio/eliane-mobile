@@ -43,6 +43,11 @@ object Speech {
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag())
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag())
+        // don't cut the phrase at the first short pause (default endpointing is eager and
+        // chopped sentences mid-way); recognizers that ignore these extras keep their defaults
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 500L)
         .apply {
             // Android 14+: the recognizer may follow the speaker between their language and English
             if (android.os.Build.VERSION.SDK_INT >= 34) {
@@ -56,7 +61,9 @@ object Speech {
     fun ttsLocale(text: String): Locale = when {
         Graph.prefs.speechLang.isNotBlank() -> Locale.forLanguageTag(Graph.prefs.speechLang)
         text.any { it in 'а'..'я' || it in 'А'..'Я' } -> Locale.forLanguageTag("ru-RU")
-        else -> Locale.getDefault()
+        // Auto: read in the language the person speaks (tag()), not the phone's menu language —
+        // an English-menu phone read Portuguese replies with an English voice
+        else -> Locale.forLanguageTag(tag())
     }
 
     /**
@@ -66,7 +73,9 @@ object Speech {
      */
     fun applyVoice(tts: android.speech.tts.TextToSpeech, text: String, pitch: Float = 1f) {
         val loc = ttsLocale(text)
-        tts.language = loc
+        // if the engine has no data for that locale, fall back to the speech language instead of
+        // silently speaking with whatever voice was set before
+        if (tts.setLanguage(loc) < android.speech.tts.TextToSpeech.LANG_AVAILABLE) tts.language = Locale.forLanguageTag(tag())
         // the most natural voice, or one of the two offered after it; any other voice picked before falls back to the first
         voicesFor(tts, loc).let { vs -> (vs.take(3).firstOrNull { it.name == Graph.prefs.ttsVoice } ?: vs.firstOrNull())?.let { tts.voice = it } }
         tts.setPitch(pitch)
@@ -99,5 +108,9 @@ object Speech {
     fun voicesFor(tts: android.speech.tts.TextToSpeech, loc: Locale): List<android.speech.tts.Voice> =
         runCatching { tts.voices }.getOrNull().orEmpty()
             .filter { it.locale.language == loc.language && android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
-            .sortedWith(compareByDescending<android.speech.tts.Voice> { it.quality }.thenBy { it.isNetworkConnectionRequired }.thenBy { it.name })
+            // exact country first (pt-BR, not pt-PT), then voices on the phone before network ones
+            // (a network voice stalls or cuts out when the connection drops), then quality
+            .sortedWith(compareByDescending<android.speech.tts.Voice> { it.locale.country == loc.country }
+                .thenBy { it.isNetworkConnectionRequired }
+                .thenByDescending { it.quality }.thenBy { it.name })
 }
