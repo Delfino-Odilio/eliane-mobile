@@ -119,6 +119,8 @@ fun OpenRouterScreen(nav: Nav) {
     fun send(text: String) {
         val t = text.trim()
         if (t.isBlank() || sending) return
+        // "pede para a Muse …": vai para a fila da Muse do usuário, não para a OpenRouter
+        app.ocmobile.data.MuseBridge.command(t)?.let { draft = ""; status = it; return }
         if (prefs.openRouterKey.isBlank()) { error = "Conecte sua chave da OpenRouter primeiro, no passo a passo acima."; return }
         draft = ""; error = null
         history.add("user" to t); saveHistory()
