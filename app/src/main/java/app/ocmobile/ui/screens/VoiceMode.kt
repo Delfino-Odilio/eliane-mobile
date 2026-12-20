@@ -196,6 +196,8 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     /** Send a phrase and wait for the agent's reply. */
     fun ask(text: String) {
         if (talk == Talk.Thinking || disposed) return
+        // "pede para a Muse …": vai para a fila da Muse do usuário, não para o modelo daqui
+        app.ocmobile.data.MuseBridge.command(text)?.let { caption = it; speak(it); return }
         talk = Talk.Thinking; caption = text
         scope.launch {
             try {
@@ -342,6 +344,15 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
         }
     }
     LaunchedEffect(granted) { if (granted) listen() else perm.launch(Manifest.permission.RECORD_AUDIO) }
+    // resultado que a Muse do usuário devolveu: mostra e fala, se não estiver no meio de outra fala
+    LaunchedEffect(Unit) {
+        app.ocmobile.data.MuseBridge.results.collect { p ->
+            if (!disposed && talk != Talk.Speaking && talk != Talk.Thinking) {
+                val msg = "Sua Muse respondeu: " + p.resultado
+                caption = msg; speak(msg)
+            }
+        }
+    }
 
     fun close() { speechGen++; pendingSpeech = null; recognizer?.cancel(); app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); onClose(session) }
 
