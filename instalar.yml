@@ -1,0 +1,81 @@
+name: Instalar eliane-mobile
+
+on:
+  push:
+    branches: [main]
+    paths: ["eliane-mobile.zip"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  instalar:
+    runs-on: ubuntu-latest
+    env:
+      TAG: v0.0.4-beta-2
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Extrair o zip e preparar a chave de assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          test -f eliane-mobile.zip || { echo "eliane-mobile.zip nao encontrado na raiz"; exit 1; }
+          unzip -oq eliane-mobile.zip
+          rm -f eliane-mobile.zip
+          if [ -f Eliane_1-original.apk ]; then mv Eliane_1-original.apk /tmp/; fi
+          chmod +x gradlew tools/connect-qr.sh tools/lite-build.sh || true
+          mkdir -p ~/.android .github/signing
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          elif [ -f .github/signing/debug.keystore.b64 ]; then
+            base64 -d .github/signing/debug.keystore.b64 > ~/.android/debug.keystore
+          else
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Eliane Debug, O=Dosguinho, C=BR"
+            base64 -w 76 ~/.android/debug.keystore > .github/signing/debug.keystore.b64
+          fi
+
+      - name: Commitar o projeto extraido
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Instalar eliane-mobile 0.0.4 beta-2"
+          git push
+
+      - name: Build do APK
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk main.apk
+          ./gradlew --no-daemon :app:assembleRelease -Pabi=armeabi-v7a
+          cp app/build/outputs/apk/release/app-release.apk armv7.apk
+
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="eliane-mobile-$TAG.apk"
+          cp main.apk "$APK"
+          V7="eliane-mobile-$TAG-armv7.apk"
+          cp armv7.apk "$V7" && zip -q "$V7.zip" "$V7"
+          NOTES="docs/releases/$TAG.md"
+          [ -f "$NOTES" ] || echo "eliane $TAG" > "$NOTES"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$V7.zip" --clobber
+          else
+            gh release create "$TAG" "$APK" "$V7.zip" --title "v0.0.4 beta-2" --notes-file "$NOTES"
+          fi
+          if [ -f /tmp/Eliane_1-original.apk ]; then
+            gh release upload "$TAG" /tmp/Eliane_1-original.apk --clobber
+          fi
