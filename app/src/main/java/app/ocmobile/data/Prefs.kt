@@ -270,6 +270,9 @@ class Prefs(ctx: Context) {
     var brainMode by str("brain_mode", "auto")
     /** Which brain generated each reply, JSON {messageId: label}, shown under the reply. */
     var brainOrigins by str("brain_origins", "")
+    /** Online-brain turns per local session, JSON {sessionId:[{role,content,source,ts}]}, so
+     *  switching brains keeps the whole conversation (context + bubbles survive a reload). */
+    var brainTurns by str("brain_turns", "")
 
     // Ponte com a Muse de quem instalou o app: cada usuário conecta a Eliane dele com a Muse
     // dele. Token gerado neste aparelho e fila de pedidos, só aqui; nada embutido no APK.

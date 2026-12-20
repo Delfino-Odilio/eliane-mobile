@@ -23,7 +23,7 @@ object BrainCommands {
     fun isCommand(text: String): Boolean {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
-            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo")
+            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo")
         if (Regex("""^(ajuda|help|comandos|quais (sao )?os comandos|lista(r)? (os )?comandos|me ajuda)$""").containsMatchIn(t)) return true
         return Regex("""^(conecta|conectar|conecte)(\s+(na|no|com|a|o))?\s*(ia local|local|online|provedor|openrouter|automatico|status)?$""").containsMatchIn(t) ||
             Regex("""^(troca|trocar|muda|mudar|usa|usar|ativa|ativar|volta|voltar)\b.*\b(ia local|local|online|provedor|openrouter|automatico)\b""").containsMatchIn(t) ||
@@ -43,6 +43,7 @@ object BrainCommands {
             Regex("""^(lista|listar|mostra|mostrar|quais)\b.*\bmodelos?\b""").containsMatchIn(t) -> models("")
             Regex("""^(troca|trocar|muda|mudar)\b.*\bmodelo\b""").containsMatchIn(t) ->
                 models(t.replace(Regex("""^.*\bmodelo\b\s*(para\s+|pra\s+)?"""), "").trim())
+            t.startsWith("/provedor") || (Regex("""^(troca|trocar|muda|mudar)\b.*\bprovedor\b""").containsMatchIn(t) && !Regex("""\b(online|local)\b""").containsMatchIn(t)) -> provedor(arg)
             t.startsWith("/conectar") || Regex("""^(conecta|conectar|conecte)\b""").containsMatchIn(t) -> conectar(t, arg)
             else -> trocar(t, arg)
         }
@@ -59,6 +60,7 @@ object BrainCommands {
             Comandos da Eliane (chat e voz):
             • /ajuda — esta lista (por voz: "ajuda" ou "quais os comandos")
             • /conectar — mostra quem está conectado · /conectar online|local|auto troca manualmente
+            • /provedor — troca para o outro provedor conectado (contexto vai junto) · /provedor online|local|auto|status
             • /trocar — alterna IA local ↔ provedor online
             • /online — só o provedor online · OpenRouter
             • /local — só a IA local, no aparelho (se demorar +15s, o online assume)
@@ -70,7 +72,7 @@ object BrainCommands {
             • "o que a Muse respondeu" — lê a última resposta da sua Muse
 
             Agora quem responde: $mode.
-            Dica: toque na roda no topo do chat para trocar de cérebro e ver se está conectado.
+            Dica: os botões IA local / Online / Auto acima do campo de mensagem trocam de cérebro num toque, levando o contexto da conversa.
         """.trimIndent()
         return Hybrid.Reply(text, if (Graph.prefs.brainMode == "local") Hybrid.localLabel else Hybrid.onlineLabel)
     }
@@ -104,6 +106,20 @@ object BrainCommands {
         return Hybrid.Reply(text, if (Graph.prefs.brainMode == "local") Hybrid.localLabel else Hybrid.onlineLabel)
     }
 
+    /**
+     * /provedor: the simple switch. Bare, it swaps to the other connected provider
+     * (local -> online when OpenRouter is connected, online/auto -> local); with an
+     * argument it picks that provider. The conversation context travels (see Hybrid).
+     */
+    private fun provedor(arg: String): Hybrid.Reply = when {
+        arg.startsWith("status") -> conectar("/conectar", "status")
+        arg.startsWith("online") || arg.startsWith("openrouter") -> trocar("/provedor", "online")
+        arg.startsWith("local") -> trocar("/provedor", "local")
+        arg.startsWith("auto") -> trocar("/provedor", "auto")
+        Graph.prefs.brainMode == "local" -> trocar("/provedor", "online")
+        else -> trocar("/provedor", "local")
+    }
+
     private fun trocar(t: String, arg: String): Hybrid.Reply {
         val want = when {
             arg.startsWith("online") || arg.startsWith("openrouter") || t == "/online" ||
@@ -135,9 +151,9 @@ object BrainCommands {
         val localStatus = if (Graph.runtime.state.value is RuntimeState.Running) "servidor local rodando" else "servidor local iniciando"
         val msg = when (want) {
             "online" -> "Pronto: agora quem responde é o provedor online · OpenRouter (${OpenRouter.modelName}). " +
-                "Pedido que mexe no aparelho eu passo para a IA local assumir. Diga /trocar para voltar."
+                "O contexto da conversa veio junto. Pedido que mexe no aparelho eu passo para a IA local assumir. Diga /provedor para voltar."
             "local" -> "Pronto: agora quem responde é a IA local, no aparelho ($localStatus). " +
-                "Se ela demorar mais de 15 segundos, o provedor online assume aquela resposta. Diga /trocar para voltar."
+                "O contexto da conversa veio junto. Se ela demorar mais de 15 segundos, o provedor online assume aquela resposta. Diga /provedor para voltar."
             else -> "Pronto: modo automático — o provedor online é o principal e a IA local assume o que mexe no aparelho."
         }
         return Hybrid.Reply(msg, if (want == "local") Hybrid.localLabel else Hybrid.onlineLabel)

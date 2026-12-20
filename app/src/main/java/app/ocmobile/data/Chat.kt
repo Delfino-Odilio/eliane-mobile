@@ -94,6 +94,27 @@ class Chat(val id: String, private val api: OpenCodeApi) {
             newer.forEach { insert(it) }
             // a message we showed right away and the server hasn't returned yet must not blink and vanish
             locals.forEach { l -> if (fresh.none { it.info.isUser && it.parts.firstOrNull()?.text == l.parts.firstOrNull()?.text && it.id > "" && (it.info.time.created >= l.info.time.created - 5000) }) messages.add(l) }
+            // online-brain turns live only in prefs (never in the local session): put their
+            // bubbles back, in time order, so switching brains keeps the whole conversation
+            val stored = Hybrid.storedTurns(id)
+            if (stored.isNotEmpty() && messages.none { it.id.startsWith("zzzz-brain-stored-") }) {
+                stored.forEachIndexed { i, (role, content, source, ts) ->
+                    val mid = "zzzz-brain-stored-$ts-$i"
+                    val m = ChatMessage(mid, MessageInfo(id = mid, sessionID = id, role = role,
+                        time = TimeInfo(created = ts.toLongOrNull() ?: 0L, completed = ts.toLongOrNull() ?: 0L),
+                        modelID = "openrouter", providerID = "openrouter"))
+                    m.parts.add(Part(kotlinx.serialization.json.buildJsonObject {
+                        put("id", kotlinx.serialization.json.JsonPrimitive("$mid-p"))
+                        put("messageID", kotlinx.serialization.json.JsonPrimitive(mid))
+                        put("type", kotlinx.serialization.json.JsonPrimitive("text"))
+                        put("text", kotlinx.serialization.json.JsonPrimitive(content))
+                    }))
+                    messages.add(m)
+                    if (source.isNotBlank()) Hybrid.recordOrigin(mid, source)
+                }
+                val sorted = messages.sortedBy { it.info.time.created }
+                messages.clear(); messages.addAll(sorted)
+            }
             initialIds.clear(); initialIds.addAll(fresh.map { it.id })
             live = true
             loadError = null

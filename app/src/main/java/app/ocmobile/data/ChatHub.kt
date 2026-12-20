@@ -406,7 +406,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     fun setChatMemory(sessionId: String, on: Boolean) { prefs.setChatMemory(sessionId, on); ruled.remove(sessionId) }
 
     /** [internal]: a message the app sends itself during a Mega search (a hint from a card, "write the report"). */
-    suspend fun send(ctx: Context, sessionId: String, text: String, atts: List<Attachment>, keepParts: List<JsonObject> = emptyList(), internal: Boolean = false) {
+    suspend fun send(ctx: Context, sessionId: String, text: String, atts: List<Attachment>, keepParts: List<JsonObject> = emptyList(), internal: Boolean = false, context: String? = null) {
         // a new message makes an undo final (OpenCode drops the reverted messages then)
         Rewind.undone.remove(sessionId)
         if (!internal) { ChatModels.sent(sessionId); continued.remove(sessionId) }
@@ -444,6 +444,8 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
             val parts = buildJsonArray {
                 if (text.isNotBlank() || (keepParts.isEmpty() && attParts.isEmpty())) add(buildJsonObject { put("type", "text"); put("text", text) })
                 keepParts.forEach { add(it) }
+                // conversation context from the other brain (online), hidden from the bubble
+                if (!context.isNullOrBlank()) add(Attachments.synthetic(context))
                 // the date and time, as a hidden part of the message (in the system text it would break the prompt cache every minute)
                 add(Attachments.synthetic(nowLine()))
                 // several files: number them in the order the user arranged, so "photo 2" means the second one

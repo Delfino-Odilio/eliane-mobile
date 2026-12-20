@@ -108,6 +108,44 @@ object Hybrid {
         sessionId: String? = null,
         onDelta: (String, String) -> Unit = { _, _ -> },
     ): Reply {
+        val reply = askInner(ctx, text, history, sessionId, onDelta)
+        // an online/command turn never reaches the local session: persist it, so the bubbles
+        // survive a reload and the local brain receives it as context when it takes over
+        if (sessionId != null && (reply.source == onlineLabel || BrainCommands.isCommand(text)))
+            recordBrainTurn(sessionId, text, reply.text, reply.source)
+        return reply
+    }
+
+    /** Online turns stored for a local session: (role, content, source, ts). */
+    fun storedTurns(sessionId: String): List<List<String>> = runCatching {
+        val arr = org.json.JSONObject(Graph.prefs.brainTurns.ifBlank { "{}" }).optJSONArray(sessionId)
+            ?: return emptyList()
+        (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { o ->
+            listOf(o.optString("role"), o.optString("content"), o.optString("source"), o.optLong("ts").toString())
+        } }.filter { it[1].isNotBlank() }
+    }.getOrDefault(emptyList())
+
+    private fun recordBrainTurn(sessionId: String, userText: String, replyText: String, source: String) {
+        runCatching {
+            val root = org.json.JSONObject(Graph.prefs.brainTurns.ifBlank { "{}" })
+            val arr = root.optJSONArray(sessionId) ?: org.json.JSONArray()
+            val now = System.currentTimeMillis()
+            arr.put(org.json.JSONObject().put("role", "user").put("content", userText).put("source", "").put("ts", now))
+            arr.put(org.json.JSONObject().put("role", "assistant").put("content", replyText).put("source", source).put("ts", now + 1))
+            while (arr.length() > 80) arr.remove(0)
+            root.put(sessionId, arr)
+            while (root.length() > 40) root.remove(root.keys().next())
+            Graph.prefs.brainTurns = root.toString()
+        }
+    }
+
+    private suspend fun askInner(
+        ctx: Context,
+        text: String,
+        history: List<Pair<String, String>>,
+        sessionId: String? = null,
+        onDelta: (String, String) -> Unit = { _, _ -> },
+    ): Reply {
         // /models, /trocar, /online, /local…: the app itself answers, in chat and voice alike
         BrainCommands.handle(text)?.let { onDelta(it.text, it.source); return it.copy(sessionId = sessionId) }
         val online = OpenRouter.connected
@@ -121,7 +159,7 @@ object Hybrid {
         if (online && device) return delegateToLocal(ctx, text, history, sessionId, onDelta)
         val race = online && mode != "online" && Graph.prefs.hybridRace && localRunning
 
-        if (!online) return localAsk(ctx, text, sessionId, onDelta)
+        if (!online) return localAsk(ctx, text, sessionId, onDelta, history)
         if (!race) {
             // online answers in the current chat; the local server is stopped, not needed
             if (localRunning && sessionId == null) runCatching { Graph.runtime.stopServer() }
@@ -131,7 +169,7 @@ object Hybrid {
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 // offline or the online brain failed: the local brain on the phone takes over
-                localAsk(ctx, text, sessionId, onDelta)
+                localAsk(ctx, text, sessionId, onDelta, history)
             }
         }
         return raceAsk(ctx, text, history, sessionId, onDelta)
@@ -191,7 +229,7 @@ object Hybrid {
         val localJob = async {
             localAsk(
                 ctx, text, sessionId,
-                onDelta = onDelta,
+                onDelta = onDelta, history = history,
                 onVisible = { visible.complete(Unit) },
                 onSession = { localSession = it },
             )
@@ -218,7 +256,7 @@ object Hybrid {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             // online also failed (offline?): give the local brain a fresh, patient try
-            localAsk(ctx, text, localSession, onDelta)
+            localAsk(ctx, text, localSession, onDelta, history)
         }
     }
 
@@ -271,7 +309,7 @@ object Hybrid {
         }
         val localJob = async {
             val reply = localAsk(
-                ctx, text, sessionId,
+                ctx, text, sessionId, history = history,
                 onDelta = { soFar, src -> if (winnerName.get() == null || winnerName.get() == "local") onDelta(soFar, src) },
                 onVisible = { claim("local") }, onSession = { localSession = it },
             )
@@ -292,7 +330,7 @@ object Hybrid {
                     try { onlineJob.await() } catch (e: Exception) {
                         if (e is kotlinx.coroutines.CancellationException) throw e
                         // online won the first token but then died: let the local brain finish instead
-                        localAsk(ctx, text, localSession, onDelta)
+                        localAsk(ctx, text, localSession, onDelta, history)
                     }
                 } else {
                     onlineJob.cancel() // cuts the OpenRouter socket (see OpenRouter.chat)
@@ -328,6 +366,7 @@ object Hybrid {
         text: String,
         sessionId: String?,
         onDelta: (String, String) -> Unit,
+        history: List<Pair<String, String>> = emptyList(),
         onVisible: () -> Unit = {},
         onSession: (String) -> Unit = {},
     ): Reply {
@@ -344,7 +383,21 @@ object Hybrid {
         if (chat.directory == null) chat.directory = Graph.chats.session(id)?.directory
         val beforeIds = chat.messages.mapTo(HashSet()) { it.id }
         val beforeCount = chat.messages.size
-        Graph.chats.send(ctx, id, text, emptyList())
+        // context sync: turns the local session never saw (answered by the online brain)
+        // travel as a hidden part, so switching brains keeps the whole conversation
+        val serverTexts = chat.messages.filter { !it.id.startsWith("zzzz-") }
+            .flatMap { m -> m.parts.filter { it.type == "text" }.map { it.text.trim() } }.toHashSet()
+        val missing = history.filter { it.second.trim() !in serverTexts }.takeLast(24)
+        val contextBlock = if (missing.isEmpty()) null else buildString {
+            append("Contexto da conversa até aqui (parte foi respondida pelo cérebro online da Eliane; continue daí, sem repetir):\n")
+            var budget = 12_000
+            for ((role, content) in missing) {
+                val line = (if (role == "user") "Usuário: " else "Eliane: ") + content.take(budget) + "\n"
+                append(line); budget -= line.length
+                if (budget <= 0) break
+            }
+        }
+        Graph.chats.send(ctx, id, text, emptyList(), context = contextBlock)
         // first visible local answer (text or a tool step) claims the race
         var visible = false
         var wasBusy = withTimeoutOrNull(15_000) { Graph.chats.statuses.first { it[id] != null } } != null

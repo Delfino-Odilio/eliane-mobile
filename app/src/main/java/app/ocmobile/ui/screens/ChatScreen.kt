@@ -607,7 +607,8 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                     }
                 }
             } else Column(Modifier.bottomBarPadding()) {
-                Txt("Dica: /ajuda comandos · /conectar online/local · /trocar alterna · /models modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
+                app.ocmobile.ui.components.BrainSwitchBar(nav)
+                Txt("Dica: /ajuda comandos · /provedor troca de cérebro · /trocar alterna · /models modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
                 ComposerHost(
                     state = state, nav = nav, busy = busy || sendingNow, sessionId = id,
                     placeholder = if (sendingNow) "Sending…" else if (editing != null) "Edit your message" else if (megaLive) "Add a hint while it searches" else if (busy) "Change something on the way" else if (Oc.look.id == "claude") "Reply or hold to talk" else "Reply to ${if (app.ocmobile.data.Persona.on) "Eliane" else "OpenCode"}…",
