@@ -44,7 +44,8 @@ class ElianeRecognitionService : RecognitionService() {
             intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, tag)
             intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
         }
-        r.startListening(intent)
+        val ok = runCatching { r.startListening(intent) }.isSuccess
+        if (!ok) { stopRecognizer(); runCatching { listener.error(SpeechRecognizer.ERROR_CLIENT) } }
     }
 
     override fun onCancel(listener: Callback) {
@@ -62,7 +63,7 @@ class ElianeRecognitionService : RecognitionService() {
     }
 
     private fun stopRecognizer() {
-        recognizer?.destroy()
+        recognizer?.let { runCatching { it.cancel(); it.destroy() } }
         recognizer = null
     }
 }
