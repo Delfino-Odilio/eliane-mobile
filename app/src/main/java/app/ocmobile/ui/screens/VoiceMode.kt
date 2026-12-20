@@ -103,8 +103,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; if (!it) caption = "Microphone access is needed to talk" }
 
-    // never the system default here: with Eliane as default assistant that can be our own
-    // recognition service, which hears nothing on phones without on-device recognition
+    // explicit external recognizer: the system default hears nothing on some phones
     val recognizer = remember { app.ocmobile.data.Speech.createRecognizer(ctx) }
     val recognizerName = remember { app.ocmobile.data.Speech.recognizerName(ctx) }
     var lastError by remember { mutableStateOf("") }
