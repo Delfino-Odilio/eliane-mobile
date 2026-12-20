@@ -20,7 +20,11 @@ class ElianeRecognitionService : RecognitionService() {
         stopRecognizer()
         val r = if (Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
-        } else null
+        } else {
+            // no on-device recognizer: forward to an external one (Google/Samsung), never to
+            // ourselves — returning ERROR_CLIENT here made the voice screen hear nothing
+            app.ocmobile.data.Speech.createRecognizer(this)
+        }
         if (r == null) {
             runCatching { listener.error(SpeechRecognizer.ERROR_CLIENT) }
             return
