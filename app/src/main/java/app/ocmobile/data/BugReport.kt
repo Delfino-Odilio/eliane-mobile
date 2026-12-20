@@ -13,7 +13,7 @@ import app.ocmobile.Graph
  * The server password and tokens are cut out of the log.
  */
 object BugReport {
-    private const val REPO = "Dosguinho/eliane-mobile"
+    private const val REPO = "Delfino-Odilio/eliane-mobile"
     // GitHub cuts links that are too long; the log is shortened so everything fits
     private const val MAX_URL = 7000
 
