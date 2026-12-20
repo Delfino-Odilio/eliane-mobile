@@ -1,7 +1,11 @@
 package app.ocmobile.data
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.speech.RecognitionService
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import app.ocmobile.Graph
 import java.util.Locale
 
@@ -37,6 +41,49 @@ object Speech {
     /** "ru" → "ru-RU": recognizers want the full tag. */
     private fun full(l: Locale): String = languages.firstOrNull { it.first.startsWith(l.language + "-") }?.first
         ?: if (l.country.isNotBlank()) l.toLanguageTag() else "${l.language}-${l.language.uppercase()}"
+
+    /**
+     * The recognizer to listen with — never our own ElianeRecognitionService. When Eliane is the
+     * phone's default assistant, the system default recognition service can become ours, and ours
+     * only forwards to the on-device recognizer: on phones without one (or without pt-BR data for
+     * it) every listen died with ERROR_CLIENT and the voice screen heard nothing at all. So pick
+     * an external recognition service explicitly (Google first, then Samsung), like before.
+     */
+    fun recognizerComponent(ctx: Context): ComponentName? {
+        val services = runCatching {
+            ctx.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+        }.getOrNull().orEmpty().mapNotNull { it.serviceInfo }
+            .filter { it.packageName != ctx.packageName }
+        val preferred = listOf(
+            "com.google.android.googlequicksearchbox", "com.google.android.as",
+            "com.samsung.android.bixby.agent", "com.samsung.android.app.sbrowser",
+        )
+        val pick = preferred.firstNotNullOfOrNull { pkg -> services.firstOrNull { it.packageName == pkg } }
+            ?: services.firstOrNull()
+        return pick?.let { ComponentName(it.packageName, it.name) }
+    }
+
+    fun createRecognizer(ctx: Context): SpeechRecognizer? =
+        recognizerComponent(ctx)?.let { runCatching { SpeechRecognizer.createSpeechRecognizer(ctx, it) }.getOrNull() }
+            ?: if (SpeechRecognizer.isRecognitionAvailable(ctx)) runCatching { SpeechRecognizer.createSpeechRecognizer(ctx) }.getOrNull() else null
+
+    fun recognizerName(ctx: Context): String =
+        recognizerComponent(ctx)?.packageName ?: if (SpeechRecognizer.isRecognitionAvailable(ctx)) "padrão do sistema" else "indisponível"
+
+    fun errorName(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "áudio"
+        SpeechRecognizer.ERROR_CLIENT -> "cliente"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "sem permissão de microfone"
+        SpeechRecognizer.ERROR_NETWORK -> "rede"
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "rede (timeout)"
+        SpeechRecognizer.ERROR_NO_MATCH -> "não entendi"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "reconhecedor ocupado"
+        SpeechRecognizer.ERROR_SERVER -> "servidor"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "silêncio"
+        11 -> "servidor desconectou"
+        12, 13 -> "idioma não suportado no aparelho"
+        else -> "erro $error"
+    }
 
     fun recognizerIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
