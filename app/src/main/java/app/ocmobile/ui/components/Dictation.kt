@@ -77,11 +77,13 @@ class Dictation(private val ctx: Context) {
 
     fun start() {
         if (active) return
-        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { Graph.chats.toasts.tryEmit("No speech recognizer on this device"); return }
+        // external recognizer explicitly: the system default can be Eliane's own service
+        val created = Speech.createRecognizer(ctx)
+        if (created == null) { Graph.chats.toasts.tryEmit("No speech recognizer on this device"); return }
         done = ""; partial = ""; active = true; startedAt = System.currentTimeMillis(); retried = 0; listening = false; suppressError = false
         for (i in levels.indices) levels[i] = 0f
         rec?.let { runCatching { it.cancel(); it.destroy() } }
-        rec = SpeechRecognizer.createSpeechRecognizer(ctx).also { it.setRecognitionListener(listener) }
+        rec = created.also { it.setRecognitionListener(listener) }
         listen()
     }
 
