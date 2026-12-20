@@ -50,7 +50,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -- .github/workflows/instalar.yml
+          rm -f .github/workflows/release.yml
           git add -A
+          git reset -q -- .github/workflows/
           git checkout -- .github/workflows/instalar.yml
           rm -f .github/workflows/release.yml
           git diff --cached --quiet || git commit -m "Instalar eliane-mobile 0.0.4 beta-2"
