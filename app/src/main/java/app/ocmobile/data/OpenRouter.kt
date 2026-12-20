@@ -109,7 +109,9 @@ object OpenRouter {
         val req = request("/chat/completions", key).post(payload).build()
         val call = http.newCall(req)
         // hybrid race: if the local brain answers first, cancelling this coroutine must cut the socket too
-        currentCoroutineContext()[Job]?.invokeOnCancellation { runCatching { call.cancel() } }
+        currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) runCatching { call.cancel() }
+        }
         call.execute().use { r ->
             if (!r.isSuccessful) throw IllegalStateException(errorOf(r.code, r.body?.string().orEmpty()))
             val source = r.body?.source() ?: throw IllegalStateException("A OpenRouter não respondeu. Tente de novo.")
