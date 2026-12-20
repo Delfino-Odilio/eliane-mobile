@@ -101,18 +101,21 @@ fun LoginScreen(nav: Nav) {
             Rise(shown, 1) { Heading("Code and chat, right on your phone", size = 28.sp, align = TextAlign.Center) }
             Spacer(Modifier.height(12.dp))
             Rise(shown, 2) {
-                Txt("Free models work without an account. Sign in to add more models: your keys and memory stay on this phone.", size = 16.sp, color = c.textDim, align = TextAlign.Center, lineHeight = 23.sp)
+                Txt("O caminho recomendado é a OpenRouter: você cria a chave no site deles, cola no app e conversa direto pela internet, sem servidor local no celular.", size = 16.sp, color = c.textDim, align = TextAlign.Center, lineHeight = 23.sp, raw = true)
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Rise(shown, 3) {
                 Box(
-                    Modifier.fillMaxWidth().height(56.dp).clip(Oc.pill).background(c.text).tap(onClick = { leave() }),
+                    Modifier.fillMaxWidth().height(56.dp).clip(Oc.pill).background(c.text).tap(onClick = { nav.push(Route.OpenRouter) }),
                     contentAlignment = Alignment.Center,
-                ) { Txt("Start without an account", size = 17.sp, color = c.bg, weight = FontWeight.Medium) }
+                ) { Txt("Conectar OpenRouter (recomendado)", size = 17.sp, color = c.bg, weight = FontWeight.Medium, raw = true) }
+            }
+            Rise(shown, 4) {
+                ProviderButton("Usar servidor local (OpenCode)", "Modo antigo, roda no celular", Brand.Key) { leave() }
             }
             freeProviders.filter { it.id == "github-copilot" || it.id == "google" }.forEachIndexed { i, p ->
-                Rise(shown, 4 + i) {
+                Rise(shown, 5 + i) {
                     ProviderButton("Continue with ${p.title}", p.note, when (p.id) { "github-copilot" -> Brand.GitHub; "google" -> Brand.Google; else -> Brand.Key }) { nav.push(Route.Connect(p.id)) }
                 }
             }

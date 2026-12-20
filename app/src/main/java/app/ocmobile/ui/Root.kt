@@ -580,6 +580,7 @@ private fun RouteContent(r: Route, nav: Nav, open: () -> Unit) {
         Route.Usage -> UsageScreen(nav)
         Route.Profile -> ProfileScreen(nav)
         Route.Providers -> ProvidersScreen(nav)
+        Route.OpenRouter -> app.ocmobile.ui.screens.OpenRouterScreen(nav)
         Route.Models -> ModelsScreen(nav)
         Route.PermissionsCfg -> PermissionsScreen(nav)
         Route.Connectors -> ConnectorsScreen(nav)
@@ -629,7 +630,8 @@ private fun Android14NoticeHost() {
     ) {
         Txt(
             "Nas versões atuais do Android (14 ou superior), o projeto Eliane é encerrado automaticamente pelo sistema. " +
-                "Então, faça a conexão por um provedor de serviços de IA externo, como o Google Gemini, dentre outros.\n\n" +
+                "Então, faça a conexão por um provedor de serviços de IA externo: no app, em Configurações → OpenRouter, " +
+                "abra openrouter.ai/keys, crie sua chave no site e cole no app. Chat e voz passam a falar direto com a OpenRouter, sem servidor local.\n\n" +
                 "Em breve, vídeo interativo com o passo a passo.",
             size = 15.sp, color = c.textDim, lineHeight = 21.sp, raw = true,
         )

@@ -143,6 +143,7 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             // winter and the mascot's habits live under Appearance.
             app.ocmobile.ui.components.SectionLabel("Account")
             SettingsGroup(Modifier.riseIn(2)) {
+                SettingsRow("OpenRouter", subtitle = if (app.ocmobile.data.OpenRouter.enabled) "Direto, sem servidor local · " + app.ocmobile.data.OpenRouter.modelName else "Crie a chave no site e cole aqui, sem servidor local", icon = Ic.Key, onClick = { nav.push(Route.OpenRouter) })
                 SettingsRow("Profile", icon = Ic.User, onClick = { nav.push(Route.Profile) })
                 SettingsRow("Usage", subtitle = "Limits and billing", icon = Ic.Chart, onClick = { nav.push(Route.Usage) })
                 SettingsRow("GitHub", subtitle = if (app.ocmobile.data.GitHub.signedIn) "@" + prefs.githubLogin else "Let OpenCode work with your repos", icon = Ic.GitHub, onClick = { nav.push(Route.GitHub) })

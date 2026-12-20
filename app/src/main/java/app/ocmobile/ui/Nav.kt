@@ -21,6 +21,7 @@ sealed interface Route {
     data object Usage : Route
     data object Profile : Route
     data object Providers : Route
+    data object OpenRouter : Route
     data object Models : Route
     data object PermissionsCfg : Route
     data object Connectors : Route
@@ -104,6 +105,7 @@ object NavMemory {
         Route.Usage,
         Route.Profile,
         Route.Providers,
+        Route.OpenRouter,
         Route.Models,
         Route.PermissionsCfg,
         Route.Connectors,

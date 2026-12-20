@@ -253,6 +253,17 @@ class Prefs(ctx: Context) {
     var elevenVoiceName by str("eleven_voice_name", "")
     var avatarPath by str("avatar_path", "")
 
+    // OpenRouter direct mode: chat and voice talk to openrouter.ai with the user's own key,
+    // no local OpenCode server/proot involved. The local mode stays as an option.
+    /** "openrouter" (direct, the guided default) or "local" (OpenCode server on the phone). */
+    var aiMode by str("ai_mode", "openrouter")
+    /** The user's OpenRouter API key: only on this phone, never logged, never in the repo. */
+    var openRouterKey by str("openrouter_key", "")
+    var openRouterModel by str("openrouter_model", "openrouter/free")
+    var openRouterModelName by str("openrouter_model_name", "Modelos gratuitos (automático)")
+    /** The direct chat's history as JSON [{role, content}], so it survives closing the app. */
+    var openRouterHistory by str("openrouter_history", "")
+
     // Server
     var serverPort by str("server_port", if (app.ocmobile.BuildConfig.DEBUG) "4196" else "4096")
     var keepAwake by bool("keep_awake", true)

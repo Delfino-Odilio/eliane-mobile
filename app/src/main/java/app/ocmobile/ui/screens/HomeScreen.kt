@@ -205,6 +205,12 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                 onSend = {
                     val text = state.text.trim()
                     val atts = state.attachments.toList()
+                    // OpenRouter direct mode: no local session/server, the direct chat sends it itself
+                    if (!code && atts.isEmpty() && app.ocmobile.data.OpenRouter.enabled) {
+                        state.clear()
+                        app.ocmobile.data.OpenRouter.pendingText = text
+                        nav.push(Route.OpenRouter)
+                    } else {
                     state.clear(); sending = true
                     scope.launch {
                         try {
@@ -238,6 +244,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                             state.text = text; state.attachments.addAll(atts)
                             flightText = null; prog.snapTo(0f)
                         } finally { sending = false }
+                    }
                     }
                 },
             )

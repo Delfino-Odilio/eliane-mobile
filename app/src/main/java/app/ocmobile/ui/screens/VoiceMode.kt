@@ -191,12 +191,24 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
         speakAndroid(text)
     }
 
+    // OpenRouter direct mode: the voice conversation's own history, no local session/server
+    val directHistory = remember { mutableListOf<Pair<String, String>>() }
+
     /** Send a phrase and wait for the agent's reply. */
     fun ask(text: String) {
         if (talk == Talk.Thinking || disposed) return
         talk = Talk.Thinking; caption = text
         scope.launch {
             try {
+                if (app.ocmobile.data.OpenRouter.enabled) {
+                    directHistory.add("user" to text)
+                    val answer = app.ocmobile.data.OpenRouter.chat(directHistory.toList()) { caption = it }
+                    directHistory.add("assistant" to answer)
+                    if (disposed) return@launch
+                    caption = answer
+                    speak(answer)
+                    return@launch
+                }
                 val id = session ?: Graph.chats.createSession(CHAT_DIR.also { if (!Graph.devices.isRemote) Graph.paths.host(it).mkdirs() }).id.also { session = it }
                 val chat = Graph.chats.chat(id)
                 if (chat.directory == null) chat.directory = Graph.chats.session(id)?.directory
