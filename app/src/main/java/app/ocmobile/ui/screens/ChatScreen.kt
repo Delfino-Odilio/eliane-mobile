@@ -613,6 +613,11 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                     dashed = incognito, floating = true,
                     onSend = {
                         val text = state.text.trim()
+                        // "pede para a Muse …" no chat: vai para a fila da Muse do usuário
+                        val muse = if (editing == null && state.attachments.isEmpty()) app.ocmobile.data.MuseBridge.command(text) else null
+                        if (muse != null) {
+                            state.clear(); hub.toasts.tryEmit(muse)
+                        } else {
                         val atts = state.attachments.toList()
                         val e = editing
                         val drop = dropped
@@ -625,6 +630,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                                     else hub.toasts.tryEmit(it.message ?: "Send failed")
                                 }
                             sendingNow = false
+                        }
                         }
                     },
                     onStop = {
