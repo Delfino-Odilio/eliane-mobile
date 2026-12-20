@@ -3,11 +3,9 @@
      Muse bridge, phone bridge, server password, device passwords) and Android cannot exclude
      single keys from a sharedpref file, so the whole file stays out. The vault's auth.json
      (provider sign-ins) and opencode.jsonc (may hold provider apiKeys) stay out too.
-     Only memory and rules are backed up. -->
+     Whitelist only: memory and rules are backed up; everything else (incl. secrets) stays out.
+     (No <exclude> here: lint requires excludes to be inside an included path.) -->
 <full-backup-content>
     <include domain="file" path="vault/root/memory" />
     <include domain="file" path="vault/root/.config/opencode/AGENTS.md" />
-    <exclude domain="sharedpref" path="oc.xml" />
-    <exclude domain="file" path="vault/root/.local/share/opencode/auth.json" />
-    <exclude domain="file" path="vault/root/.config/opencode/opencode.jsonc" />
 </full-backup-content>

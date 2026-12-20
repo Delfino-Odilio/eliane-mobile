@@ -1,20 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Same rule for cloud backup and device-to-device transfer: no secrets (see backup_rules.xml).
      oc.xml (API keys/tokens/passwords) and the vault sign-ins stay on this phone only;
-     memory and rules may move. -->
+     memory and rules may move. Whitelist only, no <exclude> (lint: excludes must be inside an included path). -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="vault/root/memory" />
         <include domain="file" path="vault/root/.config/opencode/AGENTS.md" />
-        <exclude domain="sharedpref" path="oc.xml" />
-        <exclude domain="file" path="vault/root/.local/share/opencode/auth.json" />
-        <exclude domain="file" path="vault/root/.config/opencode/opencode.jsonc" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="vault/root/memory" />
         <include domain="file" path="vault/root/.config/opencode/AGENTS.md" />
-        <exclude domain="sharedpref" path="oc.xml" />
-        <exclude domain="file" path="vault/root/.local/share/opencode/auth.json" />
-        <exclude domain="file" path="vault/root/.config/opencode/opencode.jsonc" />
     </device-transfer>
 </data-extraction-rules>
