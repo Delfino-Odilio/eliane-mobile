@@ -105,18 +105,31 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
 
     val recognizer = remember { if (SpeechRecognizer.isRecognitionAvailable(ctx)) SpeechRecognizer.createSpeechRecognizer(ctx) else null }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
+    var pendingSpeech by remember { mutableStateOf<String?>(null) }
+    var recErrors by remember { mutableStateOf(0) }
     var listenNext by remember { mutableStateOf<() -> Unit>({}) }
     // in the cloud look the voice is the cloud's: a little higher
     val cloud = Oc.look.id == "cloud" || forceCloud
 
     fun speak(text: String) {
         val t = tts
-        if (!speaker || t == null || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
+        if (!speaker || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
+        // TTS engine still starting: hold the reply instead of speaking into the void (no callback ever came back)
+        if (t == null || !ttsReady) { pendingSpeech = text; talk = Talk.Speaking; return }
         val clean = text.replace(Regex("```[\\s\\S]*?```"), " code omitted. ").replace(Regex("[`*#>_|\\[\\]]"), "").replace(Regex("\\((/|https?://)[^)]*\\)"), "").take(2500) // i18n-ignore
         // the mascot speaks only a touch higher: raising the pitch more made any voice sound synthetic
         app.ocmobile.data.Speech.applyVoice(t, clean, pitch = if (cloud) 1.06f else 1f)
         talk = Talk.Speaking
-        t.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "voice")
+        // sentence-sized pieces: one giant utterance gets cut off mid-reply by several TTS engines
+        val parts = app.ocmobile.data.Speech.chunks(clean)
+        if (parts.isEmpty()) { talk = Talk.Idle; listenNext(); return }
+        var queued = false
+        parts.forEachIndexed { i, part ->
+            val mode = if (i == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            if (t.speak(part, mode, null, if (i == parts.lastIndex) "voice" else "voice-$i") == TextToSpeech.SUCCESS) queued = true
+        }
+        if (!queued) { talk = Talk.Idle; listenNext() }
     }
 
     /** Send a phrase and wait for the agent's reply. */
@@ -158,12 +171,20 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             override fun onEndOfSpeech() { level = 0f }
             override fun onError(error: Int) {
                 level = 0f
-                // silence or not understood: just keep listening
-                if (talk == Talk.Listening && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) scope.launch { delay(250); listen() }
-                else if (talk == Talk.Listening) talk = Talk.Idle
+                if (talk != Talk.Listening) return
+                // silence, not understood, or the recognizer tripping over its own restart (CLIENT/BUSY are
+                // the usual "voice stopped by itself"): keep listening, with a growing pause so a broken
+                // recognizer doesn't spin the CPU, and give up only after many failures in a row
+                val transient = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                    error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                    error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT
+                if (transient && recErrors < 12) {
+                    recErrors++
+                    scope.launch { delay(300L + recErrors * 150L); if (talk == Talk.Listening) listen() }
+                } else talk = Talk.Idle
             }
             override fun onResults(results: Bundle?) {
-                level = 0f
+                level = 0f; recErrors = 0
                 val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (t.isBlank()) { scope.launch { delay(200); listen() }; return }
                 // "Eliane, pode descansar": stop and rest until the name is heard again (same rules as index.html)
@@ -199,11 +220,16 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
 
     DisposableEffect(Unit) {
         tts = TextToSpeech(ctx.applicationContext) { st ->
-            if (st == TextToSpeech.SUCCESS) tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) {}
-                override fun onDone(id: String?) { scope.launch { if (talk == Talk.Speaking) { talk = Talk.Idle; listen() } } }
-                @Deprecated("api") override fun onError(id: String?) { scope.launch { talk = Talk.Idle; listen() } }
-            })
+            if (st == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) {}
+                    override fun onDone(id: String?) { if (id == "voice") scope.launch { if (talk == Talk.Speaking) { talk = Talk.Idle; listen() } } }
+                    @Deprecated("api") override fun onError(id: String?) { if (id == "voice") scope.launch { talk = Talk.Idle; listen() } }
+                    override fun onError(id: String?, errorCode: Int) { if (id == "voice") scope.launch { talk = Talk.Idle; listen() } }
+                })
+                pendingSpeech?.let { pendingSpeech = null; speak(it) }
+            } else { talk = Talk.Idle; listenNext() }
         }
         onDispose {
             recognizer?.destroy()
