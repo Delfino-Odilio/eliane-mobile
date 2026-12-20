@@ -220,7 +220,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     }
 
     fun listen() {
-        if (disposed || listening) return
+        if (disposed || listening || talk == Talk.Speaking || talk == Talk.Thinking) return
         val r = recognizer ?: run { caption = "Speech recognition is not available on this device"; return }
         if (!granted) { perm.launch(Manifest.permission.RECORD_AUDIO); return }
         if (muted) { talk = Talk.Idle; return }
