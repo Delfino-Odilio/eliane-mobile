@@ -274,8 +274,8 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     val text = state.text.trim()
                     val atts = state.attachments.toList()
                     // OpenRouter connected: she answers HERE in the current chat, no new screen.
-                    // Normal question: online brain, local server stopped. Device/offline task:
-                    // both brains race, fastest visible reply wins, the other is cancelled.
+                    // Online is the main brain, local server stopped. Device/offline task:
+                    // online sends the request to the local brain, which takes over.
                     if (!code && !ghost && atts.isEmpty() && app.ocmobile.data.OpenRouter.connected) {
                         state.clear(); sending = true; unifiedStreaming = ""; unifiedSource = ""
                         val history = unified.map { it.first to it.second }

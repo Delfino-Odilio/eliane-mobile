@@ -22,11 +22,12 @@ import org.json.JSONObject
 /**
  * Eliane's two brains in ONE chat (no separate OpenRouter screen):
  *
- * - Normal question with OpenRouter connected: the online brain answers right in the current
- *   chat, with Eliane's hidden prompt, and the local server stays stopped.
- * - Device/offline activity (or the local server already running): both brains work at the
- *   same time and only ONE reply is generated — the first visible answer wins and the other
- *   brain is cancelled/blocked (online socket cut, local session aborted).
+ * - The online brain is the main one: a normal question with OpenRouter connected is answered
+ *   by it right in the current chat, with Eliane's hidden prompt, local server stopped.
+ * - Device/offline activity: the online brain sends the request on to the local brain and the
+ *   local brain takes over and executes it on the phone (no race, one reply, local label).
+ * - Local server already running on a normal question (automatic mode): both brains may race,
+ *   first visible answer wins and the other is cancelled/blocked.
  * - No internet / online failure: falls back to the local brain on the phone.
  *
  * Every reply carries where it was generated ([onlineLabel] / [localLabel]), shown under it.
@@ -113,7 +114,10 @@ object Hybrid {
         val mode = Graph.prefs.brainMode
         // IA local picked in the chat's top button: local first, online takes over if it is slow
         if (mode == "local" && online) return localFirstAsk(ctx, text, history, sessionId, onDelta)
-        val race = online && mode != "online" && Graph.prefs.hybridRace && (device || localRunning)
+        // Online is the main brain; a device/offline request is handed by it to the local
+        // brain, which takes over and executes it on the phone.
+        if (online && device) return delegateToLocal(ctx, text, history, sessionId, onDelta)
+        val race = online && mode != "online" && Graph.prefs.hybridRace && localRunning
 
         if (!online) return localAsk(ctx, text, sessionId, onDelta)
         if (!race) {
@@ -132,7 +136,40 @@ object Hybrid {
     }
 
     /** How long the local brain gets to show a first visible answer before online takes over. */
-    private const val LOCAL_FIRST_TIMEOUT_MS = 25_000L
+    private const val LOCAL_FIRST_TIMEOUT_MS = 15_000L
+
+    /**
+     * Device/offline request with the online brain in charge: the online brain formulates the
+     * request and sends it to the local brain, which takes over and executes it on the phone.
+     * If the online formulation fails or takes too long, the user's own words go to the local
+     * brain unchanged. If the local brain then fails, the online brain explains — it never
+     * pretends the device task was done.
+     */
+    private suspend fun delegateToLocal(
+        ctx: Context,
+        text: String,
+        history: List<Pair<String, String>>,
+        sessionId: String?,
+        onDelta: (String, String) -> Unit,
+    ): Reply {
+        onDelta("Passando para o cérebro local no aparelho…", localLabel)
+        val dispatched = try {
+            withTimeoutOrNull(LOCAL_FIRST_TIMEOUT_MS) { OpenRouter.dispatch(text, history) }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            null
+        }?.takeIf { it.isNotBlank() && it.length <= 2_000 } ?: text
+        return try {
+            localAsk(ctx, dispatched, sessionId, onDelta)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            val reply = OpenRouter.chat(
+                history + ("user" to "O cérebro local não conseguiu executar este pedido no aparelho: \"$text\". " +
+                    "Erro: ${e.message ?: "desconhecido"}. Explique em uma ou duas frases, sem fingir que executou, e sugira tentar de novo.")
+            ) { onDelta(it, onlineLabel) }
+            Reply(reply, onlineLabel, sessionId)
+        }
+    }
 
     /**
      * IA local picked: the phone brain answers first. If it shows nothing within

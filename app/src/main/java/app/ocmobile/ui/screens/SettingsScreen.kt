@@ -781,7 +781,7 @@ private fun OpenRouterSettingsCard(nav: Nav) {
                 if (on && prefs.openRouterKey.isNotBlank()) runCatching { Graph.runtime.stopServer() }
             }
         })
-        SettingsRow("Dois cérebros ao mesmo tempo", subtitle = "Dispositivo/offline: online e local correm juntos, a mais rápida vence e a outra é bloqueada", icon = Ic.Zap, trailing = {
+        SettingsRow("Dois cérebros ao mesmo tempo", subtitle = "Online principal repassa o dispositivo/offline para a local assumir; servidor local já rodando: os dois correm e a mais rápida vence", icon = Ic.Zap, trailing = {
             var hybrid by remember { mutableStateOf(prefs.hybridRace) }
             OcSwitch(hybrid) { on -> hybrid = on; prefs.hybridRace = on }
         })

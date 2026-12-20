@@ -627,9 +627,9 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                                 if (e != null) hub.edit(ctx, id, e, text, atts, drop)
                                 else if (atts.isEmpty() && app.ocmobile.data.OpenRouter.connected) {
                                     // OpenRouter connected: she answers HERE, in the current chat — no new
-                                    // screen. Normal question: online brain, local server stopped. Device/
-                                    // offline task: both brains race, fastest visible reply wins, the
-                                    // other is cancelled (see Hybrid). One reply only, labelled by brain.
+                                    // screen. Online is the main brain, local server stopped. Device/
+                                    // offline task: online sends the request to the local brain, which
+                                    // takes over and executes it (see Hybrid). One reply, labelled.
                                     val history = app.ocmobile.data.Hybrid.historyOf(chat)
                                     val beforeIds = chat.messages.mapTo(HashSet()) { it.id }
                                     var injected: app.ocmobile.data.ChatMessage? = null

@@ -95,11 +95,11 @@ object OpenRouter {
      * the new user message. [onDelta] receives the reply text so far as it arrives.
      * Returns the full reply; throws with a pt-BR message on failure.
      */
-    suspend fun chat(history: List<Pair<String, String>>, onDelta: (String) -> Unit = {}): String = withContext(Dispatchers.IO) {
+    suspend fun chat(history: List<Pair<String, String>>, onDelta: (String) -> Unit = {}, system: String = hiddenPrompt()): String = withContext(Dispatchers.IO) {
         val key = Graph.prefs.openRouterKey.trim()
         if (key.isBlank()) throw IllegalStateException("Conecte sua chave da OpenRouter primeiro (Configurações → OpenRouter).")
         val messages = JSONArray()
-        messages.put(JSONObject().put("role", "system").put("content", hiddenPrompt()))
+        messages.put(JSONObject().put("role", "system").put("content", system))
         history.takeLast(30).forEach { (role, content) ->
             messages.put(JSONObject().put("role", role).put("content", content))
         }
@@ -138,6 +138,22 @@ object OpenRouter {
     }
 
     /**
+     * The online brain handing a device/offline request to the local brain: it rewrites the
+     * user's request as one clear instruction for the phone brain, preserving exactly what
+     * was asked (names, paths, numbers, scope) and adding nothing. The local brain executes.
+     */
+    suspend fun dispatch(text: String, history: List<Pair<String, String>>): String {
+        val system = "Você é o cérebro online da Eliane e está repassando um pedido para o cérebro local dela, " +
+            "que roda no celular do usuário e executa atividades no dispositivo e offline. " +
+            "Reescreva o último pedido do usuário como uma instrução direta e clara para o cérebro local executar, " +
+            "usando o contexto da conversa só para resolver referências (como \"aquele arquivo\"). " +
+            "Preserve exatamente o que foi pedido: nomes, caminhos, números e alcance. Não acrescente tarefas, " +
+            "não amplie o pedido, não execute nada você mesmo e não responda ao usuário. " +
+            "Responda somente com a instrução repassada, em português, em no máximo três frases."
+        return chat(history.takeLast(6) + ("user" to text), system = system)
+    }
+
+    /**
      * The Eliane persona the user never sees: same identity as the local brain (Persona), honest
      * about which brain is answering, and clear that device/offline work belongs to the local brain.
      */
@@ -148,7 +164,7 @@ object OpenRouter {
             "Responda no idioma do usuário (português brasileiro por padrão), de forma clara e prestativa, com no máximo um toque leve de brincadeira de vez em quando, nunca no lugar de uma resposta correta. " +
             "Você tem dois cérebros: este, online pela OpenRouter (modelo ${modelName}), e um local, que roda no próprio celular e executa atividades no dispositivo e offline. " +
             "Se perguntarem qual modelo ou IA você é, responda com honestidade: você é a Eliane, e esta resposta veio do cérebro online via OpenRouter, modelo ${modelName}. Nunca diga ser outro modelo. " +
-            "Se o pedido exigir mexer no aparelho, em arquivos locais ou funcionar sem internet, diga em uma frase que isso é trabalho do seu cérebro local no celular, em vez de fingir que executou. " +
+            "Você é o cérebro principal. Se o pedido exigir mexer no aparelho, em arquivos locais ou funcionar sem internet, ele é repassado ao seu cérebro local no celular, que assume e executa; nunca finja que você executou. " +
             "Quando o usuário disser \"Eliane, pode descansar\" (ou pode parar, pare, silêncio, não precisa, deixa pra lá), pare e só volte a responder quando chamarem pelo nome."
     }
 }
