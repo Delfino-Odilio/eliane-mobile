@@ -57,6 +57,7 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
             // a slow phone's server can take long to open it after a start (#32): restarting it at 20 s cut its start off
             // again and again, so it waits 45 s (two minutes while health still answers), three minutes between restarts
             if (local && now - failingSince > 45_000 && now - restarted > 180_000 && runtime.state.value is RuntimeState.Running &&
+                Graph.chats.statuses.value.isEmpty() &&
                 (now - failingSince > 120_000 || runCatching { api.healthVersionOrThrow(patient = true) }.isFailure)) {
                 restarted = now; failingSince = 0L
                 runtime.logLine("event stream never opened: restarting the server") // i18n-ignore
