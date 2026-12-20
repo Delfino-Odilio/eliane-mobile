@@ -119,7 +119,8 @@ fun LoginScreen(nav: Nav) {
                 Graph.prefs.openRouterKey = k; apiKey = k
                 Graph.prefs.aiMode = "openrouter"
                 Graph.prefs.signedIn = "openrouter"
-                status = "$label. Modo direto ligado, sem servidor local."
+                runCatching { Graph.runtime.stopServer() }
+                status = "$label. Conectado: ela responde no chat atual pelo cérebro online, servidor local parado."
                 leave()
             } catch (e: Exception) {
                 error = e.message ?: "Não consegui validar a chave. Confira a internet e tente de novo."
@@ -150,10 +151,10 @@ fun LoginScreen(nav: Nav) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             PixelWordmark(Modifier.padding(horizontal = 12.dp))
             Spacer(Modifier.height(24.dp))
-            Rise(shown, 1) { Heading("Como você quer conectar a Eliane?", size = 28.sp, align = TextAlign.Center) }
+            Rise(shown, 1) { Heading("Conectar uma conta", size = 28.sp, align = TextAlign.Center) }
             Spacer(Modifier.height(12.dp))
             Rise(shown, 2) {
-                Txt("Escolha um dos dois caminhos. Dá para trocar depois nas configurações.", size = 16.sp, color = c.textDim, align = TextAlign.Center, lineHeight = 23.sp, raw = true)
+                Txt("Tudo aqui, na hora de configurar: toque numa opção para acessar cada função. Dá para trocar depois nas configurações.", size = 16.sp, color = c.textDim, align = TextAlign.Center, lineHeight = 23.sp, raw = true)
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -164,8 +165,8 @@ fun LoginScreen(nav: Nav) {
                 Modifier.fillMaxWidth().clip(Oc.round(24.dp)).background(c.surface).border(1.dp, c.border, Oc.round(24.dp)).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Txt("OpenRouter (recomendado)", size = 19.sp, weight = FontWeight.Medium, raw = true)
-                Txt("IA direto da internet, sem servidor local no celular. Crie a chave no site deles e adicione aqui.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
+                Txt("OpenRouter — cérebro online (recomendado)", size = 19.sp, weight = FontWeight.Medium, raw = true)
+                Txt("Ela responde no chat atual e na voz pelo servidor online, com o prompt dela, e o servidor local para. Crie a chave no site deles e adicione aqui.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
                 Pill("Abrir openrouter.ai/keys", {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OpenRouter.KEYS_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.External)
@@ -184,8 +185,8 @@ fun LoginScreen(nav: Nav) {
                 Modifier.fillMaxWidth().clip(Oc.round(24.dp)).background(c.surface).border(1.dp, c.border, Oc.round(24.dp)).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Txt("Servidor local (OpenCode)", size = 19.sp, weight = FontWeight.Medium, raw = true)
-                Txt("Roda no próprio celular, sem chave de API. No Android 14+ o sistema pode encerrar o servidor sozinho.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
+                Txt("Servidor local — cérebro no aparelho (OpenCode)", size = 19.sp, weight = FontWeight.Medium, raw = true)
+                Txt("Roda no próprio celular, sem chave de API: é ele que executa atividades no dispositivo e offline. Com a OpenRouter conectada, os dois correm juntos nessas tarefas e só a resposta mais rápida aparece. No Android 14+ o sistema pode encerrar o servidor sozinho.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
                 Pill("Usar servidor local", {
                     Graph.prefs.aiMode = "local"
                     leave()
@@ -194,9 +195,28 @@ fun LoginScreen(nav: Nav) {
         }
         Spacer(Modifier.height(14.dp))
 
+        // todas as funções, com botão de opção para acessar cada uma já na configuração
+        Rise(shown, 5) {
+            Column(
+                Modifier.fillMaxWidth().clip(Oc.round(24.dp)).background(c.surface).border(1.dp, c.border, Oc.round(24.dp)).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Txt("Todas as funções", size = 19.sp, weight = FontWeight.Medium, raw = true)
+                Txt("Cada botão abre a função para configurar agora.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
+                Pill("OpenRouter: chave e modelo", { nav.push(Route.OpenRouter) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Key)
+                Pill("Servidor local: estado e ligar/desligar", { nav.push(Route.Server) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Server)
+                Pill("Voz e ElevenLabs", { nav.push(Route.Settings) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Mic)
+                Pill("Conectar com a sua Muse", { nav.push(Route.Settings) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Chat)
+                Pill("GitHub", { nav.push(Route.GitHub) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.GitHub)
+                Pill("Outros provedores de IA", { nav.push(Route.Providers) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Globe)
+                Pill("Configurações completas", { nav.push(Route.Settings) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Settings)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             freeProviders.filter { it.id == "github-copilot" || it.id == "google" }.forEachIndexed { i, p ->
-                Rise(shown, 5 + i) {
+                Rise(shown, 6 + i) {
                     ProviderButton("Continue with ${p.title}", p.note, when (p.id) { "github-copilot" -> Brand.GitHub; "google" -> Brand.Google; else -> Brand.Key }) { nav.push(Route.Connect(p.id)) }
                 }
             }

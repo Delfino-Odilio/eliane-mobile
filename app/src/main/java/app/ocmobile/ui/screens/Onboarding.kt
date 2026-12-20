@@ -118,9 +118,16 @@ fun Onboarding() {
             "github" -> Graph.chats.openRequest.value = "route:connect:github-copilot"
             "google" -> Graph.chats.openRequest.value = "route:connect:google"
             "opencode" -> Graph.chats.openRequest.value = "route:console:"
+            "openrouter" -> Graph.chats.openRequest.value = "route:openrouter"
+            "login" -> Graph.chats.openRequest.value = "route:login"
+            "providers" -> Graph.chats.openRequest.value = "route:providers"
+            "settings" -> Graph.chats.openRequest.value = "route:settings"
+            "server" -> Graph.chats.openRequest.value = "route:server"
+            "github-screen" -> Graph.chats.openRequest.value = "route:github-screen"
+            "local" -> { Graph.prefs.aiMode = "local" }
         }
     }
-    val ready = !local || rt is RuntimeState.Running
+    val ready = !local || rt is RuntimeState.Running || account in listOf("openrouter", "login", "providers", "settings", "local")
     // an account was picked while the environment installed: open sign-in as soon as the server is up
     LaunchedEffect(ready, account) { val a = account; if (ready && a != null) finish(a) }
 
@@ -443,12 +450,17 @@ private fun AccountStep(rt: RuntimeState, chosen: String?, onPick: (String) -> U
     }
     val ready = rt is RuntimeState.Running
     Scroll {
-        StepTitle("Connect an account", "Free models work without one. Sign in to unlock more: keys stay on this phone.")
+        StepTitle("Conectar uma conta", "Tudo aqui, na hora de configurar: cada botão abre a função. As chaves ficam só neste celular.")
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AccountOption("free", chosen, ready, Ic.Sparkle, "Start free", "No account, free models right away", primary = true, onPick = onPick)
+            AccountOption("openrouter", chosen, true, Ic.Key, "OpenRouter — cérebro online", "Adicionar a API key; ela responde no chat atual, servidor local parado", primary = true, onPick = onPick)
+            AccountOption("local", chosen, true, Ic.Server, "Servidor local — cérebro no aparelho", "Executa no dispositivo e offline; junto com o online, a resposta mais rápida vence", onPick = onPick)
+            AccountOption("free", chosen, ready, Ic.Sparkle, "Start free", "No account, free models right away", onPick = onPick)
             AccountOption("github", chosen, ready, Ic.GitHub, "Continue with GitHub", "Copilot's free models", onPick = onPick)
             AccountOption("google", chosen, ready, Ic.Globe, "Continue with Google", "Gemini's free tier", onPick = onPick)
             AccountOption("opencode", chosen, ready, Ic.Key, "OpenCode account", "Zen and Go plans", onPick = onPick)
+            AccountOption("providers", chosen, true, Ic.Globe, "Outros provedores de IA", "Todas as opções de provedor e chave", onPick = onPick)
+            AccountOption("settings", chosen, true, Ic.Settings, "Voz, ElevenLabs e sua Muse", "Configurações completas: voz, ponte com a Muse e GitHub", onPick = onPick)
+            AccountOption("login", chosen, true, Ic.Chat, "Todas as opções de conexão", "OpenRouter, local e cada função num lugar só", onPick = onPick)
         }
         if (rt is RuntimeState.InstallFailed) {
             Txt(rt.message, Modifier.padding(horizontal = 24.dp, vertical = 16.dp), size = 14.sp, color = c.danger, lineHeight = 20.sp)
