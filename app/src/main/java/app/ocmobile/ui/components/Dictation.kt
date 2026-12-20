@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -77,14 +79,24 @@ class Dictation(private val ctx: Context) {
         listen()
     }
 
+    private val handler = Handler(Looper.getMainLooper())
+    private var restart: Runnable? = null
+
     private fun listen() { if (active) runCatching { rec?.startListening(Speech.recognizerIntent()) } }
+
+    /** Restart after a pause: restarting instantly made the recognizer trip over itself (ERROR_CLIENT/BUSY
+     *  in a tight loop — voice stopping, CPU spinning, app slow). */
+    private fun listenDelayed(ms: Long = 350) {
+        restart?.let { handler.removeCallbacks(it) }
+        restart = Runnable { if (active) listen() }.also { handler.postDelayed(it, ms) }
+    }
 
     /** Russian ↔ English on the fly: what was said so far stays, the recognizer starts over in the other one. */
     fun switchLang() {
         Graph.prefs.speechLang = if (Speech.tag().startsWith("en")) Speech.auto().takeIf { !it.startsWith("en") } ?: "ru-RU" else "en-US"
         if (partial.isNotBlank()) { done = listOf(done, partial).filter { it.isNotBlank() }.joinToString(" "); partial = "" }
         runCatching { rec?.cancel() }
-        listen()
+        listenDelayed(300)
     }
 
     /** Stop and return everything recognized. */
@@ -92,6 +104,7 @@ class Dictation(private val ctx: Context) {
 
     fun stop() {
         active = false
+        restart?.let { handler.removeCallbacks(it) }; restart = null
         rec?.let { runCatching { it.cancel(); it.destroy() } }
         rec = null
     }
@@ -115,10 +128,11 @@ class Dictation(private val ctx: Context) {
         override fun onError(error: Int) {
             if (!active) return
             when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> listen()
+                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> listenDelayed()
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> listenDelayed(700)
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { Graph.chats.toasts.tryEmit("Microphone access is needed"); stop() }
                 // the recognizer tripping over its own restart: start again once, quietly
-                SpeechRecognizer.ERROR_CLIENT -> if (retried++ < 1) listen() else stop()
+                SpeechRecognizer.ERROR_CLIENT -> if (retried++ < 3) listenDelayed(500) else stop()
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, 11 ->
                     { Graph.chats.toasts.tryEmit("Dictation needs the internet right now"); stop() }
                 12, 13 -> { Graph.chats.toasts.tryEmit("Dictation in this language isn't available on this phone"); stop() }
@@ -130,7 +144,7 @@ class Dictation(private val ctx: Context) {
             val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (t.isNotBlank()) done = listOf(done, t).filter { it.isNotBlank() }.joinToString(" ")
             partial = ""
-            listen()
+            listenDelayed(200)
         }
         override fun onPartialResults(partialResults: Bundle?) {
             partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { partial = it }
