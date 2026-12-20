@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         // Android may have killed the server in the background: start it again unless it was stopped by hand.
         // OpenRouter direct mode needs no local server at all: don't start it (Android 14+ may kill it anyway).
         val s = Graph.runtime.state.value
-        if (app.ocmobile.data.OpenRouter.enabled) { /* direct mode: nothing local to start */ }
+        if (app.ocmobile.data.Hybrid.chosenBrain() != "local") { /* online brain chosen: nothing local to start */ }
         else if (Graph.prefs.autoStartServer && !Graph.runtime.userStopped && (s is app.ocmobile.runtime.RuntimeState.Crashed || s is app.ocmobile.runtime.RuntimeState.Stopped)) Graph.runtime.startServer()
         else if (!Graph.devices.isRemote) Graph.runtime.checkNow()
         // back from the background: the model list is asked again, so a server that restarted meanwhile shows its models

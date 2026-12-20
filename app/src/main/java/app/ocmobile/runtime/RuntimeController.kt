@@ -212,11 +212,18 @@ class RuntimeController(
             val reader = launch { runCatching { p.inputStream.bufferedReader().forEachLine { logLine(it) } } }
             try {
                 var version: String? = null
+                var healthErrorLogged = false
                 val deadline = System.currentTimeMillis() + 120_000
                 while (isActive && p.isAlive && System.currentTimeMillis() < deadline && version == null) {
                     val t0 = System.currentTimeMillis()
                     // no logLine here: this polls every 250 ms while starting and each line churns the log UI
-                    version = try { api.healthVersionOrThrow() } catch (e: Exception) { android.util.Log.d("ocm-health", "err ${e.javaClass.simpleName} ${e.message}"); null }
+                    version = try { api.healthVersionOrThrow() } catch (e: Exception) {
+                        if (!healthErrorLogged && System.currentTimeMillis() > deadline - 90_000) {
+                            healthErrorLogged = true
+                            logLine("health ainda nao respondeu: ${e.javaClass.simpleName} ${e.message ?: ""} (127.0.0.1:${prefs.serverPort})") // i18n-ignore
+                        }
+                        null
+                    }
                     android.util.Log.d("ocm-health", "version=$version in ${System.currentTimeMillis() - t0}ms")
                     if (version == null) delay(250)
                 }
@@ -265,17 +272,23 @@ class RuntimeController(
      * It runs under our own user, so it is found in /proc by its arguments and killed.
      */
     private fun killStray() {
+        // Only when OUR server process is not running: called while it runs (the old delayed
+        // call in stopServer raced a fresh start), this killed the new server itself and
+        // supervise restarted it — the "Stopping a server left from before" loop in the log.
+        if (process != null) return
         val me = android.os.Process.myPid()
         val port = prefs.serverPort
+        val pids = mutableListOf<Int>()
         File("/proc").listFiles()?.forEach { d ->
             val pid = d.name.toIntOrNull() ?: return@forEach
             if (pid == me) return@forEach
             val args = runCatching { File(d, "cmdline").readText().split('\u0000') }.getOrNull() ?: return@forEach
-            if ("serve" in args && "--hostname" in args && args.windowed(2).any { it[0] == "--port" && it[1] == port }) {
-                logLine("Stopping a server left from before (pid $pid)") // i18n-ignore
-                android.os.Process.sendSignal(pid, 9)
-            }
+            if ("serve" in args && "--hostname" in args && args.windowed(2).any { it[0] == "--port" && it[1] == port }) pids += pid
         }
+        if (pids.isEmpty()) return
+        // proot and its opencode child both match: one line, one kill pass, not one per pid
+        logLine("Stopping a server left from before (pids ${pids.joinToString(",")})") // i18n-ignore
+        pids.forEach { android.os.Process.sendSignal(it, 9) }
     }
 
     /** A hung proot may ignore the polite signal, and waiting for it would keep the server down for good. */
@@ -319,6 +332,7 @@ class RuntimeController(
     fun startServer() {
         val s = state.value
         if (!paths.localSupported) return
+        if (s is RuntimeState.Running || s is RuntimeState.Starting) return // already up/starting: no churn
         if (s is RuntimeState.NotInstalled || s is RuntimeState.Installing || s is RuntimeState.InstallFailed) return
         userStopped = false
         ContextCompat.startForegroundService(app, Intent(app, ServerService::class.java).setAction(ServerService.ACTION_START))
@@ -329,7 +343,8 @@ class RuntimeController(
         requestStop()
         app.stopService(Intent(app, ServerService::class.java))
         if (state.value !is RuntimeState.NotInstalled) state.value = RuntimeState.Stopped
-        Graph.scope.launch(Dispatchers.IO) { delay(3_000); if (userStopped && process == null) runCatching { killStray() } }
+        // no delayed killStray here: it raced a fresh start and killed the new server.
+        // supervise() runs killStray once, before starting, when process is null.
     }
 
     /** A long-running process inside Ubuntu (the updater's test server); the caller stops it. */

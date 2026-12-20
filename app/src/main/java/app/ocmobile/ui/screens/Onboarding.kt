@@ -453,7 +453,7 @@ private fun AccountStep(rt: RuntimeState, chosen: String?, onPick: (String) -> U
         StepTitle("Conectar uma conta", "Tudo aqui, na hora de configurar: cada botão abre a função. As chaves ficam só neste celular.")
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AccountOption("openrouter", chosen, true, Ic.Key, "OpenRouter — cérebro online", "Adicionar a API key; ela responde no chat atual, servidor local parado", primary = true, onPick = onPick)
-            AccountOption("local", chosen, true, Ic.Server, "Servidor local — cérebro no aparelho", "Executa no dispositivo e offline; junto com o online, a resposta mais rápida vence", onPick = onPick)
+            AccountOption("local", chosen, true, Ic.Server, "Servidor local — cérebro no aparelho", "Executa no dispositivo e offline; um cérebro por vez, troca no botão ou /provedor", onPick = onPick)
             AccountOption("free", chosen, ready, Ic.Sparkle, "Start free", "No account, free models right away", onPick = onPick)
             AccountOption("github", chosen, ready, Ic.GitHub, "Continue with GitHub", "Copilot's free models", onPick = onPick)
             AccountOption("google", chosen, ready, Ic.Globe, "Continue with Google", "Gemini's free tier", onPick = onPick)

@@ -794,13 +794,8 @@ private fun OpenRouterSettingsCard(nav: Nav) {
         }
         SettingsRow("Cérebro online (OpenRouter)", subtitle = "Desligado: só o cérebro local no celular", icon = Ic.Key, trailing = {
             OcSwitch(direct) { on ->
-                direct = on; prefs.aiMode = if (on) "openrouter" else "local"; prefs.brainMode = if (on) "auto" else "local"
-                if (on && prefs.openRouterKey.isNotBlank()) runCatching { Graph.runtime.stopServer() }
+                direct = on; prefs.aiMode = if (on) "openrouter" else "local"; prefs.brainMode = if (on) "online" else "local"
             }
-        })
-        SettingsRow("Dois cérebros ao mesmo tempo", subtitle = "Online principal repassa o dispositivo/offline para a local assumir; servidor local já rodando: os dois correm e a mais rápida vence", icon = Ic.Zap, trailing = {
-            var hybrid by remember { mutableStateOf(prefs.hybridRace) }
-            OcSwitch(hybrid) { on -> hybrid = on; prefs.hybridRace = on }
         })
         SettingsRow("Modelo", subtitle = modelName, icon = Ic.Cpu, chevron = true, onClick = {
             showModels = !showModels

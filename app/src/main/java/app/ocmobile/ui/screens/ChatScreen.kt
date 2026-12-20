@@ -627,17 +627,15 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                         scope.launch {
                             runCatching {
                                 if (e != null) hub.edit(ctx, id, e, text, atts, drop)
-                                else if (atts.isEmpty() && (app.ocmobile.data.OpenRouter.connected || app.ocmobile.data.BrainCommands.isCommand(text))) {
-                                    // OpenRouter connected: she answers HERE, in the current chat — no new
-                                    // screen. Online is the main brain, local server stopped. Device/
-                                    // offline task: online sends the request to the local brain, which
-                                    // takes over and executes it (see Hybrid). One reply, labelled.
+                                else if (atts.isEmpty() && (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))) {
+                                    // One brain at a time (see Hybrid): the chosen brain answers HERE,
+                                    // in the current chat — no new screen, no race, no hand-off.
                                     val history = app.ocmobile.data.Hybrid.historyOf(chat)
                                     val beforeIds = chat.messages.mapTo(HashSet()) { it.id }
                                     var injected: app.ocmobile.data.ChatMessage? = null
-                                    val device = app.ocmobile.data.Hybrid.isDeviceTask(text)
-                                    // local-first sends through the session (which adds the user bubble itself)
-                                    if (app.ocmobile.data.BrainCommands.isCommand(text) || (!device && Graph.prefs.brainMode != "local")) chat.addLocalUser(text)
+                                    // one brain at a time: local sends through the session (it adds the
+                                    // user bubble itself); online/command replies get the bubble here
+                                    if (app.ocmobile.data.BrainCommands.isCommand(text) || app.ocmobile.data.Hybrid.chosenBrain() == "online") chat.addLocalUser(text)
                                     val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history, sessionId = id) { soFar, source ->
                                         if (source == app.ocmobile.data.Hybrid.onlineLabel) {
                                             val m = injected ?: app.ocmobile.data.Hybrid.injectAssistant(chat, soFar, source).also { injected = it }
@@ -650,7 +648,6 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                                         val m = injected
                                         if (m == null) app.ocmobile.data.Hybrid.injectAssistant(chat, reply.text, reply.source)
                                         else app.ocmobile.data.Hybrid.updateAssistant(m, reply.text)
-                                        if (!device && Graph.prefs.brainMode != "local" && !app.ocmobile.data.BrainCommands.isCommand(text)) runCatching { Graph.runtime.stopServer() }
                                     } else {
                                         // local won: its reply is already in the chat; drop any online draft
                                         injected?.let { chat.messages.remove(it) }

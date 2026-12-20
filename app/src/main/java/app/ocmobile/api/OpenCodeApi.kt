@@ -64,6 +64,21 @@ class OpenCodeApi(private val prefs: Prefs) {
         .pingInterval(0, TimeUnit.MILLISECONDS)
         .retryOnConnectionFailure(true).build()
 
+    /**
+     * SSE client for the current target. For the phone's own server it bypasses the system
+     * proxy/VPN (Proxy.NO_PROXY): a VPN/proxy intercepting 127.0.0.1 accepts the TCP
+     * connection but never delivers the event stream, which read exactly like the log —
+     * "opencode server listening" + "event stream: SocketTimeoutException timeout" forever,
+     * while short health checks could still slip through. HTTP/1.1 only: SSE is 1.1.
+     */
+    fun streamClient(): OkHttpClient {
+        val host = runCatching { baseUrl.toHttpUrl().host }.getOrNull()
+        return if (host == "127.0.0.1" || host == "localhost")
+            streamHttp.newBuilder().proxy(java.net.Proxy.NO_PROXY)
+                .protocols(listOf(okhttp3.Protocol.HTTP_1_1)).build()
+        else streamHttp
+    }
+
     fun request(path: String, query: Map<String, String?> = emptyMap()): Request.Builder {
         val url = (baseUrl + path).toHttpUrl().newBuilder().apply {
             query.forEach { (k, v) -> if (v != null) addQueryParameter(k, v) }

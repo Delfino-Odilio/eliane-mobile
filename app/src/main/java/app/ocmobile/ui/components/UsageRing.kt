@@ -517,9 +517,9 @@ private fun BrainSection(nav: Nav, onDismiss: () -> Unit) {
     }
     Txt("Cérebro da Eliane", size = 18.sp, weight = FontWeight.SemiBold, raw = true)
     Spacer(Modifier.height(4.dp))
-    Txt("Online é a principal: pedido no aparelho ela repassa para a local assumir. Se a IA local demorar mais de 15 segundos, o provedor online responde e ela tenta reconectar a local.", size = 13.sp, color = c.textDim, raw = true)
+    Txt("Um cérebro por vez: quem estiver escolhido responde a mensagem inteira. Troca só aqui, no botão do chat ou por /provedor.", size = 13.sp, color = c.textDim, raw = true)
     Spacer(Modifier.height(10.dp))
-    BrainRow("Automático", "Online principal; no aparelho, ela repassa para a local assumir", mode == "auto", null) { pick("auto") }
+    BrainRow("Automático", "Um por vez: online se conectado, senão local", mode == "auto", null) { pick("auto") }
     BrainRow("IA local", localStatus, mode == "local", localOn) { pick("local") }
     BrainRow(
         "Provedor online · OpenRouter",

@@ -277,9 +277,8 @@ private fun Shell(rt: RuntimeState) {
     // The server starts by itself when the app opens.
     var autostarted by remember { mutableStateOf(false) }
     LaunchedEffect(rt) {
-        // OpenRouter connected: online brain answers in the current chat, local server stays
-        // stopped; the hybrid race starts it on demand for device/offline work (see Hybrid)
-        if (!autostarted && rt is RuntimeState.Stopped && Graph.prefs.autoStartServer && !app.ocmobile.data.OpenRouter.enabled) { autostarted = true; Graph.runtime.startServer() }
+        // One brain at a time: only auto-start the local server when local is the chosen brain
+        if (!autostarted && rt is RuntimeState.Stopped && Graph.prefs.autoStartServer && app.ocmobile.data.Hybrid.chosenBrain() == "local") { autostarted = true; Graph.runtime.startServer() }
     }
     LaunchedEffect(rt is RuntimeState.Running) {
         if (rt is RuntimeState.Running) { Graph.catalog.refresh(); Graph.chats.refreshSessions() }

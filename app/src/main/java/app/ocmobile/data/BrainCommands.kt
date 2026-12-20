@@ -54,7 +54,7 @@ object BrainCommands {
         val mode = when (Graph.prefs.brainMode) {
             "local" -> "IA local"
             "online" -> "provedor online"
-            else -> "automático (online principal, local no aparelho)"
+            else -> "automático (um por vez: online se conectado, senão local)"
         }
         val text = """
             Comandos da Eliane (chat e voz):
@@ -64,7 +64,7 @@ object BrainCommands {
             • /trocar — alterna IA local ↔ provedor online
             • /online — só o provedor online · OpenRouter
             • /local — só a IA local, no aparelho (se demorar +15s, o online assume)
-            • /auto — automático: online principal, local assume o que mexe no aparelho
+            • /auto — automático: um cérebro por vez, online se conectado, senão local
             • /models — lista os modelos online e locais
             • /models online <nome> — troca o modelo online
             • /models local <nome> — troca o modelo local
@@ -153,7 +153,7 @@ object BrainCommands {
             "online" -> "Pronto: agora quem responde é o provedor online · OpenRouter (${OpenRouter.modelName}). " +
                 "O contexto da conversa veio junto. Pedido que mexe no aparelho eu passo para a IA local assumir. Diga /provedor para voltar."
             "local" -> "Pronto: agora quem responde é a IA local, no aparelho ($localStatus). " +
-                "O contexto da conversa veio junto. Se ela demorar mais de 15 segundos, o provedor online assume aquela resposta. Diga /provedor para voltar."
+                "O contexto da conversa veio junto. Ela responde a mensagem inteira, sem troca automática. Diga /provedor para voltar."
             else -> "Pronto: modo automático — o provedor online é o principal e a IA local assume o que mexe no aparelho."
         }
         return Hybrid.Reply(msg, if (want == "local") Hybrid.localLabel else Hybrid.onlineLabel)

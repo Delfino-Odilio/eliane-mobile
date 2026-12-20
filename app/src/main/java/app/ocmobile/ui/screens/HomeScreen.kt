@@ -170,7 +170,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             }
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt("Eliane · dois cérebros, uma resposta", Modifier.weight(1f), size = 14.sp, color = c.textDim, raw = true)
+                    Txt("Eliane · um cérebro por vez", Modifier.weight(1f), size = 14.sp, color = c.textDim, raw = true)
                     Box(Modifier.clip(CircleShape).clickable { unified.clear(); saveUnified() }.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Txt("Limpar", size = 14.sp, color = c.textDim, raw = true)
                     }
@@ -278,7 +278,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     // OpenRouter connected: she answers HERE in the current chat, no new screen.
                     // Online is the main brain, local server stopped. Device/offline task:
                     // online sends the request to the local brain, which takes over.
-                    if (!code && !ghost && atts.isEmpty() && (app.ocmobile.data.OpenRouter.connected || app.ocmobile.data.BrainCommands.isCommand(text))) {
+                    if (!code && !ghost && atts.isEmpty() && (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))) {
                         state.clear(); sending = true; unifiedStreaming = ""; unifiedSource = ""
                         val history = unified.map { it.first to it.second }
                         unified.add(Triple("user", text, "")); saveUnified()

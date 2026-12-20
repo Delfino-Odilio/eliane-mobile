@@ -59,7 +59,7 @@ fun BrainSwitchBar(nav: Nav) {
             }
             else -> {
                 if (onlineOn) Graph.prefs.aiMode = "openrouter"
-                Graph.chats.toasts.tryEmit("Automático: online principal, local assume o que mexe no aparelho.")
+                Graph.chats.toasts.tryEmit("Automático: um cérebro por vez — online se conectado, senão local.")
             }
         }
     }
@@ -79,7 +79,7 @@ fun BrainSwitchBar(nav: Nav) {
             when (mode) {
                 "local" -> if (localOn) "local conectada" else "local iniciando…"
                 "online" -> if (onlineOn) OpenRouter.modelName else "online não conectado"
-                else -> if (onlineOn) "online + local" else "só local"
+                else -> if (onlineOn) "auto: online" else "auto: local"
             },
             size = 12.sp, color = c.textDim, raw = true, maxLines = 1,
         )

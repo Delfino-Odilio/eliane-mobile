@@ -76,7 +76,6 @@ fun OpenRouterScreen(nav: Nav) {
     var models by remember { mutableStateOf<List<OpenRouter.Model>>(emptyList()) }
     var showModels by remember { mutableStateOf(false) }
     var direct by remember { mutableStateOf(prefs.aiMode == "openrouter") }
-    var hybrid by remember { mutableStateOf(prefs.hybridRace) }
 
     fun connect(candidate: String) {
         val k = candidate.trim()
@@ -147,19 +146,8 @@ fun OpenRouterScreen(nav: Nav) {
                     Txt("Desligado: só o cérebro local (OpenCode no celular).", size = 13.sp, color = c.textDim, raw = true)
                 }
                 OcSwitch(direct) { on ->
-                    direct = on; prefs.aiMode = if (on) "openrouter" else "local"; prefs.brainMode = if (on) "auto" else "local"
-                    if (on && prefs.openRouterKey.isNotBlank()) runCatching { Graph.runtime.stopServer() }
+                    direct = on; prefs.aiMode = if (on) "openrouter" else "local"; prefs.brainMode = if (on) "online" else "local"
                 }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Txt("Dois cérebros ao mesmo tempo", size = 16.sp, raw = true)
-                    Txt(
-                        "Online é a principal e repassa atividade no dispositivo/offline para o cérebro local assumir. Com o servidor local já rodando, os dois podem correr juntos e a resposta mais rápida vence.",
-                        size = 13.sp, color = c.textDim, lineHeight = 18.sp, raw = true,
-                    )
-                }
-                OcSwitch(hybrid) { on -> hybrid = on; prefs.hybridRace = on }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

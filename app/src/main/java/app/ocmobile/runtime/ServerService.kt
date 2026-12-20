@@ -52,7 +52,7 @@ class ServerService : Service() {
         }
         applyWake()
         if (intent?.action == ACTION_WAKE && job != null) return START_STICKY
-        if (job == null) {
+        if (job == null || job?.isCompleted == true) {
             job = scope.launch {
                 launch {
                     Graph.runtime.state.collect { s ->
@@ -64,7 +64,7 @@ class ServerService : Service() {
                         getSystemService(NotificationManager::class.java).notify(ID, notification(text))
                     }
                 }
-                Graph.runtime.supervise()
+                try { Graph.runtime.supervise() } finally { job = null }
                 stopSelf()
             }
         }

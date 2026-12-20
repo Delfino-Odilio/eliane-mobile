@@ -42,48 +42,42 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
     }
 
     private suspend fun connectLoop(local: Boolean) {
-        var backoff = 500L
-        // since when the stream hasn't opened; the server on this phone answering its health check but never letting
-        // the stream open (seen right after a first install) is restarted once a minute at most, and each failure
-        // goes to the server log, so Settings → OpenCode → Log shows why
-        var failingSince = 0L
-        var restarted = 0L
+        var backoff = 1_000L
+        var failures = 0
         while (currentCoroutineContext().isActive) {
             var opened = false
+            var failure: String? = null
             try {
                 val openedAt = System.currentTimeMillis()
-                withContext(Dispatchers.IO) { stream { opened = true; failingSince = 0L } }
-                if (System.currentTimeMillis() - openedAt > 10_000) backoff = 500L
+                withContext(Dispatchers.IO) { stream { opened = true } }
+                if (opened && System.currentTimeMillis() - openedAt > 10_000) { backoff = 1_000L; failures = 0 }
+                else if (!opened) failure = "fechou sem abrir"
             } catch (e: Exception) {
-                // A timeout/close AFTER the stream opened is not an error and must not drop a
-                // running turn: reconnect quietly below. Only a stream that never opens is logged.
-                if (e !is kotlinx.coroutines.CancellationException && !opened &&
-                    e !is java.net.SocketTimeoutException) {
-                    runtime.logLine("event stream: ${e.javaClass.simpleName} ${e.message ?: ""}") // i18n-ignore
-                }
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                failure = "${e.javaClass.simpleName} ${e.message ?: ""}".trim()
             }
             connected.value = false
             status.value = "reconectando…"
-            val now = System.currentTimeMillis()
-            if (!opened && failingSince == 0L) failingSince = now
-            // a slow phone's server can take long to open it after a start (#32): restarting it at 20 s cut its start off
-            // again and again, so it waits 45 s (two minutes while health still answers), three minutes between restarts
-            // Only restart when health ALSO fails: restarting a server that answers health just
-            // because the stream is slow to open was itself causing the timeout/reconnect loop.
-            if (local && failingSince != 0L && now - failingSince > 45_000 && now - restarted > 180_000 && runtime.state.value is RuntimeState.Running &&
-                Graph.chats.statuses.value.isEmpty() &&
-                runCatching { api.healthVersionOrThrow(patient = true) }.isFailure) {
-                restarted = now; failingSince = 0L
-                runtime.logLine("event stream never opened: restarting the server") // i18n-ignore
-                runtime.stopServer(); delay(1500); runtime.startServer()
+            if (failure != null) {
+                failures++
+                // Diagnostic, throttled: first failure, then every 10th. Health separates
+                // "server down" from "server up, stream not opening" (auth/proxy/SSE) —
+                // and the stream NEVER restarts the server: that restart was the loop in
+                // the log (listening -> timeout -> stopping -> listening -> timeout…).
+                if (failures == 1 || failures % 10 == 0) {
+                    val health = if (local) runCatching { api.healthVersionOrThrow(patient = true) }
+                        .fold({ "health ok (OpenCode $it)" }, { "health falhou: ${it.javaClass.simpleName} ${it.message ?: ""}" })
+                    else "remoto"
+                    runtime.logLine("event stream: $failure (tentativa $failures, $health) — reconectando sem reiniciar o servidor") // i18n-ignore
+                }
             }
             delay(backoff)
-            backoff = (backoff * 2).coerceAtMost(8000)
+            backoff = (backoff * 2).coerceAtMost(30_000)
         }
     }
 
     private suspend fun stream(onOpen: () -> Unit) {
-        val call = api.streamHttp.newCall(api.request("/global/event").header("Accept", "text/event-stream").build()) // i18n-ignore
+        val call = api.streamClient().newCall(api.request("/global/event").header("Accept", "text/event-stream").header("Cache-Control", "no-cache").build()) // i18n-ignore
         val handle = currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
         try {
             call.execute().use { r ->
