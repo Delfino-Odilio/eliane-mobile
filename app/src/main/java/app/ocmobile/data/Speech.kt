@@ -43,11 +43,9 @@ object Speech {
         ?: if (l.country.isNotBlank()) l.toLanguageTag() else "${l.language}-${l.language.uppercase()}"
 
     /**
-     * The recognizer to listen with — never our own ElianeRecognitionService. When Eliane is the
-     * phone's default assistant, the system default recognition service can become ours, and ours
-     * only forwards to the on-device recognizer: on phones without one (or without pt-BR data for
-     * it) every listen died with ERROR_CLIENT and the voice screen heard nothing at all. So pick
-     * an external recognition service explicitly (Google first, then Samsung), like before.
+     * The recognizer to listen with: pick an external recognition service explicitly
+     * (Google first, then Samsung) instead of trusting the system default, which on
+     * some phones hears nothing (no on-device recognition or no pt-BR data for it).
      */
     fun recognizerComponent(ctx: Context): ComponentName? {
         val services = runCatching {
