@@ -235,6 +235,7 @@ class Prefs(ctx: Context) {
     var designOffered by bool("design_offered", false)   // the update card offered the new design once
     var seenVersion by str("seen_version", "")         // the version whose "what's new" was shown
     var onboarded by bool("onboarded", false)          // first launch done
+    var android14NoticeSeen by bool("android14_notice_seen", false) // the Android 14+ warning popup was dismissed for good
     var welcomeOffered by bool("welcome_offered", false) // a phone without a local server was given the welcome once
     var scheduledJson by str("scheduled", "[]")
     var activeDevice by str("active_device", "")

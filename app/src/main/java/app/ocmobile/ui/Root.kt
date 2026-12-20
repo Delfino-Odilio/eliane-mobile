@@ -157,6 +157,7 @@ fun OcRoot() {
         UndoHost()
         ReplyBanner()
         if (Graph.prefs.onboarded && rt is RuntimeState.Running) app.ocmobile.ui.screens.StorageOffer(remember { app.ocmobile.ui.NavMemory.nav })
+        if (Graph.prefs.onboarded) Android14NoticeHost()
     }
 }
 
@@ -608,6 +609,32 @@ private fun RouteContent(r: Route, nav: Nav, open: () -> Unit) {
         Route.Layout -> app.ocmobile.ui.screens.LayoutScreen(nav)
         is Route.Preview -> app.ocmobile.ui.screens.PreviewScreen(r.url, r.sessionId, nav)
     }}
+
+/**
+ * Warning shown on the home screen when the app opens: on Android 14+ the system may close Eliane
+ * by itself, so an external AI provider is the way to go. "Entendi" dismisses it for good;
+ * "Agora não" (or tapping outside) only closes it for this session.
+ */
+@Composable
+private fun Android14NoticeHost() {
+    val c = Oc.c
+    var closedThisSession by remember { mutableStateOf(false) }
+    if (Graph.prefs.android14NoticeSeen || closedThisSession) return
+    app.ocmobile.ui.components.OcDialog(
+        "Atenção",
+        onDismiss = { closedThisSession = true },
+        confirmText = "Entendi",
+        onConfirm = { Graph.prefs.android14NoticeSeen = true },
+        dismissText = "Agora não",
+    ) {
+        Txt(
+            "Nas versões atuais do Android (14 ou superior), o projeto Eliane é encerrado automaticamente pelo sistema. " +
+                "Então, faça a conexão por um provedor de serviços de IA externo, como o Google Gemini, dentre outros.\n\n" +
+                "Em breve, vídeo interativo com o passo a passo.",
+            size = 15.sp, color = c.textDim, lineHeight = 21.sp, raw = true,
+        )
+    }
+}
 
 /** A QR code or a Eliane://connect link: ask whether to connect, then connect. */
 @Composable
