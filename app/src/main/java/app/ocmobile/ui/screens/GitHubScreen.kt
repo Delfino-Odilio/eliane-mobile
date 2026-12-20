@@ -68,7 +68,13 @@ fun GitHubScreen(nav: Nav) {
     val prefs = Graph.prefs
     val st by GitHub.state.collectAsState()
     var identity by remember { mutableStateOf<Pair<String, String>?>(null) }
-    LaunchedEffect(st, prefs.githubLogin) { if (GitHub.signedIn) identity = GitHub.gitIdentity() }
+    var connected by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(st) {
+        if (GitHub.signedIn && st !is GitHub.State.Working && st !is GitHub.State.Code) {
+            connected = GitHub.verify()
+            identity = GitHub.gitIdentity()
+        }
+    }
     val look = Oc.look.id
     val mono = if (look == "hairline" || look == "terminal") Oc.mono else null
 
@@ -95,6 +101,7 @@ fun GitHubScreen(nav: Nav) {
                             }
                         }
                         SettingsGroup {
+                            SettingsRow("Connection", subtitle = when (connected) { true -> "Working — gh is signed in as @" + prefs.githubLogin; false -> "Not working — reconnect below"; null -> "Checking…" }, icon = Ic.GitHub)
                             SettingsRow("Commits as", subtitle = identity?.let { "${it.first} <${it.second}>" } ?: "…", icon = Ic.Git)
                             SettingsRow("No AI co-authors", subtitle = "Commits and pull requests are yours alone", icon = Ic.User)
                             SettingsRow("What OpenCode can do", subtitle = "Clone, commit, push, open pull requests, issues and releases with gh", icon = Ic.GitHub)
@@ -105,7 +112,13 @@ fun GitHubScreen(nav: Nav) {
                             Modifier.padding(horizontal = 20.dp), size = 15.sp, color = c.textDim, lineHeight = 21.sp,
                         )
                         Spacer(Modifier.height(18.dp))
-                        Row(Modifier.padding(horizontal = 16.dp)) { SmallButton("Sign out", { scope.launch { GitHub.signOut() } }, danger = true) }
+                        Row(Modifier.padding(horizontal = 16.dp)) {
+                            if (connected == false) {
+                                SmallButton("Reconnect GitHub", { scope.launch { GitHub.signIn() } }, filled = true)
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            SmallButton("Sign out", { scope.launch { GitHub.signOut() } }, danger = true)
+                        }
                     }
                     else -> Column(Modifier.padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.height(28.dp))
