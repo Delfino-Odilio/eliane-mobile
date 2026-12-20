@@ -1,0 +1,201 @@
+Read (.+)	Membaca $1
+Edited (.+)	Mengedit $1
+Wrote (.+)	Menulis $1
+Searched for (.+)	Mencari $1
+Opened (.+)	Membuka $1
+Frees up in (.+)	Akan bebas dalam $1
+(\d+) chats deleted	$1 chat dihapus
+Plan (\d+)/(\d+)	Rencana $1/$2
+Show hidden providers \((\d+)\)	Tampilkan penyedia tersembunyi ($1)
+Next attempt in (\d+) h (\d+) min	Percobaan berikutnya dalam $1 jam $2 menit
+Next attempt in (\d+) min	Percobaan berikutnya dalam $1 menit
+Next attempt in (\d+) s	Percobaan berikutnya dalam $1 detik
+You have v(\S+)\. GitHub didn't answer, so it's not known yet if there is a newer one\.	Anda memiliki v$1. GitHub tidak menjawab, jadi belum diketahui apakah ada versi yang lebih baru.
+(\d+(?:[.,]\d)?) (MB|GB), (\d+(?:[.,]\d)?) (MB|GB) can be freed	$1 $2, $3 $4 dapat dibebaskan
+Free (\d+(?:[.,]\d)?) (MB|GB)	Bebaskan $1 $2
+Today ≈ (.+)	Hari ini ≈ $1
+14 days ≈ (.+)	14 hari ≈ $1
+≈ (\S+) of (\S+)	≈ $1 dari $2
+Limits from (\S+), updated just now\. Costs below are list prices of (\d+) repl(?:y|ies) seen here, about (\S+) in 30 days\.	Batas dari $1, baru saja diperbarui. Biaya di bawah ini adalah harga katalog dari $2 balasan yang terlihat di sini, sekitar $3 dalam 30 hari.
+Limits from (\S+), updated (\d+) min ago\. Costs below are list prices of (\d+) repl(?:y|ies) seen here, about (\S+) in 30 days\.	Batas dari $1, diperbarui $2 menit lalu. Biaya di bawah ini adalah harga katalog dari $3 balasan yang terlihat di sini, sekitar $4 dalam 30 hari.
+Limits estimated on this device\. Costs below are list prices of (\d+) repl(?:y|ies) seen here, about (\S+) in 30 days\.	Batas diperkirakan di perangkat ini. Biaya di bawah ini adalah harga katalog dari $1 balasan yang terlihat di sini, sekitar $2 dalam 30 hari.
+Imported (\d+) notes into memory	$1 catatan diimpor ke memori
+Saved to (.+)	Tersimpan ke $1
+Couldn't import: (.+)	Tidak dapat mengimpor: $1
+Couldn't save: (.+)	Tidak dapat menyimpan: $1
+Updated to v(.+)	Diperbarui ke v$1
+(v\S+) is out	$1 telah dirilis
+(\d+) helpers?	$1 asisten
+(\d+) on	$1 aktif
+(\d+) facts on (\d+) shelves	$1 fakta di $2 rak
+(.+), too much for every chat: chats get a map of it, and OpenCode opens the shelves it needs	$1, terlalu banyak untuk setiap chat: chat menerima petanya, dan OpenCode membuka rak yang dibutuhkannya
+(.+), loaded into every chat, so OpenCode answers without opening files	$1, dimuat ke dalam setiap chat, sehingga OpenCode dapat menjawab tanpa membuka file
+level (\d+), best (\d+)	level $1, rekor $2
+best (\d+)(.*)	rekor $1$2
+rally (\d+)	rally $1
+Working on (\d+) chats?	Sedang bekerja pada $1 chat
+Yes! (\d+) in a row	Ya! $1 berturut-turut
+Oops\. That was (\d+)\. Tap to try again\.	Ups. Itu $1. Ketuk untuk mencoba lagi.
+(\d+) min	$1 menit
+(\d+) hr (\d+) min	$1 jam $2 menit
+(\d+) d (\d+) hr	$1 hari $2 jam
+Go on with (.+)	Lanjutkan dengan $1
+(\d+) lines	$1 baris
+(\d+) pages	$1 halaman
+(.+) connected	$1 terhubung
+(.+) asks	$1 bertanya
+Version (.+)	Versi $1
+OpenCode (\S+) is kept	OpenCode $1 dipertahankan
+OpenCode updated to (.+)	OpenCode diperbarui ke $1
+Downloading OpenCode (\S+)…	Mengunduh OpenCode $1…
+OpenCode (\S+) is waiting for the chats to finish	OpenCode $1 menunggu hingga chat selesai
+Testing OpenCode (\S+)…	Menguji OpenCode $1…
+Switching to OpenCode (\S+)…	Beralih ke OpenCode $1…
+Going back to OpenCode (\S+)…	Kembali ke OpenCode $1…
+OpenCode (\S+) stays off: (.+)	OpenCode $1 tetap nonaktif: $2
+OpenCode (\S+) did not start, back on the previous one: (.+)	OpenCode $1 tidak dapat dimulai, kembali ke versi sebelumnya: $2
+Could not update OpenCode: (.+)	Tidak dapat memperbarui OpenCode: $1
+Could not go back: (.+)	Tidak dapat kembali: $1
+it reports version (.+)	melaporkan versi $1
+its API changed \(the app speaks OpenCode (.+)\)	API-nya berubah (aplikasi menggunakan OpenCode $1)
+the server did not answer(.*)	server tidak menjawab$1
+(\d+)% of the 5-hour limit is used\. Free models keep working when it runs out\.	$1% dari batas 5 jam telah digunakan. Model gratis tetap bekerja saat batas habis.
+(\d+)% of the weekly limit is used\. Free models keep working when it runs out\.	$1% dari batas mingguan telah digunakan. Model gratis tetap bekerja saat batas habis.
+(\d+)% of the monthly limit is used\. Free models keep working when it runs out\.	$1% dari batas bulanan telah digunakan. Model gratis tetap bekerja saat batas habis.
+Today (.+)	Hari ini $1
+14 days (.+)	14 hari $1
+Last 14 days (.+)	14 hari terakhir $1
+Server answered (\d+)	Server menjawab $1
+(.+)'s free limit is used up, switched to (.+)	Batas gratis $1 telah habis, beralih ke $2
+The server answered (\d+): ([\s\S]*)	Server menjawab $1: $2
+Pollinations no longer works without a key\. Switched to (.+)\.	Pollinations tidak lagi berfungsi tanpa kunci. Beralih ke $1.
+Pollinations no longer works without a key\. Pick another model\.	Pollinations tidak lagi berfungsi tanpa kunci. Pilih model lain.
+Could not install git and gh:\n([\s\S]*)	Tidak dapat memasang git dan gh:\n$1
+gh did not accept the sign-in:\n([\s\S]*)	gh tidak menerima login:\n$1
+GitHub said (\d+)	GitHub menjawab $1
+unknown function (.+)	fungsi tidak dikenal $1
+No change data for (.+)	Tidak ada data perubahan untuk $1
+(\d+) messages? after it will be deleted from the chat\.	$1 pesan setelahnya akan dihapus dari chat.
+Files the agent changed from there go back to how they were: (.+) and (\d+) more\. Your own edits to them since then are lost too\.	File yang diubah agen sejak saat itu akan kembali seperti semula: $1 dan $2 lainnya. Perubahan Anda sendiri pada file tersebut sejak saat itu juga akan hilang.
+Files the agent changed from there go back to how they were: (.+)\. Your own edits to them since then are lost too\.	File yang diubah agen sejak saat itu akan kembali seperti semula: $1. Perubahan Anda sendiri pada file tersebut sejak saat itu juga akan hilang.
+(\d+) commands? it ran can't be undone \(installs, git push, deleted files outside the project stay as they are\): (.+)	$1 perintah yang dijalankannya tidak dapat dibatalkan (pemasangan, git push, dan file yang dihapus di luar proyek tetap seperti semula): $2
+Scheduled task failed: (.+)	Tugas terjadwal gagal: $1
+A skill named (.+) already exists	Skill bernama $1 sudah ada
+Could not sync with (.+?): (.+)	Tidak dapat menyinkronkan dengan $1: $2
+Up to date with (.+)	Sudah sinkron dengan $1
+Synced (\d+) chats with (.+)	$1 chat disinkronkan dengan $2
+paid: \$(\S+) in, \$(\S+) out per 1M tokens	berbayar: \$$1 untuk input, \$$2 untuk output per 1M token
+GitHub answered HTTP (\d+)	GitHub menjawab HTTP $1
+Download (.+): HTTP (\d+)	Unduhan $1: HTTP $2
+Checksum mismatch for (.+?): (.+)	Checksum $1 tidak cocok: $2
+Could not rename (.+)	Gagal mengganti nama $1
+Could not start proot: (.*)	Gagal memulai proot: $1
+Server stopped \(code (-?\d+)\)\. Restarting…	Server berhenti (kode $1). Memulai ulang…
+Downloading OpenCode (\S+)	Mengunduh OpenCode $1
+Connect to (.+)\?	Sambungkan ke $1?
+Connected to (.+)	Terhubung ke $1
+Reconnecting to (.+)…	Menyambungkan ulang ke $1…
+(\d+) tasks were interrupted	$1 tugas terhenti
+Interrupted: (.+)	Terhenti: $1
+Show all (\d+) lines	Tampilkan semua baris ($1)
+(\d+)k ctx	$1k ctx
+(\d+)k context	konteks $1k
+(\d+)M context	konteks $1M
+Profile: (.+)	Profil: $1
+Speech recognition stopped \(error (-?\d+)\)	Pengenalan ucapan berhenti (kesalahan $1)
+The computer sent nothing for (.+)	Komputer tidak mengirim apa pun untuk $1
+Can't open (.+)	Tidak dapat membuka $1
+This PDF can't be opened: (.*)	PDF ini tidak dapat dibuka: $1
+Page (\d+)	Halaman $1
+No app can open (.+)	Tidak ada aplikasi yang dapat membuka $1
+Can't play (.+)	Tidak dapat memutar $1
+Video, (.+)	Video, $1
+Image, (.+)	Gambar, $1
+(.+), on the computer	$1, di komputer
+Ask (.+) for help\?	Minta bantuan kepada $1?
+Hi, (.+)\.	Hai, $1.
+  (\d+)s, stop to interrupt	  $1 dtk, berhenti untuk menyela
+No skill named /(.*)	Tidak ada skill bernama /$1
+Team, (\d+) working of (\d+)	Tim, $1 dari $2 sedang bekerja
+Team, (\d+) done	Tim, selesai: $1
+v(\S+) is the newest version on GitHub\.	v$1 adalah versi terbaru di GitHub.
+Downloading… (\d+)%	Mengunduh… $1%
+Downloading… (\d+)%, (\d+) MB	Mengunduh… $1%, $2 MB
+Plan usage limits, (.+)	Batas penggunaan paket, $1
+Resets at (.+)	Direset pada $1
+Resets (.+)	Direset $1
+(\d+) from you, (\d+) from OpenCode	$1 dari Anda, $2 dari OpenCode
+≈ (\S+), (\S+) of 5h	≈ $1, $2 dari 5 jam
+Skipped\. It won't open (.+) again in this search\.	Dilewati. $1 tidak akan dibuka kembali dalam pencarian ini.
+Searching: (.+)	Mencari: $1
+Searched: (.+)	Dicari: $1
+Opening (.+)	Membuka $1
+Read: (.+)	Dibaca: $1
+(\d+)k tokens	$1k token
+A long search uses a lot of tokens\. Your limits now: (.+), (\d+) sites, (.+)\.	Pencarian panjang menggunakan banyak token. Batas Anda saat ini: $1, situs: $2, $3.
+File not found: (.+)	File tidak ditemukan: $1
+Undo changes to (.+)\?	Urungkan perubahan pada $1?
+Can't reach (.+)\. Check that it is on and that opencode serve is running\.	Tidak dapat mencapai $1. Periksa apakah sudah menyala dan opencode serve sedang berjalan.
+Last time now ago	Terakhir kali baru saja
+Last time (\S+) ago	Terakhir kali $1 yang lalu
+Sign in with (.+) in your browser	Masuk dengan $1 di browser Anda
+1\. Sign in on (.+)\.\n2\. Create an API key if you have none\.\n3\. Tap the key's copy button and come back: the app picks it up on its own\.	1. Masuk di $1.\n2. Buat kunci API jika Anda belum memilikinya.\n3. Ketuk tombol salin kunci dan kembali: aplikasi akan mengambilnya secara otomatis.
+(.+) added: (\d+) models in the model menu	$1 ditambahkan: model dalam menu model: $2
+Couldn't reach (.+)	Tidak dapat mencapai $1
+Use the (.+) icon	Gunakan ikon “$1”
+You: (.+)	Anda: $1
+(\d+) to push	untuk dikirim: $1
+(\d+) to pull	untuk ditarik: $1
+Continue with (.+)	Lanjutkan dengan $1
+Petted (\d+) times?, best rally (\d+)	Dielus $1 kali?, reli terbaik $2
+Project notes, (\d+)	Catatan proyek, $1
+Add a fact to (.+)	Tambahkan fakta ke “$1”
+YOU, (.+)	ANDA, $1
+(Eliane|OpenCode) can make mistakes\. Check important changes\.	$1 dapat membuat kesalahan. Periksa perubahan penting.
+Patch, (\d+) files	Patch, file: $1
+Profile (.+) is on	Profil $1 diaktifkan
+Running, OpenCode (\S+)	Sedang berjalan, OpenCode $1
+✗ Failed \(exit (-?\d+)\)	✗ Gagal (kode keluar $1)
+(.+) is out. Tap to install	$1 telah tersedia. Ketuk untuk memasang
+Downloading (\d+)%	Mengunduh $1%
+From releases of (.+)	Dari rilis $1
+Setting up OpenCode, (.+)	Menyiapkan OpenCode, $1
+(\d+) models, pay as you go	Model: $1, bayar sesuai pemakaian
+(\d+) models, with the Go plan	Model: $1, dengan paket Go
+Status: (.+)	Status: $1
+([\s\S]+)\n\nIs the dev server still running\? Ask OpenCode to start it again\.	$1\n\nApakah server pengembangan masih berjalan? Minta OpenCode untuk menjalankannya lagi.
+Live, reloaded (\d+)×	Langsung, dimuat ulang $1×
+(\d+) days ago	$1 hari lalu
+Your team, (\d+) helpers	Tim Anda, asisten: $1
+Automatic, up to (\d+) helpers	Otomatis, hingga $1 asisten
+(\d+) skills, type / in a chat	Skill: $1, ketik / dalam chat
+The last (\d+)	$1 terakhir
+Added (.+)	Ditambahkan: $1
+Saved /(.+)	Disimpan: /$1
+Plus (\d+) more files in (.+)	Serta file lain di $2: $1
+Delete /(.+)\?	Hapus /$1?
+Create a skill: (.+)	Buat skill: $1
+at (\d{1,2}:\d{2}(?: [AP]M)?)	pukul $1
+Show hidden models \((\d+)\)	Tampilkan model tersembunyi ($1)
+Show in the model menu: tick the ones your key can use \((\d+) of (\d+)\)	Tampilkan di menu model: centang yang bisa dipakai kunci Anda ($1 dari $2)
+Clear undo history \((.+)\)	Hapus riwayat urung ($1)
+(.+), from (\S+)	$1, dari $2
+(.+), estimated	$1, perkiraan
+(.+), no limits to show	$1, tanpa batas
+asked (\d+) helpers	memanggil $1 pembantu
+ran (\d+) commands	menjalankan $1 perintah
+read (\d+) files	membaca $1 file
+edited (\d+) files	mengedit $1 file
+searched (\d+) times	mencari $1 kali
+browsed (\d+) pages	membuka $1 halaman
+used (\d+) tools	memakai $1 alat
+(\d+) failed	$1 gagal
+(\d+) replies	$1 balasan
+(\S+) tokens	$1 token
+(\d+)m	$1 mnt
+(\d+)h	$1 j
+(\d+)d	$1 h
+(\d+) shelves	$1 rak
+Connected, (\d+) tools	Terhubung, $1 alat
+Saved (.+) to Download/OpenCode	$1 disimpan ke Download/OpenCode
+Already saved: (.+)	Sudah disimpan: $1

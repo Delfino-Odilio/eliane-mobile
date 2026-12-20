@@ -1,0 +1,155 @@
+package app.ocmobile.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.ocmobile.Graph
+import app.ocmobile.data.Updater
+import app.ocmobile.ui.theme.Oc
+
+/**
+ * Host for the post-update "What's new" page (manual, from About) and the OpenCode
+ * server notice. The app-update screen was removed at the owner's request: no
+ * automatic check and no "update available" window or bar.
+ */
+@Composable
+fun UpdateHost() {
+    WhatsNewHost()
+    OcNotice()
+}
+
+/**
+ * After an update: "Updated to v…" with what's new in it, once per version. The lines come from
+ * [WhatsNew]; a version without lines shows nothing.
+ */
+@Composable
+private fun WhatsNewHost() {
+    val p = Graph.prefs
+    val now = Updater.current
+    if (WhatsNewUi.open) {
+        val (v, f) = WhatsNewFeatures.byVersion.entries.first().let { it.key to it.value }
+        return WhatsNewPage(v, f) { WhatsNewUi.open = false }
+    }
+    // manual only (About -> What's new): never pops up by itself after an update
+    if (p.seenVersion != now) LaunchedEffect(now) { p.seenVersion = now }
+    return
+}
+
+/** What each version brought, said simply. The newest goes on top; add a line per feature when it lands. */
+object WhatsNew {
+    val notes: Map<String, List<String>> = mapOf(
+        "0.0.3 beta-6" to listOf(
+            "Change a provider's address or key in place: tap it in Providers",
+            "Old chats with big files open again instead of closing the app",
+            "Disconnecting a provider is instant",
+            "The model menu fills in by itself once the server is up",
+            "A slow phone's server is no longer restarted over and over",
+        ),
+        "0.0.3 beta-5" to listOf(
+            "A simpler model picker: just the names. Hold one to pin it to the top",
+            "On tablets and in landscape the chat list stays beside the chat",
+            "Your own instructions in sets you can switch, import and share",
+            "Signing in with the new OpenCode keys works again",
+            "Indonesian",
+        ),
+        "0.0.3 beta-2" to listOf(
+            "Pages and pictures in Artifacts run right away, the code and more are in ⋮",
+            "Providers show their own icons: Claude, OpenAI, Gemini, Ollama and others",
+            "Much more of the app in Portuguese and Russian, notifications too",
+            "Updates are found sooner: the app checks when you come back to it",
+            "A task cut off by a stopped server can continue by itself (Server settings)",
+        ),
+        "0.0.3 beta-1" to listOf(
+            "A new look in the almost style: paper colors, bigger menus and settings, calm animations",
+            "Charts and pictures right in a reply: ask for a graph or a drawing",
+            "Long replies split into cards at each heading, toggle it in the chat's menu",
+            "The agent's question pops up like in Claude, with a mic for your own answer",
+            "A smoother input: sizes like in Claude, the keyboard always comes up",
+            "Brazilian Portuguese",
+            "Files the agent wrote show up in Artifacts even without git",
+        ),
+        "0.0.2 beta-5" to listOf(
+            "Signing in to OpenCode no longer drops you back to the start on Xiaomi and other phones",
+            "A long model name no longer shrinks the send button",
+        ),
+        "0.0.2 beta-4" to listOf(
+            "Go limits come from opencode.ai: the same percents as the console",
+            "Sending is smooth: no jumps with text or pictures, the reply types out evenly",
+            "Your message goes to the top with room below for the reply, like in Claude",
+            "Space used in Local server: see where it went and free it up",
+            "The agent knows your time zone",
+            "New look: Alternative Claude",
+        ),
+        "0.0.2 beta-3" to listOf(
+            "Major bug fix: error 413 with Pollinations, crashes, the input hiding a draft",
+            "Tabs at the bottom, chats grouped by day, state or folder, a small + menu",
+            "A Files button under a reply; folder and branch above the input in code chats",
+            "Hold the mic to dictate; code wrap, + and − in changes, text size",
+            "Your own server, agent editing, profiles, integrations, plots, edit or undo a message",
+            "All of it is in Settings → Layout, each one can be turned off",
+        ),
+        "0.0.2 beta-2" to listOf(
+            "New look: a deep blue night sky with glowing pink eyes, and a new launch screen",
+            "Menus and windows open right where you tap, as floating cards",
+            "The input has a thin frame and one button, grows smoothly and keeps a draft in every chat",
+            "Code in replies: line numbers, highlighting, copy, save and preview",
+            "Search finds words inside messages, whatever the letter case",
+            "A deleted chat can be brought back, and errors say what to do",
+            "Fixed: the \"OK\" error and the used-up free limit with GitHub Copilot, broken replies from GPT-OSS",
+            "The chat stays where you left it when you scroll up a little",
+        ),
+        "0.0.2 beta-1" to listOf(
+            "Chats and memory move between the phone and the computer by themselves when you're home",
+            "Remember this? cards: the agent offers what it heard about you, you decide",
+            "Sub-agents work as a team: add them in the model picker and in +, they know the whole conversation",
+            "Memory as a graph, plus import and export (a memory zip from Claude works too)",
+            "Photos, videos and audio from the agent show as small tiles; code and headings look like in Claude",
+            "OpenCode updates itself, and you can go back to the previous version in Server settings",
+            "A dot on the menu breathes while the agent works and turns blue when the task is done",
+            "Russian and English, voice talk with Eliane, a task timeline and limit warnings",
+            "Settings and every section are in every look now",
+        ),
+        "0.0.1 beta-5" to listOf(
+            "The app speaks Russian and English: pick it in Settings → Language",
+            "Sub-agents right in the model picker and in +: name them, give each a role and a model",
+            "Memory as a graph, plus import and export (a memory zip from Claude works too)",
+            "New games with Eliane: Catch the rain, Cups and Echo",
+            "A button to jump down in a chat, and a bar when an update is out",
+        ),
+    )
+}
+
+
+/** "OpenCode updated to …" for a few seconds after the server switched to a new build. */
+@Composable
+private fun OcNotice() {
+    val p = Graph.prefs
+    if (p.ocNotice.isBlank()) return
+    val c = Oc.c
+    LaunchedEffect(p.ocNotice) { kotlinx.coroutines.delay(8000); p.ocNotice = "" }
+    Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 52.dp), contentAlignment = Alignment.TopCenter) {
+        Row(
+            Modifier.clip(CircleShape).background(c.surfaceHigh).border(1.dp, c.border, CircleShape).tap(scale = 0.96f) { p.ocNotice = "" }.padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(c.ok))
+            Spacer(Modifier.width(10.dp))
+            Txt("OpenCode updated to ${p.ocNotice}", size = 14.sp)
+        }
+    }
+}

@@ -1,0 +1,201 @@
+Read (.+)	Прочитал $1
+Edited (.+)	Изменил $1
+Wrote (.+)	Записал $1
+Searched for (.+)	Искал $1
+Opened (.+)	Открыл $1
+Frees up in (.+)	Освободится через $1
+(\d+) chats deleted	Удалено чатов: $1
+Plan (\d+)/(\d+)	План $1/$2
+Show hidden providers \((\d+)\)	Показать скрытых провайдеров ($1)
+Next attempt in (\d+) h (\d+) min	Следующая попытка через $1 ч $2 мин
+Next attempt in (\d+) min	Следующая попытка через $1 мин
+Next attempt in (\d+) s	Следующая попытка через $1 с
+You have v(\S+)\. GitHub didn't answer, so it's not known yet if there is a newer one\.	У тебя v$1. GitHub не ответил, так что пока неизвестно, есть ли версия новее.
+(\d+(?:[.,]\d)?) (MB|GB), (\d+(?:[.,]\d)?) (MB|GB) can be freed	$1 $2, можно освободить $3 $4
+Free (\d+(?:[.,]\d)?) (MB|GB)	Освободить $1 $2
+Today ≈ (.+)	Сегодня ≈ $1
+14 days ≈ (.+)	14 дней ≈ $1
+≈ (\S+) of (\S+)	≈ $1 из $2
+Limits from (\S+), updated just now\. Costs below are list prices of (\d+) repl(?:y|ies) seen here, about (\S+) in 30 days\.	Лимиты с $1, обновлены только что. Расходы ниже посчитаны по прайсу из ответов здесь ($2), за 30 дней около $3.
+Limits from (\S+), updated (\d+) min ago\. Costs below are list prices of (\d+) repl(?:y|ies) seen here, about (\S+) in 30 days\.	Лимиты с $1, обновлены $2 мин назад. Расходы ниже посчитаны по прайсу из ответов здесь ($3), за 30 дней около $4.
+Limits estimated on this device\. Costs below are list prices of (\d+) repl(?:y|ies) seen here, about (\S+) in 30 days\.	Лимиты посчитаны на этом устройстве. Расходы ниже посчитаны по прайсу из ответов здесь ($1), за 30 дней около $2.
+Imported (\d+) notes into memory	В память добавлено заметок: $1
+Saved to (.+)	Сохранено в $1
+Couldn't import: (.+)	Не получилось импортировать: $1
+Couldn't save: (.+)	Не получилось сохранить: $1
+Updated to v(.+)	Обновлено до v$1
+(v\S+) is out	Вышла $1
+(\d+) helpers?	Помощников: $1
+(\d+) on	$1 вкл.
+(\d+) facts on (\d+) shelves	$1 фактов на $2 полках
+(.+), too much for every chat: chats get a map of it, and OpenCode opens the shelves it needs	$1, слишком много для каждого чата: в чат уходит её карта, а нужные полки OpenCode открывает сам
+(.+), loaded into every chat, so OpenCode answers without opening files	$1, загружается в каждый чат, так что OpenCode отвечает, не открывая файлы
+level (\d+), best (\d+)	уровень $1, рекорд $2
+best (\d+)(.*)	рекорд $1$2
+rally (\d+)	розыгрыш $1
+Working on (\d+) chats?	В работе чатов: $1
+Yes! (\d+) in a row	Да! $1 подряд
+Oops\. That was (\d+)\. Tap to try again\.	Ой. Было $1. Нажми, чтобы ещё раз.
+(\d+) min	$1 мин
+(\d+) hr (\d+) min	$1 ч $2 мин
+(\d+) d (\d+) hr	$1 д $2 ч
+Go on with (.+)	Продолжить на $1
+(\d+) lines	строк: $1
+(\d+) pages	страниц: $1
+(.+) connected	$1 подключён
+(.+) asks	$1 спрашивает
+Version (.+)	Версия $1
+OpenCode (\S+) is kept	Сохранена OpenCode $1
+OpenCode updated to (.+)	OpenCode обновлён до $1
+Downloading OpenCode (\S+)…	Скачиваю OpenCode $1…
+OpenCode (\S+) is waiting for the chats to finish	OpenCode $1 ждёт, пока чаты закончат работу
+Testing OpenCode (\S+)…	Проверяю OpenCode $1…
+Switching to OpenCode (\S+)…	Переключаюсь на OpenCode $1…
+Going back to OpenCode (\S+)…	Возвращаю OpenCode $1…
+OpenCode (\S+) stays off: (.+)	OpenCode $1 не включена: $2
+OpenCode (\S+) did not start, back on the previous one: (.+)	OpenCode $1 не запустилась, вернул прошлую: $2
+Could not update OpenCode: (.+)	Не получилось обновить OpenCode: $1
+Could not go back: (.+)	Не получилось вернуть: $1
+it reports version (.+)	она называет себя версией $1
+its API changed \(the app speaks OpenCode (.+)\)	у неё другой API (приложение работает с OpenCode $1)
+the server did not answer(.*)	сервер не ответил$1
+(\d+)% of the 5-hour limit is used\. Free models keep working when it runs out\.	Потрачено $1% пятичасового лимита. Когда он кончится, бесплатные модели продолжат работать.
+(\d+)% of the weekly limit is used\. Free models keep working when it runs out\.	Потрачено $1% недельного лимита. Когда он кончится, бесплатные модели продолжат работать.
+(\d+)% of the monthly limit is used\. Free models keep working when it runs out\.	Потрачено $1% месячного лимита. Когда он кончится, бесплатные модели продолжат работать.
+Today (.+)	Сегодня $1
+14 days (.+)	За 14 дней $1
+Last 14 days (.+)	За 14 дней $1
+Server answered (\d+)	Сервер ответил $1
+(.+)'s free limit is used up, switched to (.+)	Бесплатный лимит $1 закончился, переключил на $2
+The server answered (\d+): ([\s\S]*)	Сервер ответил $1: $2
+Pollinations no longer works without a key\. Switched to (.+)\.	Pollinations больше не работает без ключа. Переключил на $1.
+Pollinations no longer works without a key\. Pick another model\.	Pollinations больше не работает без ключа. Выбери другую модель.
+Could not install git and gh:\n([\s\S]*)	Не получилось установить git и gh:\n$1
+gh did not accept the sign-in:\n([\s\S]*)	gh не принял вход:\n$1
+GitHub said (\d+)	GitHub ответил $1
+unknown function (.+)	неизвестная функция $1
+No change data for (.+)	Нет данных об изменениях для $1
+(\d+) messages? after it will be deleted from the chat\.	Сообщений после него будет удалено из чата: $1.
+Files the agent changed from there go back to how they were: (.+) and (\d+) more\. Your own edits to them since then are lost too\.	Файлы, которые агент менял с того момента, вернутся как были: $1 и ещё $2. Твои собственные правки в них с тех пор тоже пропадут.
+Files the agent changed from there go back to how they were: (.+)\. Your own edits to them since then are lost too\.	Файлы, которые агент менял с того момента, вернутся как были: $1. Твои собственные правки в них с тех пор тоже пропадут.
+(\d+) commands? it ran can't be undone \(installs, git push, deleted files outside the project stay as they are\): (.+)	Команд, которые нельзя отменить: $1 (установки, git push и удалённые вне проекта файлы останутся как есть): $2
+Scheduled task failed: (.+)	Запланированная задача не удалась: $1
+A skill named (.+) already exists	Навык с именем $1 уже есть
+Could not sync with (.+?): (.+)	Не получилось синхронизироваться с $1: $2
+Up to date with (.+)	Всё совпадает с $1
+Synced (\d+) chats with (.+)	Синхронизировано чатов с $2: $1
+paid: \$(\S+) in, \$(\S+) out per 1M tokens	платно: \$$1 за вход, \$$2 за выход на 1M токенов
+GitHub answered HTTP (\d+)	GitHub ответил HTTP $1
+Download (.+): HTTP (\d+)	Загрузка $1: HTTP $2
+Checksum mismatch for (.+?): (.+)	Контрольная сумма $1 не совпадает: $2
+Could not rename (.+)	Не получилось переименовать $1
+Could not start proot: (.*)	Не получилось запустить proot: $1
+Server stopped \(code (-?\d+)\)\. Restarting…	Сервер остановился (код $1). Перезапускаю…
+Downloading OpenCode (\S+)	Скачиваю OpenCode $1
+Connect to (.+)\?	Подключиться к $1?
+Connected to (.+)	Подключено к $1
+Reconnecting to (.+)…	Переподключаюсь к $1…
+(\d+) tasks were interrupted	Прервано задач: $1
+Interrupted: (.+)	Прервано: $1
+Show all (\d+) lines	Показать все строки ($1)
+(\d+)k ctx	$1k ктх
+(\d+)k context	контекст $1k
+(\d+)M context	контекст $1M
+Profile: (.+)	Профиль: $1
+Speech recognition stopped \(error (-?\d+)\)	Распознавание речи остановилось (ошибка $1)
+The computer sent nothing for (.+)	Компьютер ничего не прислал для $1
+Can't open (.+)	Не получается открыть $1
+This PDF can't be opened: (.*)	Этот PDF не открывается: $1
+Page (\d+)	Страница $1
+No app can open (.+)	Нет приложения, чтобы открыть $1
+Can't play (.+)	Не получается воспроизвести $1
+Video, (.+)	Видео, $1
+Image, (.+)	Картинка, $1
+(.+), on the computer	$1, на компьютере
+Ask (.+) for help\?	Позвать на помощь $1?
+Hi, (.+)\.	Привет, $1.
+  (\d+)s, stop to interrupt	  $1 с, стоп, чтобы прервать
+No skill named /(.*)	Нет навыка /$1
+Team, (\d+) working of (\d+)	Команда, работают $1 из $2
+Team, (\d+) done	Команда, готово: $1
+v(\S+) is the newest version on GitHub\.	v$1: самая новая версия на GitHub.
+Downloading… (\d+)%	Скачиваю… $1%
+Downloading… (\d+)%, (\d+) MB	Скачиваю… $1%, $2 МБ
+Plan usage limits, (.+)	Лимиты тарифа, $1
+Resets at (.+)	Сбросится в $1
+Resets (.+)	Сбросится $1
+(\d+) from you, (\d+) from OpenCode	$1 от тебя, $2 от OpenCode
+≈ (\S+), (\S+) of 5h	≈ $1, $2 от 5 ч
+Skipped\. It won't open (.+) again in this search\.	Пропущено. В этом поиске $1 больше не откроется.
+Searching: (.+)	Ищу: $1
+Searched: (.+)	Искал: $1
+Opening (.+)	Открываю $1
+Read: (.+)	Прочитал: $1
+(\d+)k tokens	$1k токенов
+A long search uses a lot of tokens\. Your limits now: (.+), (\d+) sites, (.+)\.	Долгий поиск тратит много токенов. Твои лимиты сейчас: $1, сайтов: $2, $3.
+File not found: (.+)	Файл не найден: $1
+Undo changes to (.+)\?	Отменить изменения в $1?
+Can't reach (.+)\. Check that it is on and that opencode serve is running\.	Не получается достучаться до $1. Проверь, что он включён и запущен opencode serve.
+Last time now ago	Последний раз только что
+Last time (\S+) ago	Последний раз $1 назад
+Sign in with (.+) in your browser	Войди через $1 в браузере
+1\. Sign in on (.+)\.\n2\. Create an API key if you have none\.\n3\. Tap the key's copy button and come back: the app picks it up on its own\.	1. Войди на $1.\n2. Создай API-ключ, если его нет.\n3. Нажми кнопку копирования у ключа и вернись: приложение подхватит его само.
+(.+) added: (\d+) models in the model menu	$1 добавлен: моделей в меню моделей: $2
+Couldn't reach (.+)	Не получилось достучаться до $1
+Use the (.+) icon	Взять иконку «$1»
+You: (.+)	Ты: $1
+(\d+) to push	к отправке: $1
+(\d+) to pull	к загрузке: $1
+Continue with (.+)	Продолжить с $1
+Petted (\d+) times?, best rally (\d+)	Погладили: $1, лучший розыгрыш: $2
+Project notes, (\d+)	Заметки проекта, $1
+Add a fact to (.+)	Новый факт в «$1»
+YOU, (.+)	ТЫ, $1
+(Eliane|OpenCode) can make mistakes\. Check important changes\.	$1 может ошибаться. Проверяй важные изменения.
+Patch, (\d+) files	Патч, файлов: $1
+Profile (.+) is on	Профиль $1 включён
+Running, OpenCode (\S+)	Работает, OpenCode $1
+✗ Failed \(exit (-?\d+)\)	✗ Ошибка (код $1)
+(.+) is out. Tap to install	Вышла $1, нажми, чтобы установить
+Downloading (\d+)%	Скачиваю $1%
+From releases of (.+)	Из релизов $1
+Setting up OpenCode, (.+)	Настраиваю OpenCode, $1
+(\d+) models, pay as you go	Моделей: $1, оплата по факту
+(\d+) models, with the Go plan	Моделей: $1, с тарифом Go
+Status: (.+)	Статус: $1
+([\s\S]+)\n\nIs the dev server still running\? Ask OpenCode to start it again\.	$1\n\nСервер разработки ещё работает? Попроси OpenCode запустить его снова.
+Live, reloaded (\d+)×	Вживую, обновлено $1×
+(\d+) days ago	$1 дн. назад
+Your team, (\d+) helpers	Твоя команда, помощников: $1
+Automatic, up to (\d+) helpers	Автоматически, до $1 помощников
+(\d+) skills, type / in a chat	Навыков: $1, набери / в чате
+The last (\d+)	Последние $1
+Added (.+)	Добавлено: $1
+Saved /(.+)	Сохранено: /$1
+Plus (\d+) more files in (.+)	И ещё файлов в $2: $1
+Delete /(.+)\?	Удалить /$1?
+Create a skill: (.+)	Создать навык: $1
+at (\d{1,2}:\d{2}(?: [AP]M)?)	в $1
+Show hidden models \((\d+)\)	Показать скрытые модели ($1)
+Show in the model menu: tick the ones your key can use \((\d+) of (\d+)\)	Показывать в меню моделей: отметь те, что доступны ключу ($1 из $2)
+Clear undo history \((.+)\)	Очистить историю отмены ($1)
+(.+), from (\S+)	$1, данные $2
+(.+), estimated	$1, примерно
+(.+), no limits to show	$1, лимитов нет
+asked (\d+) helpers	позвал помощников: $1
+ran (\d+) commands	выполнил команды: $1
+read (\d+) files	прочитал файлы: $1
+edited (\d+) files	отредактировал файлы: $1
+searched (\d+) times	поисков: $1
+browsed (\d+) pages	открыл страницы: $1
+used (\d+) tools	использовал инструменты: $1
+(\d+) failed	с ошибкой: $1
+(\d+) replies	ответов: $1
+(\S+) tokens	токенов: $1
+(\d+)m	$1 мин
+(\d+)h	$1 ч
+(\d+)d	$1 д
+(\d+) shelves	полок: $1
+Connected, (\d+) tools	Подключено, инструментов: $1
+Saved (.+) to Download/OpenCode	Сохранено: $1, в Загрузки/OpenCode
+Already saved: (.+)	Уже сохранено: $1

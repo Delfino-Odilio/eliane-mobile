@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- winter: Eliane's glowing pink eyes on deep blue -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_bg_look_cloud_winter" />
+    <foreground android:drawable="@drawable/ic_fg_look_cloud_winter" />
+    <monochrome android:drawable="@drawable/ic_mono_look_cloud" />
+</adaptive-icon>

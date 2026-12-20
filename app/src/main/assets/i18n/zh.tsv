@@ -1,0 +1,2219 @@
+30 days	30 天
+5 hours	5 小时
+7 days	7 天
+About	关于
+About Eliane	关于 Eliane
+Access	权限
+Account	账号
+Achievement unlocked:	成就解锁：
+A copy of this conversation to try another way	复制这份对话，换个方式再试一次
+Add	添加
+Add a connector	添加连接器
+Add a local MCP server below.	在下方添加本地 MCP 服务器。
+Add a model	添加模型
+Add a sub-agent	添加子智能体
+Add connector	添加连接器
+Add files	添加文件
+Add one: it gets a model, a name and a role	添加一个：给它一个模型、一个名字和一个角色
+Add or set up sub-agents…	添加或设置子智能体…
+Address, localhost:3000 or a search	地址、localhost:3000 或搜索
+Add to session	加入会话
+Again	再来一次
+Again!	再来！
+Agent is working	智能体正在工作
+Agents	智能体
+All	全部
+Allow background work and notifications so tasks don't stop	允许后台运行和通知，任务不中断
+Allow background work so long tasks don't stop	允许后台运行，长任务不中断
+All sub-agent settings	全部子智能体设置
+Always	始终
+A name, a role and a model	一个名字、一个角色和一个模型
+Anonymous chat	匿名对话
+App data	应用数据
+Appearance	外观
+App icon	应用图标
+Archive	归档
+A reply is ready	回复已就绪
+Artifacts	产物
+Ask	询问
+Ask first	先询问
+Ask from anywhere in the window.	在窗口任意位置提问。
+A soft note when a message goes, when a reply is done, when you pet the mascot.	消息发出、回复完成或你摸吉祥物时，会有轻提示。
+A task	一个任务
+At most	最多
+A tool wants permission or the agent asks a question.	工具需要权限，或智能体在提问。
+Attach files	添加文件
+Auto	自动
+Auto lets the agent run tools without asking, like Claude's Auto.	自动：智能体运行工具时不再询问，类似 Claude 的 Auto。
+Automatic	自动
+Auto (titles & summaries)	自动（标题和摘要）
+Available	可用
+Back	返回
+Back to chat	返回对话
+Back up everything	备份全部
+Backup & move	备份与迁移
+Backups cover the server on this phone. Switch to it first.	备份只涵盖这台手机上的服务器，请先切换过去。
+Battery	电池
+Behaviour	行为
+Best human ever.	史上最好的人类。
+Bigger text	更大字号
+Black, 1px lines, wide headings, one blue accent	黑色、1px 线条、宽标题、一抹蓝色点缀
+Blue	蓝色
+Boop.	啵。
+Bow	蝴蝶结
+Brainstorm	头脑风暴
+Brainstorm ideas for 	为以下内容头脑风暴：
+Brewing a storm	正在酝酿一场风暴
+Brief, and checks every step	简洁，并检查每一步
+Browser	浏览器
+Browser and files	浏览器和文件
+Browsing the web	正在浏览网页
+Bubbles on both sides with tails, like Telegram	两侧气泡带尾巴，像 Telegram 那样
+Cancel	取消
+Capabilities	能力
+Cards	卡片
+Careful, I might rain.	小心，我可能会下雨。
+Catch the rain	接住雨滴
+Changes	变更
+Charging	充电中
+Charging and low battery	充电和低电量
+Chat	对话
+Chats	对话
+Checking for updates…	正在检查更新…
+Classic	经典
+Clear all memory	清空全部记忆
+Close	关闭
+Closing the window hides it; the agent keeps working. Quit from Eliane in the panel.	关闭窗口只是隐藏，智能体继续工作。要退出，请点击面板里的云朵。
+Eliane wins!	云朵赢了！
+Two pink eyes, ready to help.	多云，可能有代码。
+Code	代码
+Code and chat, right on your phone	代码与对话，就在你的手机上
+Code copied	代码已复制
+Color mode	颜色模式
+Colors, fonts and corners switch right away. Light and dark mode work in every interface.	颜色、字体和圆角即时切换。浅色和深色模式适用于所有界面。
+Commits as	提交身份
+Compact	紧凑
+Compiling thoughts…	正在整理思路…
+Connected	已连接
+Connectors	连接器
+Connectors, MCP	连接器、MCP
+Context	上下文
+Continue	继续
+Copied	已复制
+Copilot, or no account at all	Copilot，或者完全不用账号
+Copy	复制
+Copy message	复制消息
+Copy URL	复制链接
+Could not add	添加失败
+Could not continue	无法继续
+Could not open the page	无法打开页面
+Could not save the key	无法保存密钥
+Could not start the chat	无法开始对话
+Cream	奶油色
+Cumulus. Nimbus.	积云。雨云。
+Cups	杯子
+Daily	每天
+Dark	深色
+Default	默认
+Default mode	默认模式
+Delete	删除
+Delete message	删除消息
+Delete session?	删除会话？
+Desktop app	桌面应用
+Desktop notifications while the window is in the background.	窗口在后台时显示桌面通知。
+Dictate	听写
+Dictation	听写
+Do you know how much two glowing eyes weigh?	知道吗，云朵大约有 500 吨重？
+Done	完成
+Done. What's the task?	完成。任务是什么？
+Do you think the code is happy?	你觉得代码开心吗？
+Dozes off when left alone	没人理就打瞌睡
+Dreaming of blue skies…	梦想着蓝天…
+Echo	回声
+Edit	编辑
+Editing code	正在改代码
+Edit task	编辑任务
+Effort	强度
+Empty uses \$SHELL.	留空则使用 $SHELL。
+English	英语
+English only.	仅英语。
+Errors	错误
+Every message is a card, tidy for long tasks	每条消息都是一张卡片，长任务也整齐
+Explain	解释
+Export	导出
+Export as Markdown	导出为 Markdown
+Failed	失败
+Fast open models, free tier	快速开源模型，免费额度
+Feeling pink today.	今天毛茸茸的。
+File	文件
+Files	文件
+Files the agent makes show as cards you can open or save to Downloads	智能体生成的文件会显示为卡片，可打开或保存到下载目录
+First launch of the day	今天首次启动
+Five more minutes…	再睡五分钟…
+Fix	修复
+Flat panels and Inter, like the desktop app	扁平面板和 Inter 字体，像桌面应用
+Forecast for today:	今日预报：
+For example: Researcher (reads the code and finds what to change), Coder (makes the change), Reviewer (checks it and runs the tests).	例如：研究员（读代码并找出要改的地方）、程序员（动手修改）、审查员（检查并运行测试）。
+Fork	分支
+Fork from here	从这里分支
+Forward	转发
+Free model	免费模型
+Free models	免费模型
+Free models work without an account. Sign in to add more models: your keys and memory stay on this phone.	免费模型无需账号即可使用。登录可解锁更多模型：密钥和记忆都留在这台手机上。
+Full	完整
+General	通用
+Go	开始
+Good day for a deploy.	适合部署的好天气。
+Gotcha.	明白了。
+Graphite	石墨
+Deep blue night sky, two glowing pink eyes	石墨、像素云、小云朵吉祥物
+Green	绿色
+Green top hat	绿色礼帽
+Grr.	呜。
+Ha! My point.	哈！我说对了。
+Hello, world.	你好，世界。
+Help	帮助
+Helpers	助手
+Helpers at once	同时运行的助手数
+Help me plan a new feature for this project: 	帮我为这个项目规划一个新功能：
+Help me write 	帮我写
+Hey, friend.	嘿，朋友。
+Hey, listen!	嘿，听我说！
+Hey! Stop it!	嘿！别闹了！
+Hi	嗨
+Hi again!	又见面啦！
+Hide steps	隐藏步骤
+Hold a message to copy it, edit it or select text.	长按消息可复制、编辑或选择文本。
+Home	首页
+How can I help you today?	今天我能帮你什么？
+How many helpers it may start in one go.	一次最多能启动多少个助手。
+How sessions in a project folder behave.	项目文件夹里的会话如何运作。
+Huh? What did I miss?	嗯？我错过了什么？
+I compiled.	我编译通过了。
+I counted the stars. There are many.	我数过星星，很多。
+I'd make it rain, but your phone is not waterproof.	我倒是想下雨，可你的手机不防水。
+I feel like a tornado.	我感觉像龙卷风。
+I let you win.	我让着你呢。
+I like you.	我喜欢你。
+I'll be back…	我会回来的…
+I'm 0% water, 100% pixels.	我 0% 是水，100% 是像素。
+I'm two eyes, not a button!	我是云，不是按钮！
+I'm all ears. Well, all eyes.	我洗耳恭听。呃，是睁大眼睛听。
+I'm turning red now.	我现在是暴风云了。
+Import…	导入…
+I'm up! I'm up!	我醒了！我醒了！
+In chats	在对话中
+Incognito chats stay out of your recents and are deleted when you leave them.	无痕对话不会出现在最近列表里，离开即删除。
+Insert coin	投币
+Interface	界面
+Interface language	界面语言
+Interrupted	已中断
+Interrupted: 	已中断：
+I promise I'm not a ghost.	我保证我不是幽灵。
+I see dead code.	我看到了死代码。
+It's a-me, Eliane.	是我，Eliane。
+It's dangerous to code alone.	独自写代码是危险的。
+It's just a refactor.	这只是重构。
+It's not a bug, it's a weather event.	这不是 bug，这是天气现象。
+I've got time for a task.	我有时间接个任务。
+I want to create a new skill. Ask me what it should do, then write it.	我想创建一个新技能。先问我它该做什么，然后写出来。
+I was just floating around.	我只是在四处飘着。
+I write Kotlin and Flutter, answer in Russian, keep it short…	我写 Kotlin 和 Flutter，用俄语回答，保持简短…
+just now	刚刚
+Keep	保留
+Keep calm	保持冷静
+Keep it running	保持运行
+Keep running in the tray	在托盘里继续运行
+Keep the computer awake	让电脑保持唤醒
+Keyboard shortcuts	键盘快捷键
+Knows her name is Eliane (or Liane), that she is two glowing pink eyes living in this app, and names her real model when asked	知道自己的名字、是住在这个应用里的云，被问到时说出真实模型名
+Language	语言
+Language of the app's own words. The agent answers in the language you write to it.	应用自身文字的语言。智能体会用你写给它的语言回答。
+Large	大
+Last 14 days	最近 14 天
+Later	稍后
+Launch animation	启动动画
+Let's-a go!	出发！
+Let's build something	来搞点东西吧
+Let's make it work on yours.	让它也能在你那边跑起来。
+Let's talk	聊聊吧
+Let the phone connect	让手机连接
+Light	浅色
+Light drizzle of ideas.	灵感毛毛雨。
+Limits	额度
+Live	实时
+Loading creativity…	正在加载创意…
+Loading skills…	正在加载技能…
+Local command	本地命令
+Local server	本地服务器
+Long tool output is cut to its beginning and end; the whole text goes to a file it reads in parts.	过长的工具输出只保留开头和结尾，全文会写入文件，由智能体分段读取。
+Look	看看
+Look around this project and explain how it is put together.	浏览这个项目并解释它是怎么搭起来的。
+Lucky shot.	运气不错。
+Mains	主界面
+Manage models…	管理模型…
+Match system	跟随系统
+Memory	记忆
+Memory is off in this chat: nothing is read or saved	本对话已关闭记忆：不读取也不保存
+Memory is on in this chat	本对话已开启记忆
+Memory off	记忆关
+Memory on	记忆开
+Memory settings	记忆设置
+Menu	菜单
+Messenger	即时通讯
+Microphone access is needed	需要麦克风权限
+Microphone access is needed to talk	语音对话需要麦克风权限
+Mode	模式
+Model	模型
+Model for new messages	新消息使用的模型
+Models	模型
+Models marked :free	标记为 :free 的模型
+Models that may help	可能有帮助的模型
+Models the helpers can use	助手可用的模型
+Monospace, square corners, like the TUI	等宽字体、直角，像 TUI
+More	更多
+More models	更多模型
+More, please.	再来点。
+Morning stretch	晨间拉伸
+Mustard	芥末黄
+My team	我的团队
+Name	名称
+Name (e.g. github)	名称（例如 github）
+Names, roles and settings…	名称、角色和设置…
+Narrow	窄
+Neutral grey, like the desktop app on this PC	中性灰，像这台电脑上的桌面应用
+New	新建
+New chat	新对话
+New games with Eliane in Settings → Eliane	在 设置 → Eliane 里体验和云朵的新游戏
+New line	换行
+New task	新任务
+Next	下一步
+Nice	不错
+No artifacts yet	还没有产物
+No commands	没有命令
+No connectors yet	还没有连接器
+No Git	没有 Git
+No MCP servers configured. Connectors give the agent extra tools: databases, browsers, docs.	尚未配置 MCP 服务器。连接器为智能体提供额外工具：数据库、浏览器、文档。
+No merge conflicts.	没有合并冲突。
+no model	无模型
+No rain today.	今天不下雨。
+Normal	正常
+Normal hides the work in a summary; Verbose shows every step open.	正常会隐藏过程只显示摘要；详细会展开每一步。
+No scheduled tasks yet	还没有定时任务
+No skills	没有技能
+No speech recognizer on this device	这台设备上没有语音识别器
+No sub-agents yet	还没有子智能体
+Not all who wander are lost.	流浪的不全是迷路的。
+Notebook	笔记本
+Nothing connected yet	还没有连接
+Nothing found	什么也没找到
+Nothing here yet. Say "remember that…" in a chat, or add a fact below.	这里还是空的。在对话里说“记住…”，或在下方添加一条事实。
+Nothing is kept: it stays out of your history and memory, and it's deleted as soon as you leave.	什么都不保留：不会进入历史和记忆，离开时立即删除。
+Nothing saved yet	还没有保存任何内容
+Nothing used in this window	本窗口未使用任何内容
+Nothing yet	还没有
+Notifications	通知
+Notifications work	通知可用
+Not the shaking!	别摇啦！
+No usage in this window	本窗口无用量
+Off	关
+Oh, hi!	哦，嗨！
+Oh, it's just Python.	哦，只是 Python 而已。
+Okay, okay, you got me.	好吧好吧，被你发现了。
+Once	一次
+One agent does everything. Turn on a team to let it hand parts of the work to others.	一个智能体包办一切。开启团队后，它可以把部分工作交给其他智能体。
+Only for the server on this phone	仅限这台手机上的服务器
+Open	打开
+Open a file	打开文件
+Open a project	打开项目
+Open a project folder	打开项目文件夹
+Open file…	打开文件…
+Open folder…	打开文件夹…
+Open in default browser	用默认浏览器打开
+Open links in built-in browser	用内置浏览器打开链接
+Open links in the built-in browser	用内置浏览器打开链接
+Opens Changes when a session edits files.	会话修改文件时打开“变更”。
+Opens Eliane when you log in.	登录时打开 Eliane。
+Open the folder	打开文件夹
+Outfit	装扮
+Outfits	装扮
+Paper, serif text, no bubbles: reads like a journal	纸张、衬线文字、无气泡：像读日记
+Permissions	权限
+Petted	被摸
+Phone tools	手机工具
+Pick the project in the corner before you start.	开始前先在角落选好项目。
+Pin	置顶
+Ping-pong	乒乓球
+Ping-pong? I'm undefeated. Mostly.	乒乓球？我可是不败的。大概吧。
+Pink	粉色
+Pinned	已置顶
+Plan	计划
+Planning	规划中
+Play	玩
+Play it now	现在玩
+Play ping-pong	打乒乓球
+Plays when the app starts; tap to skip	应用启动时播放；点击可跳过
+Poke detected.	检测到戳戳。
+Press start.	按下开始。
+Preview	预览
+Profile	个人资料
+Projects	项目
+Providers	服务商
+Providers counted	已统计服务商
+Purrr…	呼噜…
+Quick entry	快速输入
+Quit	退出
+Ran a command	运行了命令
+Ran a helper	运行了助手
+Reacts to	反应方式
+Read aloud	朗读
+Reading files	正在读取文件
+Ready? Drag to move.	准备好了吗？拖动来移动。
+Reasoning level	推理强度
+Rematch!	再来一局！
+Remote Control	远程控制
+Remote devices	远程设备
+Remote URL	远程地址
+Rename	重命名
+Rename chat	重命名对话
+Rename session	重命名会话
+Replaces what is here now	替换当前内容
+Reply	回复
+Resetting now	正在重置
+Restore from a backup	从备份恢复
+Retry	重试
+Retry failed	重试失败项
+Review	审查
+Review my uncommitted changes and point out problems.	审查我未提交的改动并指出问题。
+Rewinds the session to this message	把会话回退到这条消息
+Room	房间
+Rude.	没礼貌。
+Run a prompt on a schedule, like a daily summary of your project.	按计划定时运行提示词，比如每天生成项目摘要。
+Running a command	正在运行命令
+Run the build, find what fails and fix it.	运行构建，找出失败的地方并修好。
+Russian	俄语
+Russian + English	俄语 + 英语
+Russian, with English words kept as they are. Fastest.	俄语，英语词保持原样。最快。
+Santa hat	圣诞帽
+Save	保存
+Save on its own	单独保存
+Save screenshot	保存截图
+Save the transcript into…	把对话记录保存到…
+Scheduled	定时
+Scheduled runs a prompt every day at a time you pick.	定时：每天在你选的时间运行一次提示词。
+Scheduled tasks	定时任务
+Scroll down	滚动到底部
+Search	搜索
+Search artifacts	搜索产物
+Search chats and sessions	搜索对话和会话
+Searching	正在搜索
+Search models	搜索模型
+Search settings	搜索设置
+Search shortcuts	搜索快捷键
+Search the web for 	在网上搜索：
+Select all	全选
+Select model	选择模型
+Select text	选择文本
+Semicolons ready.	分号已就位。
+Send	发送
+Send a test	发送测试
+Sent with every new session, like Claude's personal preferences.	每个新会话都会带上，类似 Claude 的个人偏好。
+Server	服务器
+Server log	服务器日志
+Settings	设置
+Set up	设置
+Setup	设置
+Setup downloads about 110 MB once.	首次设置会下载约 110 MB。
+Shades	墨镜
+Shake, tilt and upside down	摇晃、倾斜和倒置
+Share	分享
+Shell	终端
+Shelves	书架
+Shift+Enter	Shift+Enter
+Shortcuts	快捷键
+Shorter replies and fewer tokens; re-reads its edits and runs the checks before handing work back.	回复更短、更省 token；会重读自己的修改并在交回前跑检查。
+Show files the agent edits	显示智能体编辑的文件
+Show me the prompt.	让我看看提示词。
+Show on the home screen	显示在主屏幕
+Show steps	显示步骤
+Show thinking	显示思考
+Sidebar	侧边栏
+Sign out	退出登录
+Skills	技能
+Skip	跳过
+Slash commands	斜杠命令
+Small	小
+Smaller text	更小字号
+Small model	小模型
+Snow, leaves and confetti	雪花、落叶和彩带
+Soft and warm, with serif replies	柔和温暖，衬线回复
+Softest pets.	最柔软的摸摸。
+Something went wrong	出错了
+Sounds	声音
+Speech recognition is not available on this device	这台设备不支持语音识别
+Sprout	嫩芽
+Start	开始
+Start without an account	不登录直接开始
+Start with the session	随会话启动
+Sticking	粘人
+Stop	停止
+Stop the reply	停止回复
+Storage	存储
+Sub-agents	子智能体
+Sub-agents in the model picker and in +: switch each one on or off, give it a name, a role and a model	子智能体出现在模型选择器和 + 里：逐个开关，并给它名字、角色和模型
+Subtask: 	子任务：
+Summarize the session to free up context	总结会话以释放上下文
+Summarize to free up the context	总结以释放上下文
+Switch the model right from the composer.	直接在输入框切换模型。
+System	系统
+Take me with you.	带上我。
+Tap, hold, pet or shake the phone	点击、长按、摸摸或摇晃手机
+Tap, hold, pet or shake: try it here.	点击、长按、摸摸或摇晃：在这里试试。
+Tap the ghost for a chat that leaves no trace.	点一下幽灵，开始一段不留痕迹的对话。
+TASK INTERRUPTED	任务已中断
+Tasks run while the app and the server are alive. The app keeps its server running in the background.	应用和服务器存活时任务才会运行。应用会在后台保持服务器运行。
+Teal	青色
+Team	团队
+Terminal	终端
+Terracotta	陶土色
+Tests: let's find out.	测试：来试试看。
+Text size	文字大小
+That's nice.	不错嘛。
+That tickles!	好痒！
+The agent runs in a Linux container (Ubuntu via proot) right on your device, no computer needed. 	智能体运行在 Linux 容器里（通过 proot 的 Ubuntu），就在你的设备上，不需要电脑。
+The assistant is Eliane	助手是 Eliane
+The pink eyes are fine.	云朵没事。
+The eyes are just pixels on your phone.	云朵不过是别人的手机。
+The floor is lava.	地板是岩浆。
+The launcher may take a few seconds to refresh the icon.	启动器刷新图标可能需要几秒。
+The main agent decides how many helpers a task needs and which model each one uses. Simple tasks get none.	主智能体决定任务需要多少助手，以及每个助手用哪个模型。简单任务不用助手。
+The main agent splits each task between your sub-agents, runs them in parallel, then checks and combines their work.	主智能体把任务分给子智能体，并行运行，然后检查并合并结果。
+The page didn't open	页面没有打开
+There is no try-catch.	没有 try-catch。
+The server listens on the local network with its password. The QR is in the Context panel.	服务器用密码在局域网监听。二维码在“上下文”面板里。
+The task was interrupted	任务已中断
+The terminal has you.	终端在等你。
+The window keeps Claude desktop's frame; a look repaints it and changes fonts and messages.	窗口保留 Claude 桌面版的边框；换一套外观会重绘它并改变字体和消息样式。
+this computer	这台电脑
+This permanently removes the conversation and its history.	这会永久删除该对话及其历史。
+this project	这个项目
+This time it's yours.	这次归你了。
+Thought	思考
+Time	时间
+Tip	提示
+Title	标题
+Today	今天
+Together	一起
+Toggle sidebar	切换侧边栏
+Too slow!	太慢了！
+Transcript	对话记录
+Transcript view	对话记录视图
+Try again	再试一次
+Try it	试试看
+Tulip	郁金香
+Turn off memory here	在此关闭记忆
+Turn on memory here	在此开启记忆
+Unpin	取消置顶
+Update	更新
+Update available	有可用更新
+Update didn't go through	更新未成功
+Updated the plan	已更新计划
+Usage	用量
+Use	使用
+Used for new messages	用于新消息
+Used in the greeting.	用于问候语。
+Use memory	使用记忆
+Uses the motion sensor while visible	可见时使用运动传感器
+Verbose	详细
+Vibes: immaculate.	氛围：无可挑剔。
+Vibration	振动
+View	查看
+Violet	紫罗兰色
+Voice mode	语音模式
+Waiting for the provider	等待服务商响应
+Waiting for you to approve…	等待你批准…
+Want me to clean it up?	要我清理一下吗？
+Want one?	来一个？
+Warm	暖色
+Was I snoring?	我打呼噜了吗？
+Weekly	每周
+Welcome to my room.	欢迎来到我的房间。
+What are we building today?	今天我们造点什么？
+What are we making?	我们在做什么？
+What it remembers	它记得的内容
+What shall we write today?	今天我们写点什么？
+What should Eliane call you?	Eliane 该怎么称呼你？
+What should Eliane know about you?	Eliane 应该了解你什么？
+What's new	新内容
+What's the case?	什么情况？
+What's the plan?	计划是什么？
+What's up?	最近怎样？
+What the agent can use besides its own tools: connectors (MCP servers), skills, commands and agents.	智能体除了自带工具还能用什么：连接器（MCP 服务器）、技能、命令和智能体。
+What to remember	要记住什么
+While the agent works (systemd-inhibit).	智能体工作时（systemd-inhibit）。
+Whisper guesses it each time: any language, a few seconds slower.	Whisper 每次现猜：任何语言，慢几秒。
+Whoa… the sky is spinning.	哇…天旋地转。
+Why so serious?	干嘛这么严肃？
+Wide	宽
+Width	宽度
+Window	窗口
+Winter is coming.	凛冬将至。
+Witch hat	女巫帽
+Worked	已生效
+Working	工作中
+Working style	工作风格
+Works on my eyes.	在我的云上能跑。
+Write	写
+Write a small script that 	写一个小脚本，
+Writing	正在写
+Yes, delete all notes	是，删除全部笔记
+You	你
+You came to visit!	你来看我啦！
+Your Eliane	你的 Eliane
+your computer	你的电脑
+You're up to date	已是最新版本
+Your name	你的名字
+Your panel has no tray, so closing the window quits.	你的面板没有托盘，所以关闭窗口即退出。
+Your plan	你的计划
+Your task is running	你的任务正在运行
+Your task is still running. Wanna play?	你的任务还在跑。要玩一局吗？
+Your turn	轮到你了
+Zzz…	Zzz…
+Follows the phone's language	跟随手机语言
+This model's limit is used up for now	该模型当前额度已用完
+Free models have their own daily allowance on OpenCode's side. Another model usually still works, and this one comes back later.	免费模型在 OpenCode 那边有各自的每日额度。通常换个模型还能用，这个稍后会恢复。
+Details	详情
+Timeline	时间线
+Nothing has happened in this chat yet.	这个对话里还没有发生任何事。
+Attached files	附件
+Thinking	思考中
+now	现在
+Listening…	正在听…
+Thinking…	思考中…
+Tap to interrupt	点击打断
+Tap to talk	点击说话
+New sub-agent	新建子智能体
+Create	创建
+OpenCode updates	OpenCode 更新
+Check now	立即检查
+Checking for a new OpenCode…	正在检查新的 OpenCode…
+Checked once a day. A new build is tested first and takes over only when it works.	每天检查一次。新版本会先测试，能用了才接管。
+Go back to the previous version	回退到上一个版本
+Go back	返回
+No previous version yet	还没有上一个版本
+the models did not load	模型没有加载出来
+the Eliane plugin did not load	Eliane 插件没有加载
+no opencode binary in the archive	压缩包里没有 opencode 二进制
+it did not start	启动失败
+Remember this?	记住这个？
+Remembered	已记住
+Not saved	未保存
+Remember	记住
+On its own	自动
+When asked	被问到时
+Only when asked	只在被问到时
+Saving	保存中
+Offers what it heard about you as a card, you tap Remember	把听到的关于你的内容做成卡片，你点记住
+Ask: it offers what it heard about you as a card, you tap Remember. Only when asked: it saves when you say "remember".	询问：把听到的关于你的内容做成卡片，你点记住。只在被问到时：你说“记住”才会保存。
+No	不用
+Chats and memory move between the phone and the computer by themselves when you're home	回家后，对话和记忆会在手机与电脑之间自动同步
+Remember this? cards: the agent offers what it heard about you, you decide	“记住这个？”卡片：智能体拿出它听到的关于你的内容，由你决定
+Sub-agents work as a team: add them in the model picker and in +, they know the whole conversation	子智能体可以组队：在模型选择器和 + 里添加，它们能看到整段对话
+Memory as a graph, plus import and export (a memory zip from Claude works too)	记忆改成图谱，支持导入导出（Claude 的记忆 zip 也能用）
+Photos, videos and audio from the agent show as small tiles; code and headings look like in Claude	智能体发来的图片、视频和音频显示为小卡片；代码和标题排版跟 Claude 一样
+OpenCode updates itself, and you can go back to the previous version in Server settings	OpenCode 自动更新，可在服务器设置里回退到上一个版本
+A dot on the menu breathes while the agent works and turns blue when the task is done	智能体工作时菜单上的小圆点会呼吸，任务完成变蓝
+Russian and English, voice talk with Eliane, a task timeline and limit warnings	俄语和英语、与云朵语音对话、任务时间线和额度提醒
+Settings and every section are in every look now	设置和每个分区在所有外观下都可用
+New look: a deep blue night sky with glowing pink eyes, and a new launch screen	新外观：星空加像素云，还有新的启动页
+Menus and windows open right where you tap, as floating cards	菜单和窗口就在你点击的位置弹出，像浮层卡片
+The input has a thin frame and one button, grows smoothly and keeps a draft in every chat	输入框是细边框加一个按钮，平滑展开，每个对话都保留草稿
+Code in replies: line numbers, highlighting, copy, save and preview	回复里的代码：行号、高亮、复制、保存和预览
+Search finds words inside messages, whatever the letter case	搜索能匹配消息里的词，不区分大小写
+A deleted chat can be brought back, and errors say what to do	删掉的对话可以恢复，错误提示会说明该怎么办
+The chat stays where you left it when you scroll up a little	头像
+Memory is off: OpenCode neither reads nor saves it	拆成多张卡片
+AMOLED black	剪贴板日志
+Pure black in the dark theme	各系统要求的权限不同，用下面的清单逐一确认。
+Pure black in the dark theme, for OLED screens.	运行
+Accent color	运行命令：
+Send button, links, toggles and highlights.	编译失败、格式没改干净，都会具体指出行号并给出修复建议。
+Amber	从这个页面创建新会话。
+Coral	点击应用时打开 Eliane，并把系统事件交给智能体。
+Your own server	我们和其他模型聊得怎么样？
+Ollama, vLLM, LM Studio, any OpenAI or Anthropic API	时间线、技能、使用量、记忆和系统信息。
+Pollinations key	随对话打开和关闭的节奏闪烁颜色。
+Pollinations works again with a key	在门口当哨兵，检查来访的客人。
+Pollinations works again with a key from enter.pollinations.ai.	蓝色条纹，未来感
+Copilot and OpenCode's free ones	Copilot 和 OpenCode 的免费模型
+Find models	代码视图
+Asking the server…	代码视图：带行号、语法高亮和复制按钮
+Show in the model menu	带顶部格子的方块菜单
+Get a key	带格子的方块菜单，阴影偏硬
+Add a server	方块菜单，圆角
+Add key	收拾一下，让我们高效点
+Ollama, vLLM, LM Studio, llama.cpp: anything with an OpenAI or Anthropic API.	睡觉时也允许下载和更新，并保持设备唤醒。
+New agent	下载前先删除再重建，使用 sudo 和加密下载。
+Its own model, instructions and permissions	连不上。
+Its own model, instructions and permissions.	这三件我在。
+The one picked in the chat	该对话里选中的那个
+Instructions	说明
+May do without asking	可以不做询问
+Edit files	发出新消息后由模型决定收紧还是放松，或保持不动。
+Run commands	键盘
+Open web pages	键盘快捷键
+Allow	快捷键
+Never	键盘快捷键
+Profiles	通过设备能力为智能体解锁额外的工具。
+Save the current setup	或许我该去学围棋。
+The model, agent and permission mode you use now	画图，
+Name the profile	画一张流程图：
+A model, an agent and a permission mode under one name, switched in one tap from the model menu.	在多个模型之间分任务，或在其他模型之间切换。
+Integrations	同时跑多个智能体
+Telegram, Discord and other bots	多智能体团队
+Save and start	邀请码
+Log	邀请码
+Copy as Markdown	用邀请码加入团队
+Attach as context	用邀请码加入团队
+Pin as chapter	用号码邀请
+Remove chapter	邀请团队成员
+Chapters	创建密钥
+Mega search	创建链接
+Add a hint while it searches	创建链接
+Free options	创建密钥
+Edit an earlier message?	空
+Undo from here?	除了文件和图片，模型还能生成 markdown，带表格和图片。
+Undo from here	用 `｜` 分隔页面，用它填充该标签下的文本。
+Undo	撤销
+Restore	恢复
+Undone. Your next message makes it final.	已撤销。你发下一条消息后就定局了。
+Until you send the next message, Restore brings it all back.	发送下一条消息前，恢复会把改动全部拉回来。
+The chat goes back to this message and the agent answers your new text.	撤销和恢复
+The chat goes back to before this reply.	可以
+Nothing after it is lost.	移动
+Anything it sent to websites stays sent.	别打扰我，我就是一团云。
+Edit message	模型
+The chat goes back to it	模型列表
+Its messages go, the files come back	模型、知识、跑分和在线免费版
+Editing a message: the chat goes back to it	把 # 换成智能体名字，让提示词更像一个有习惯的角色。
+Git	把 $ 换成用户的花销，用量随时间累积。
+Commit all	把 “#model” 换成模型名，让提示词直接匹配真实模型。
+Committing…	提交中…
+Pull	把消息里的图片复制到下载目录。
+Push	把新弹出的窗口加回任务栏，并固定为挂机。
+Pulling…	把这条消息抄送给我。
+Pushing…	把每一步都收进日程，并把进度同步到任务栏。
+Refresh	把过程收进后台，只留最后的结论。
+Last commits	给模型留出思考时间。
+No changes	让手机保持唤醒，直到这些完成。
+What changed	追踪选了哪个模型，每次都显示真实名字。
+Start a repository here	允许从图库粘贴图片
+This folder isn't a git repository yet.	允许部分工具
+up to date	允许部分工具
+Changes, commit, pull and push in this chat's folder	允许后台使用
+Tasks	允许通话和自动录音
+No tasks yet	允许拨打电话
+Time as HH:MM	允许使用相机和麦克风，以便使用相关功能。
+Replies	允许采集摄像头和麦克风，以便使用相关功能。
+Reply font	允许智能体查看通知、读取剪贴板、拍照和选择文件。
+The look's own	允许智能体使用位置、通话和文件。
+Look's own	允许智能体使用文件、相机、位置和通知。
+Sans	允许智能体使用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Serif	允许智能体调用手机工具，例如读取通知、拍照和分享文件。
+Monospace	允许本地命令和联网工具，不必多问。
+Mono	允许本地命令和联网工具，但要先确认。
+Line spacing	允许智能体在需要时调用手机工具，例如拍照、写提醒或读通知。
+Tight	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Loose	允许从相册粘贴图片
+Space between messages	允许智能体发起调用，包括相机和麦克风。
+Roomy	允许智能体录音、拍照和选择文件。
+Shown behind the chat, covered so text stays readable.	允许智能体拨打电话和收发短信。
+Picture	允许智能体查看和发送通知。
+Pick	允许智能体读取和发送短信。
+Change	允许智能体管理闹钟、日历和提醒。
+Remove	允许智能体读取和修改日历、提醒和闹钟。
+Above the input	允许智能体调用日历、提醒和闹钟。
+One click sends a phrase you use often.	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+One per line	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Explain simpler	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Fix it	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Theme as text	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Interface, colors, fonts and spacing, to send or to keep.	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Theme copied	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Paste	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Reflect	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+No chats in this time yet. Come back after a few.	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Your time with Eliane	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Most active day	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Peak hour	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Days with Eliane	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Longest streak	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Chats per day	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+What about	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Folders	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Eliane can put this into words: it starts a chat with these numbers and your chat names.	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Write my summary	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Starting…	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Couldn't start the chat	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Research	允许智能体调用手机工具：通知、提醒、闹钟、剪贴板、相机、位置、下载与分享。
+Talk	聊天
+Sunday	星期日
+Monday	星期一
+Tuesday	星期二
+Wednesday	星期三
+Thursday	星期四
+Friday	星期五
+Saturday	星期六
+Layout	布局
+Tabs at the bottom	底部标签栏
+Show tabs	显示标签栏
+The side menu still opens every section	侧边菜单依然能打开每个分区
+Keep them in chats	留在对话里
+Off: a chat takes the whole screen	关闭：对话占满整个屏幕
+Chat list	对话列表
+Group chats	对话分组
+By day	按天
+By state	按状态
+By folder	按文件夹
+No groups	不分组
+Side menu	侧边菜单
+Message field	输入框
+The + button	+ 按钮
+A small menu, the rest under More	小菜单，其余收在“更多”里
+The full sheet	完整的面板
+Small menu	小菜单
+Full sheet	完整面板
+Folder and branch above it	上方显示文件夹和分支
+In code chats; a tap opens Git	代码对话里点一下就能打开 Git
+Hold the mic to dictate	按住麦克风进行听写
+Let go and the words go into the field	松开后文字就进输入框
+Replies and search	回复和搜索
+Changed files under a reply	回复下方列出改动的文件
+A Files button that lists and opens them	一个文件按钮，列出并打开它们
+Search finds projects	搜索能搜到项目
++ and − in changes	改动里的 + 和 −
+Code text size	代码字号
+Everything here only changes how the app is laid out; nothing is sent anywhere.	这里只改变应用的排版，不会把任何内容发出去。
+Needs you	需要你处理
+New replies	新回复
+Other	其他
+Archived	已归档
+Search chats, projects and memory	搜索对话、项目和记忆
+Camera	相机
+Photos	相册
+Files in this chat	本对话里的文件
+Nothing changed yet.	还没有改动。
+Dictate, or hold to talk	听写，或按住说话
+Wrap long lines	长行自动换行
+Yesterday	昨天
+Earlier	更早
+Major bug fix: error 413 with Pollinations, crashes, the input hiding a draft	重要修复：Pollinations 的 413 错误、崩溃、输入框吞掉草稿
+Tabs at the bottom, chats grouped by day, state or folder, a small + menu	底部标签栏，对话按天、状态或文件夹分组，一个小 + 菜单
+A Files button under a reply; folder and branch above the input in code chats	回复下方加文件按钮；代码对话的输入框上方显示文件夹和分支
+Hold the mic to dictate; code wrap, + and − in changes, text size	按住麦克风听写；代码换行、改动里的 + 和 −、文字大小
+Your own server, agent editing, profiles, integrations, plots, edit or undo a message	自己的服务器、智能体改文件、个人资料、集成、绘图、编辑或撤销消息
+All of it is in Settings → Layout, each one can be turned off	都能在 设置 → 布局 里开关
+Alternative Claude	备选 Claude
+The new Claude app, one to one	新的 Claude 应用，一对一
+Reply or hold to talk	回复或按住说话
+Let's noodle	开搞吧
+What needs fixing?	要修点什么？
+Last 14 days, estimated	最近 14 天，估算值
+Models, last 30 days, estimated	模型，最近 30 天，估算值
+OpenCode Go, from opencode.ai	OpenCode Go，来自 opencode.ai
+OpenCode Go, estimated	OpenCode Go，估算值
+Your limits, estimated	你的额度，估算值
+How this is counted	统计口径说明
+With an OpenCode Go key, the three limits are read from opencode.ai: the same percents and reset times as opencode.ai/console, including usage from other devices. Without a key the app adds up the list price of every reply that passed through this server over rolling windows of 5 hours, 7 days and 30 days and compares it with the limits you set ($12 / $30 / $60 by default); usage elsewhere is not seen then. Per-model and per-day costs are always that estimate.	使用 OpenCode Go 密钥时，三项额度从 opencode.ai 读取：占比和重置时间与 opencode.ai/console 一致，包括其他设备的用量。没有密钥时，应用按 5 小时、7 天、30 天的滚动窗口累加经这台服务器的每条回复的标价，与设定的额度（默认 $12 / $30 / $60）对比；此时看不到别处的用量。每模型、每天的花费始终是估算值。
+Space used	已用空间
+Counting…	统计中…
+git, ripgrep, curl, python3, about 120 MB	git、ripgrep、curl、python3，约 120 MB
+Install compilers	安装编译器
+gcc, g++, make for building code, about 250 MB	gcc、g++、make，用来构建代码，约 250 MB
+Freeing…	释放中…
+Previous OpenCode	上一个 OpenCode
+Package cache	包缓存
+Your chats and projects	你的对话和项目
+Ubuntu and installed tools	Ubuntu 和已安装的工具
+Freeing deletes the previous OpenCode (it also goes by itself three days after an update) and downloaded packages. Chats, projects and settings stay.	释放空间会删除上一个 OpenCode（更新后它自己也会在三天内离开）以及下载的包。对话、项目和设置会保留。
+Go limits come from opencode.ai: the same percents as the console	Go 额度来自 opencode.ai：占比与控制台一致
+Sending is smooth: no jumps with text or pictures, the reply types out evenly	发送很顺畅：文字和图片不跳，回复稳定地打出来
+Your message goes to the top with room below for the reply, like in Claude	消息在顶部，下方留给回复，跟 Claude 一样
+Space used in Local server: see where it went and free it up	本地服务器占用的空间：看它去哪了，再把它清出来
+The agent knows your time zone	智能体知道你的时区
+New look: Alternative Claude	新外观：备选 Claude
+Signing in to OpenCode no longer drops you back to the start on Xiaomi and other phones	在小米等手机上登录 OpenCode，不再被退回首页
+A long model name no longer shrinks the send button	模型名过长也不再压小发送按钮
+Replies without sections	回复不分段
+Split replies into sections	回复拆成段落
+Drawing a chart…	正在画图表…
+Drawing a picture…	正在画图…
+Something else	其他
+Eliane has a new look	Eliane 换了新外观
+Eliane is updated	Eliane 已更新
+Calm paper colors, bigger menus, smoother chat. Made in the almost style.	安静的纸色、更大的菜单、更顺滑的对话，“差不多”风格。
+Here is what changed in this version.	这一版的变化如下。
+Got it	知道了
+Try the new design?	试试新设计？
+You can go back any time in Settings, Interface.	随时能在 设置，界面 里改回去。
+Keep the old one	保留旧版
+A new look in the almost style: paper colors, bigger menus and settings, calm animations	“差不多”风格的新外观：纸色、更大的菜单和设置、安静的动效
+Charts and pictures right in a reply: ask for a graph or a drawing	回复里直接放图表和图片：要一张图或一张画就可以
+Long replies split into cards at each heading, toggle it in the chat's menu	长回复按每个标题拆成卡片，在对话菜单里开关
+The agent's question pops up like in Claude, with a mic for your own answer	智能体的问题像 Claude 那样弹出来，带麦克风让你自己回答
+A smoother input: sizes like in Claude, the keyboard always comes up	更顺滑的输入：跟 Claude 一样的尺寸，键盘始终弹出
+Brazilian Portuguese	巴西葡萄牙语
+Files the agent wrote show up in Artifacts even without git	智能体写出的文件即使没有 git 也会进入产物
+Happy Eliane noises	*云朵开心的响动*
+100% chance of shipping.	100% 发布概率。
+5-hour limit	5 小时上限
+99%. Your turn.	99%。轮到你了。
+A button to jump down in a chat, and a bar when an update is out	对话里有个跳到底的按钮，有更新时还有一条提示条
+A code arrives in your inbox	代码送达你的收件箱
+A long web search: the model opens site after site until it has an answer or reaches your limits. The chat shows the planet and a card for each page, and you can steer it while it works. Beta.	一次长网页搜索：模型逐个打开站点，直到拿到答案或触及上限。对话里显示行星和每页一张卡片，运行时可以引导。Beta。
+API key	API 密钥
+API key (leave empty if none)	API 密钥（没有就留空）
+Add device	添加设备
+Add photo	添加照片
+Add provider	添加服务商
+Add tests to a file	给文件补上测试
+Add to memory	加入记忆
+Agent at work	智能体工作中
+Agent needs your OK	智能体需要你确认
+All of them	全部
+All shelves are deleted. This cannot be undone.	所有书架都删除了，无法撤销。
+All your base	你的所有基地
+Allow installs	允许安装
+Allow once	仅本次允许
+Almost there. It opens as soon as setup finishes.	马上就好，设置一完成就打开。
+Also run commands	同时运行命令
+Also save as a file	同时保存为文件
+And the odd autumn sneeze	还有偶尔的秋日喷嚏
+Android asks once to let OpenCode install updates.	Android 会问一次，允许 OpenCode 安装更新。
+Android refused the update	Android 拒绝了更新
+Android refused to create the file	Android 拒绝创建文件
+Answers, progress on the lock screen and Allow / Deny buttons	锁屏上的回答、进度，以及允许 / 拒绝按钮
+Applied to every session you start. Auto-edit lets the agent change files but asks before shell commands and web access.	对每次启动的会话都生效。自动编辑让智能体可以改文件，但在执行 shell 命令和联网前要先询问。
+Artifacts collects the files OpenCode wrote for you.	产物汇总了 OpenCode 为你写出的文件。
+Ask anything	随便问
+Ask before short links	短链接先询问
+Ask me questions to find a gift idea	问我几个问题，帮你挑个礼物
+Attach file	添加文件
+Attach image	添加图片
+Attach photo	添加照片
+Attach screenshots and photos: OpenCode can read them.	添加截图和照片：OpenCode 能读取它们。
+Attach server log	添加服务器日志
+Auto-edit	自动编辑
+Autocompact buffer	自动压缩缓冲区
+Backup failed	备份失败
+Before the first Mega search	首次 Mega 搜索之前
+Best ping-pong rally	最佳对打回合
+Beta, in the model menu	Beta，在模型菜单里
+Beta, off	Beta，关闭
+Beta, searches the web for a long time	Beta，长时间联网搜索
+Brackets balanced. Go.	括号已配好。出发。
+Build, pickle	构建，腌制
+Built in	内置
+By date	按日期
+Can't reach the computer	连不上电脑
+Can't reach the server	连不上服务器
+Change limits	修改额度
+Change model	更换模型
+Change photo	更换照片
+Chat history	对话历史
+Chat with OpenCode…	与 OpenCode 对话…
+ChatGPT: open your GPT → Edit → Configure and copy Instructions. Claude: copy a project's instructions. They become a skill you can call with /name.	ChatGPT：打开你的 GPT → Edit → Configure，复制 Instructions。Claude：复制某个项目的说明。它们会变成一个可用 /name 调用的技能。
+Chats and memory go both ways when the phone is on the same network	手机与电脑在同一网络时，对话和记忆双向同步
+Chats, memory, skills and settings from the file replace the ones here. The app restarts when it is done.	文件中的对话、记忆、技能和设置会替换这里的。完成后应用会重启。
+Check automatically	自动检查
+Check first	先检查
+Check for updates	检查更新
+Check the connection and try again.	检查网络连接后重试。
+Checking GitHub…	正在检查 GitHub…
+Checking your account	正在检查你的账号
+Choose a model	选择模型
+Clean up messy code without changing it	在不改动逻辑的前提下整理杂乱代码
+Clear all memory?	清空全部记忆？
+Clone, commit, push, open pull requests, issues and releases with gh	用 gh 克隆、提交、推送，创建拉取请求、Issue 和 Release
+Code font	代码字体
+Code → Add device lets you steer OpenCode on your computer.	代码 → 添加设备，可以远程操控你电脑上的 OpenCode。
+Code, Quick, Offline…	代码、快速、离线…
+Code, task, research, writing	代码、任务、调研、写作
+Commits and pull requests are yours alone	提交和拉取请求只属于你
+Compact chat	精简对话
+Compact context	精简上下文
+Compact it to free up room, or switch to a model with a bigger memory.	压缩以腾出空间，或换成记忆更大的模型。
+Compact rows	紧凑行
+Comparison table	对比表
+Compatibility mode	兼容模式
+Complete sign-in	完成登录
+Confirm every file edit and command	每次改文件和执行命令都要确认
+Connect GitHub	连接 GitHub
+Connect OpenCode	连接 OpenCode
+Connect OpenCode Go, Zen or any other provider to unlock stronger models.	接入 OpenCode Go、Zen 或任意服务商，解锁更强的模型。
+Connect an account	连接账号
+Connect provider	连接服务商
+Connecting Zen and Go…	正在连接 Zen 和 Go…
+Connectors (MCP)	连接器（MCP）
+Context compacted	上下文已压缩
+Context window	上下文窗口
+Continue with GitHub	用 GitHub 继续
+Continue with Google	用 Google 继续
+Control OpenCode that runs on your computer. On it, run this to start OpenCode and show a QR code:	操控你电脑上运行的 OpenCode。在它上面运行下面这条，启动 OpenCode 并显示二维码：
+Copilot doesn't offer this model on your plan. Pick another one.	Copilot 在当前套餐里不提供该模型，换一个吧。
+Copilot, free plan	Copilot，免费套餐
+Copilot's free limit for this month is used up.	Copilot 本月的免费额度已用完。
+Copilot's free models	Copilot 的免费模型
+Copy all	全部复制
+Copy and open GitHub	复制并打开 GitHub
+Copying the backup	正在复制备份
+Could not import	导入失败
+Could not reach GitHub	连不上 GitHub
+Could not read the file	无法读取文件
+Could not save	保存失败
+Could not switch the model	无法切换模型
+Couldn't ask for the report	没能拿到报告
+Couldn't import	导入失败
+Couldn't open this page	打不开这个页面
+Couldn't reach the model's server	连不上模型的服务器
+Couldn't restore	恢复失败
+Couldn't save the agent	保存智能体失败
+Couldn't save the file	保存文件失败
+Couldn't send again	重发失败
+Couldn't start it	启动失败
+Couldn't undo	无法撤销
+Create in chat	在对话里创建
+Creating a key for this phone… If nothing happens, tap “Create API Key”.	正在为这台手机创建密钥…如果没有反应，点“创建 API 密钥”。
+Default (serif replies)	默认（衬线回复）
+Delete shelf	删除书架
+Deletes Ubuntu and everything inside it	会删除 Ubuntu 及其内部的一切
+Deny	拒绝
+Describe it, OpenCode writes it	说清需求，OpenCode 来写
+Developer options → turn on “Disable child process restrictions”	开发者选项 → 打开“禁用子进程限制”
+Directions at once	一次性给出路线
+Display size	显示大小
+Do a barrel roll,	做个横滚，
+Do or do not.	做，或者不做。
+Don't kill the server in background	不要在后台杀掉服务器
+Done, the button is blue.	完成了，按钮变蓝。
+Download/OpenCode	下载 / OpenCode
+E.g. Use when I ask for a cover letter or a CV	例如：我在要求职信或简历时使用
+EEE h:mm a	EEE h:mm a
+Edit as text	按文本编辑
+Edit files freely, ask before commands and web	随意改文件，命令和联网前先询问
+Edit limits	编辑额度
+Edit your message	编辑你的消息
+Edited a file	已编辑文件
+Enter the address	输入地址
+Enter this code on GitHub	在 GitHub 上输入这个验证码
+Estimated until the first reply comes in.	预计到收到第一条回复的时间。
+Everything in one file	所有内容都在一个文件里
+Exempt the app from battery optimization	为应用豁免电池优化
+Explain something like I'm new to it	像给新手讲一样解释
+Explain what this repo does	解释这个仓库是做什么的
+Extra large	超大
+Fastest, done inside the app	最快，应用内完成
+File edits	文件改动
+Files that OpenCode creates in your sessions will show up here.	OpenCode 在你对话里生成的文件会显示在这里。
+Find and fix a bug in my project	找出我项目里的 bug 并修复
+Find it in the OpenCode console under API Keys. It starts with “oc_sk_”.	在 OpenCode 控制台的 API Keys 里找，以 “oc_sk_ ” 开头。
+Finish in your browser	在浏览器里完成
+First rule of Eliane:	Eliane 第一守则：
+Fit more on the screen	屏幕上多装一些内容
+Fixed: the "OK" error and the used-up free limit with GitHub Copilot, broken replies from GPT-OSS	修复：“OK”报错、GitHub Copilot 免费额度用尽、GPT-OSS 回复异常
+Folder name	文件夹名称
+Free access depends on your Copilot plan; GitHub has a free one.	能否免费使用取决于你的 Copilot 套餐；GitHub 有免费套餐。
+Free models share a limit per internet connection. Sign in with GitHub or Google for a free allowance of your own.	免费模型共用一条网络的额度。用 GitHub 或 Google 登录，可拿到属于你自己的免费额度。
+Free models share one daily limit per network. Connect more providers in Settings → Providers.	免费模型按网络共用每日额度。在 设置 → 服务商 里接入更多服务商。
+Free models work without one. Sign in to unlock more: keys stay on this phone.	免费模型无需登录即可使用。登录后可解锁更多：密钥只留在这台手机上。
+Free space	可用空间
+Free usage	免费用量
+Frees up in	将于以下时间释放
+From OpenCode (channel)	来自 OpenCode（渠道）
+From a custom GPT or a Claude project	来自自定义 GPT 或 Claude 项目
+Full plays the solar system once per app start, then only the flight to Earth. Off shows the list alone.	完整每次启动应用会播放一遍太阳系，之后只播放飞往地球那段。关闭则只显示列表。
+Gemini, free tier	Gemini，免费层
+Gemini's free tier	Gemini 的免费层
+Generous limits on strong open models for everyday coding.	面向日常编码的强开源模型，额度宽裕。
+Get a key at opencode.ai/console (Go and Zen use the same console).	在 opencode.ai/console 获取密钥（Go 和 Zen 共用同一控制台）。
+GitHub code	GitHub 代码
+GitHub did not confirm the sign-in	GitHub 没有确认这次登录
+GitHub did not give a code	GitHub 没有给出验证码
+GitHub didn't accept the sign-in. Sign in to GitHub again in the model list.	GitHub 不接受这次登录。请在模型列表里重新登录 GitHub。
+GitHub opened in your browser. Paste or type the code there and approve. This screen continues by itself.	浏览器已打开 GitHub。在那里粘贴或输入验证码并确认，本页会自动继续。
+GitHub sign-in failed	GitHub 登录失败
+GitHub sign-in is for the server on this phone. On a computer, sign in there with gh auth login.	GitHub 登录只用于这台手机上的服务器。在电脑上请用 gh auth login 登录。
+Go deeper	再深入一些
+Goes to the inbox; OpenCode files it onto the right shelf in your next chat.	会进收件箱；下次对话时 OpenCode 把它放回对应书架。
+Google AI Studio	Google AI Studio
+Google doesn't allow signing in inside apps, so this one takes a short detour.	Google 不允许在应用内登录，所以这里要走一小段迂回。
+Groq Console	Groq Console
+HH:mm	HH:mm
+HH:mm:ss	HH:mm:ss
+Hakuna matata.	Hakuna matata.
+Hand-picked top models, checked to work well with the agent.	精选优质模型，已验证与智能体配合良好。
+Haptic feedback	触感反馈
+Have you tried turning it off	试过关掉再开吗
+Help me choose between two options	帮我在两个方案里挑一个
+Hi! This is how I'll read replies aloud.	嗨！我就是这样把回复读给你听的。
+Hi, I'm OpenCode	嗨，我是 OpenCode
+Higher effort means more thorough responses, but takes longer and uses your limits faster.	投入越高，回复越细致，但耗时更长，额度也消耗得更快。
+How it should work, added to OpenCode's own prompt	应当如何运行，会追加到 OpenCode 自身的提示词里
+I already have an API key	我已经有 API 密钥
+I came, I saw,	我来，我见，
+I live in Kraków and work nights	我住在克拉科夫，夜里工作
+I understand	我明白了
+Icon by chat kind	按对话类型显示图标
+Import file	导入文件
+In memory	在记忆里
+In messages	在消息里
+Install dev tools	安装开发工具
+Installing git and GitHub CLI	正在安装 git 和 GitHub CLI
+Installing tools	正在安装工具
+Installs git and the GitHub CLI in Ubuntu, about 30 MB.	在 Ubuntu 里安装 git 和 GitHub CLI，约 30 MB。
+Is this just a prompt?	这只是一个提示词吗？
+Is this the real life?	这才是真实人生吗？
+It happens with some free models. Try again, or pick another model.	部分免费模型会这样。重试一次，或换个模型。
+It only reads pages unless you allow more in settings.	没有在设置里放行更多权限时，它只读取页面。
+Its key or sign-in is removed from the phone, and its models leave the model list. Chats stay.	它的密钥或登录会从手机上移除，模型也从列表里消失。对话会保留。
+Just ask in a chat: "clone my repo …", "fix the bug and push", "open a PR".	直接在对话里说：“克隆我的仓库…”“修好这个 bug 并推送”“开一个 PR”。
+Keep CPU awake while running	运行时保持 CPU 唤醒
+Keep it private: it holds your sign-ins.	保持私密：这里存着你的登录信息。
+Keep working in the background	在后台继续工作
+Keep your friends close	把朋友留在近处
+Last lines, passwords and keys removed	已移除末尾的密码和密钥
+Let OpenCode choose	交给 OpenCode 选择
+Let OpenCode use this phone	让 OpenCode 使用这台手机
+Let OpenCode work with your repos	让 OpenCode 处理你的仓库
+Let the model decide	交给模型决定
+Limits (USD)	额度（美元）
+Limits estimated on this device.	额度按这台设备估算。
+Live long	长命百岁
+Live, reloads when OpenCode edits files	实时，OpenCode 改文件后自动刷新
+Log out	退出登录
+Looking for the first pages…	正在找第一批页面…
+Looks for a new version when the app starts	应用启动时查找新版本
+MANAGE SKILLS	管理技能
+MCP servers	MCP 服务器
+MCP tools	MCP 工具
+Make a packing list for a trip	整理一份出行打包清单
+Make a small web page with a button	做一个带按钮的小网页
+Make a tiny game I can play here	做个能在我这里玩的小游戏
+Makes changes and runs commands	做修改并运行命令
+Manage skills	管理技能
+May the source	愿源码与你同在
+Mega search  beta	Mega 搜索  beta
+Mega search cancelled	Mega 搜索已取消
+Memory files	记忆文件
+Memory in this chat	本对话的记忆
+Microphone access is needed to dictate	听写需要麦克风权限
+Model name, e.g. llama3.1:8b	模型名，例如 llama3.1:8b
+Model that searches	用于搜索的模型
+Models & small model	模型与小模型
+Name (e.g. Laptop)	名称（例如 Laptop）
+Name, e.g. Home server	名称，例如 Home server
+Name, e.g. Reviewer	名称，例如 Reviewer
+Name, e.g. code-reviewer	名称，例如 code-reviewer
+Name, e.g. reviewer	名称，例如 reviewer
+Name, when to use, steps	名称、使用时机、步骤
+Needs Remote Control on the computer	电脑端需要开启远程控制
+Needs input	需要你输入
+Never open	从不打开
+New games with Eliane: Catch the rain, Cups and Echo	与云朵的新游戏：接雨、杯子和回声
+New project	新建项目
+New project…	新建项目…
+New session	新建会话
+New sessions	新建会话
+New skill	新建技能
+Next attempt in	下次尝试在
+Next up	下一项
+No AI co-authors	没有 AI 共同作者
+No SKILL.md in the archive	压缩包里没有 SKILL.md
+No account, free models right away	无需账号，免费模型直接用
+No chats yet	还没有对话
+No code sessions yet. Chats are in the menu; pick a project to start coding.	还没有代码会话。对话在菜单里，选一个项目就能开始写代码。
+No computer on this network	这个网络里没有电脑
+No connected providers yet.	还没有接入服务商。
+No connected providers yet. Connect one in Settings → Providers.	还没有接入服务商。在 设置 → 服务商 里接入一个。
+No facts on this shelf yet.	这个书架上还没有任何事实。
+No file changes in this session yet.	本次会话还没有文件改动。
+No internet. Replies go on when it's back.	没有网络。恢复后回复会继续。
+No limit	不限
+No paid usage yet	还没有付费用量
+No projects yet	还没有项目
+No sessions match this filter.	没有会话符合该筛选条件。
+No sessions yet	还没有会话
+No skills yet. Make one above, or import the ones you use in Claude or ChatGPT.	还没有技能。在上方创建一个，或导入你在 Claude 或 ChatGPT 里用的。
+No usage yet	还没有用量
+No voices for this language. Install them in Android settings → Text-to-speech.	该语言没有可用语音。在 Android 设置 → 文字转语音 里安装。
+None yet. They live in ~/.config/opencode/integrations inside the environment.	还没有。它们位于环境的 ~/.config/opencode/integrations 里。
+Not loaded into every chat: OpenCode opens a note when the project comes up.	不会加载进每个对话：项目出现时 OpenCode 才打开对应的说明。
+Not signed in	未登录
+Not valid JSON object	不是有效的 JSON 对象
+Nothing here	这里什么都没有
+Nothing picked: OpenCode files facts on any topic.	未选择：OpenCode 会把任意主题的事实归档。
+Nothing remembered yet	还没有记住任何内容
+Nothing saved yet.	还没有保存任何内容。
+Notices lasting facts and saves them	留意长期事实并保存下来
+Notify when it's done	完成后通知我
+Once the agent answers, each model's cost shows up here.	智能体答完之后，每个模型的花费会显示在这里。
+One account, one key that unlocks both plans. You pay OpenCode directly; the key stays on this phone.	一个账号、一个密钥，两个套餐都能用。费用直接付给 OpenCode，密钥留在这台手机上。
+One does not simply	事情没那么简单
+One file with everything: chats, sign-ins, memory, skills, projects, GitHub and your settings. Restore it on another phone or after reinstalling.	一个文件装下全部：对话、登录、记忆、技能、项目、GitHub 和你的设置。可以恢复到另一台手机或重装之后。
+Only images and text files can be sent to a remote device	只有图片和文本文件可以发到远程设备
+Open API Keys and create a key	打开 API Keys，创建一个密钥
+Open GitHub	打开 GitHub
+Open a chat to see what fills its context.	打开对话，查看它的上下文装了什么。
+Open console	打开控制台
+Open in another app	用其他应用打开
+Open in preview	在预览中打开
+Open the browser again	重新打开浏览器
+Open the console	打开控制台
+OpenCode (in container)	OpenCode（容器内）
+OpenCode Go	OpenCode Go
+OpenCode Go console	OpenCode Go 控制台
+OpenCode account	OpenCode 账号
+OpenCode can act on this phone	OpenCode 可以在这台手机上操作
+OpenCode documentation	OpenCode 文档
+OpenCode has a question	OpenCode 有个问题
+OpenCode is asking you	OpenCode 正在问你
+OpenCode is ready	OpenCode 已就绪
+OpenCode is working	OpenCode 正在工作
+OpenCode keeps only these shelves.	OpenCode 只保留这些书架。
+OpenCode mobile	OpenCode 移动端
+OpenCode needs your OK	OpenCode 需要你确认
+OpenCode on it will work from this phone: chats, code and files.	在这上面装的 OpenCode 可以在这台手机上使用：对话、代码和文件。
+OpenCode on this phone	这台手机上的 OpenCode
+OpenCode, Desktop	OpenCode，桌面端
+OpenCode, Terminal	OpenCode，终端
+Opening the installer…	正在打开安装程序…
+Opens an issue on GitHub with the details filled in	在 GitHub 上开一个 Issue，并填好详情
+Opens your browser for a moment	临时打开你的浏览器
+Or enter it by hand:	或手动输入：
+Other providers	其他服务商
+Outside the project	项目之外
+PROOT_NO_SECCOMP: try it if crashes happen on your phone	PROOT_NO_SECCOMP：如果手机会崩，试试它
+Packing chats, memory, skills and projects	正在打包对话、记忆、技能和项目
+Pages can contain text written to trick the model.	页面里可能含有专门用来诱导模型的文字。
+Paper and ink, flat, two glowing pink eyes	纸与墨，扁平风格，小云朵
+Partly cloudy,	局部多云，
+Party hat	派对帽
+Paste instructions	粘贴说明
+Paste key	粘贴密钥
+Paste the code from the browser	粘贴浏览器里的验证码
+Paste the instructions	粘贴说明
+Paste your key	粘贴你的密钥
+Pay as you go	按用量付费
+Permission needed	需要权限
+Permissions decide what OpenCode may change without asking.	权限决定了 OpenCode 可以不经询问就改什么。
+Pick it there before you send	发送前先在那里选好
+Pictures/OpenCode	图片 / OpenCode
+Pinned on top	已置顶
+Plan mode	计划模式
+Plan my week from a messy list	从一堆清单里规划我的一周
+Play with Eliane while you wait ›	等结果的时候，陪 Eliane 玩一局 ›
+Pollinations no longer works without a key. Pick another model.	Pollinations 没有密钥已不再可用，换一个模型。
+Português (Brasil)	巴西葡萄牙语
+Progress on lock screen	锁屏上的进度
+Projects you create show up here.	你创建的项目会显示在这里。
+Providers counted (comma separated, empty = all)	已统计的服务商（逗号分隔，留空为全部）
+Publish this site to GitHub Pages (create the repo if needed) and send me the link.	把这个站点发布到 GitHub Pages（必要时创建仓库），把链接发给我。
+Ran 2 commands, edited	执行了 2 条命令，已编辑
+Read a file	读取文件
+Read and save files	读取并保存文件
+Read pages	读取页面
+Reading only is the safest: pages can contain text written to trick the model.	只读最安全：页面里可能含有专门用来诱导模型的文字。
+Reading voice	朗读语音
+Reads and plans, doesn't change files	读取并规划，不改动文件
+Recent chats	最近的对话
+Remember me	记住我
+Remember you across chats	跨对话记住你
+Remove device	移除设备
+Replies (channel)	回复（渠道）
+Reply in Russian. Prefer small diffs. Ask before big refactors.	用俄语回复。尽量小改动。大重构前先询问。
+Report a bug	反馈一个 bug
+Reset environment	重置环境
+Reset environment?	重置环境？
+Restore failed	恢复失败
+Restore this backup?	恢复这份备份？
+Restored. Restarting…	已恢复。正在重启…
+Retry setup	重试设置
+Run everything without asking	全部照做，不用询问
+Run: / Edit / Open / Work outside the project:	运行：/ 编辑 / 打开 / 在项目之外工作：
+Same as the chat	与对话相同
+Save as file	另存为文件
+Save preferences	保存偏好
+Save skill	保存技能
+Save the key facts to memory	把关键事实存入记忆
+Save to Downloads	保存到下载目录
+Saved to Download/OpenCode	已保存到 Download/OpenCode
+Saved to Downloads/OpenCode	已保存到 Downloads/OpenCode
+Saved to Pictures/OpenCode	已保存到 Pictures/OpenCode
+Saving to Downloads	正在保存到下载目录
+Say "remember that…" in a chat, or add a fact below. I'll ask before keeping anything.	在对话里说“记住…”，或在下方添加一条事实。保存前我会先问你。
+Say "remember that…" and OpenCode keeps it on a memory shelf.	说“记住…”，OpenCode 就会把它放进记忆书架。
+Scan QR code	扫描二维码
+Search at the bottom	在底部搜索
+Search chats and memory	搜索对话和记忆
+Search providers	搜索服务商
+Search skills	搜索技能
+Searches the web for a long time, up to your limits	长时间联网搜索，直到触及你的上限
+See all →	查看全部 →
+Send failed	发送失败
+Send it again whenever you like.	随时可以再发一次。
+Server crashed. Tap to restart	服务器崩了。点一下重启
+Server keeps stopping?	服务器总是停？
+Server password	服务器密码
+Server stopped. Tap to start	服务器已停止。点一下启动
+Set up a new project for me	帮我搭建一个新项目
+Set up the environment first, then restore.	先搭建环境，再恢复。
+Settings stay reachable from the Eliane button on top even with the section hidden.	即使分区被隐藏，也能从顶部的云朵按钮进入设置。
+Setup stopped. You can retry on the last step	设置中断。可以在最后一步重试
+Shell commands	Shell 命令
+Show less	收起
+Show the risk notice again	再显示一次风险提示
+Show the whole brief	显示完整需求
+Sign in	登录
+Sign in again, or pick a model that needs no account.	重新登录，或选一个不需要账号的模型。
+Sign in for more	登录以解锁更多
+Sign in once. Then OpenCode can clone your repositories, edit them, commit, push and open pull requests as you, with no co-authors.	登录一次。之后 OpenCode 就能以你的身份克隆仓库、修改、提交、推送并创建拉取请求，不带共同作者。
+Sign in to OpenCode. The app takes it from there.	登录 OpenCode，剩下的交给应用。
+Sign in with	使用…登录
+Sign in with GitHub	使用 GitHub 登录
+Sign in with Google	使用 Google 登录
+Sign-ins and API keys	登录与 API 密钥
+Signed in with GitHub	已用 GitHub 登录
+Signed in with Google	已用 Google 登录
+Signed in with email	已用邮箱登录
+Signed in. Opening your API keys…	已登录。正在打开你的 API 密钥…
+Signing in gh and git	正在登录 gh 和 git
+Sites per search	每次搜索的站点数
+Skills teach OpenCode how to do a job your way. It loads one when the task fits, or when you type /name in the chat.	技能教 OpenCode 按你的方式完成工作。任务匹配时，或你在对话里输入 /name 时，它会加载。
+Skip site	跳过该站点
+Skip this version	跳过这个版本
+Snake? Snake?!	贪吃蛇？贪吃蛇？！
+So is the deadline.	截止时间也一样。
+So long tasks don't stop when the screen is off	让长任务在锁屏后也不中断
+Some are just reading the docs.	有的只是读文档。
+Something went wrong with this reply	这条回复出了点问题
+Somewhere over the rainbow,	在彩虹的某个地方，
+Source on GitHub	源码在 GitHub
+Speech language	语音语言
+Start a session and it will show up here.	开始一个会话，它会显示在这里。
+Start chatting	开始对话
+Start chatting right away	马上开始对话
+Start free	免费开始
+Start search	开始搜索
+Start the server on this phone first	先在这台手机上启动服务器
+Start with Model: the rest can wait.	先从模型开始，其余的之后再说。
+Start with the app	从应用开始
+Starting OpenCode…	正在启动 OpenCode…
+Starting local server…	正在启动本地服务器…
+Starts with the server	从服务器开始
+Step by step: what to do, what to avoid, the format of the result…	分步骤说清：做什么、避开什么、结果的格式…
+Stopping the server	正在停止服务器
+Sub-agent count	子智能体数量
+Sub-agents right in the model picker and in +: name them, give each a role and a model	子智能体就在模型选择器和 + 里：给它们起名，各自配角色和模型
+Sum up a long text I paste	总结我粘贴的长文本
+Switch agent	切换智能体
+Switch permission	切换权限
+Sync at home	在家时同步
+Sync now	立即同步
+System prompt	系统提示词
+System tools	系统工具
+Talk is cheap.	说得轻巧。
+Tap a voice to hear it.	点一下语音试听。
+Tap the key's copy button and come back	点密钥的复制按钮，然后回来
+Team, 2 working	团队，2 个正在工作
+Tell it something	跟它说点什么
+Temperature 0–2 (empty: the model's default)	温度 0–2（留空：用模型默认）
+That didn't work	这样行不通
+That doesn't look like an OpenCode key.	这不像一个 OpenCode 密钥。
+That's not a Eliane connection code	这不是 Eliane 的连接码
+The app can't show this kind of file.	应用无法显示这类文件。
+The app speaks Russian and English: pick it in Settings → Language	应用支持俄语和英语：在 设置 → 语言 里选择
+The archive is too big	压缩包太大
+The built-in free models are capped by OpenCode's server. The reset is not always applied, so waiting may not help. Switch to another free model below.	内置免费模型受 OpenCode 服务器限制。重置不一定生效，等待未必有用。换下面另一个免费模型吧。
+The cake is not a lie.	蛋糕不是谎言。
+The chat froze after…	对话卡住了，在…之后
+The code expired. Try again.	验证码已过期，再试一次。
+The docs might be.	文档可能是。
+The download was cut short, try again	下载被中断，请重试
+The file goes back to how it was before the agent changed it in this chat. The agent won't know unless you tell it.	文件会回到智能体在本次对话里修改之前的样子。除非你说明，智能体不会知道。
+The file is empty	文件是空的
+The model opens websites on its own, without asking about each one.	模型会自己打开网页，不会逐个询问。
+The model sent a broken step	模型发来了一个有问题的步骤
+The model's server is busy right now	模型的服务器现在正忙
+The model's service didn't accept the sign-in	模型服务没有接受这次登录
+The most natural one	最自然的那一个
+The notice will show before the next search	下次搜索前会显示该提示
+The provider is not answering	服务商没有响应
+The scanner isn't available. Point your camera app at the code instead.	扫码不可用。请用相机应用对准二维码。
+The search runs on the server, so you can close the app	搜索在服务器上跑，所以可以关掉应用
+The server didn't list its models. Type a model name below.	服务器没有列出它的模型。在下方输入模型名。
+The server stopped while OpenCode was working, so it didn't finish. Continue from where it stopped?	OpenCode 工作时服务器停了，所以没做完。从停下的地方继续？
+The skill folder and its files will be removed.	技能文件夹及其文件会被删除。
+The task is done	任务已完成
+There's no place	没有位置
+Thinks longer, answers slower	想得更久，答得更慢
+This GitHub account can't use Copilot. Turn on Copilot Free at github.com/settings/copilot, then try again.	这个 GitHub 账号不能用 Copilot。到 github.com/settings/copilot 打开 Copilot Free，再试一次。
+This chat	本次对话
+This chat got too long for the model	这段对话对模型来说太长了
+This chat won't read or save memory	本对话不会读取或保存记忆
+This helper is gone.	这个助手已经不存在了。
+This is a test build: the release app installs next to it.	这是测试版：正式版会装在它旁边。
+This model doesn't report its window size.	该模型没有上报它的窗口大小。
+This phone	这台手机
+This phone can't run OpenCode. Tap to connect a computer	这台手机跑不了 OpenCode。点一下连接电脑
+This video can't play here	该视频无法在此播放
+To deploy	用于部署
+Toggle plan mode	切换计划模式
+Token budget	Token 预算
+Tokens in	输入 token 数
+Tokens out	输出 token 数
+Too many requests to the free model. Wait a minute and try again.	免费模型请求过多。等一分钟再试。
+Try again in a moment, or pick another model.	稍后再试，或换一个模型。
+Try again, or pick another model.	重试，或换一个模型。
+Try in chat	在对话里试
+Turn my notes into a clear plan	把我的笔记整理成清晰的计划
+Turn on Developer options first: tap Build number 7 times in About phone	先打开开发者选项：在“关于手机”里连点 7 次版本号
+Turn on notifications for answers and Allow / Deny	开启回复、允许 / 拒绝的通知
+Ubuntu, OpenCode and all projects under /root will be deleted. Sessions history is lost too.	Ubuntu、OpenCode 以及 /root 下的所有项目都会被删除，会话历史也会丢失。
+Undone, the file is back as it was	已撤销，文件恢复原样
+Unless you want a waterfall chart.	除非你想要瀑布图。
+Unofficial client. Bundles proot and libtalloc from the Termux packages (GPL-2.0 / LGPL-3.0) and downloads Ubuntu Base 24.04 and OpenCode (MIT) on first run.	非官方客户端。打包了来自 Termux 包的 proot 和 libtalloc（GPL-2.0 / LGPL-3.0），首次运行会下载 Ubuntu Base 24.04 和 OpenCode（MIT）。
+Up, up and away,	向上，向上，飞走，
+Update failed	更新失败
+Update profile	更新个人资料
+Usage limits for Go show up in the circle at the top of a chat.	Go 的额度会显示在对话顶部的圆圈里。
+Usage so far	目前已用
+Use letters, digits, space, - _ .	使用字母、数字、空格、- _ .
+Using an API key	正在使用 API 密钥
+Waiting for setup…	正在等待设置…
+Waiting for the key in your clipboard…	正在等待剪贴板里的密钥…
+Waiting for your OK to start.	等你确认后开始。
+Waiting for your answer…	正在等待你的回答…
+Waiting for your permission	正在等待你的授权
+Want more models?	想要更多模型？
+We're gonna need	我们需要
+Web fetch	网页抓取
+Web page	网页
+Weekly, all models	每周，全部模型
+What OpenCode can do	OpenCode 能做什么
+What OpenCode sees	OpenCode 能看到什么
+What are we working on?	我们在做什么？
+What can I help with?	我能帮点什么？
+What did you do, and what went wrong?	你做了什么，出了什么问题？
+What it does	它的作用
+What it may do	它可能做什么
+What it's for (shown in the agent list)	用途（显示在智能体列表里）
+What personal preferences should OpenCode consider in responses?	OpenCode 在回复时应考虑哪些个人偏好？
+What shall we do today?	我们今天做什么？
+What should OpenCode do?	OpenCode 应该做什么？
+What should we call you?	要叫你什么？
+When to use it	使用时机
+When to use it (optional)	使用时机（可选）
+Wingardium Leviosa…	羽加罗萨…
+With an OpenCode Go key, the three limits are read from opencode.ai: the same percents and reset times as opencode.ai/console,	使用 OpenCode Go 密钥时，三项额度从 opencode.ai 读取：占比和重置时间与 opencode.ai/console 一致，
+With no limit it runs until you stop it. Keep an eye on it.	不设上限时会一直跑到你叫停，留意着点。
+Without a key Pollinations now takes only short prompts, shorter than OpenCode's own. With a key from enter.pollinations.ai it works again; requests are paid from your Pollinations balance.	没有密钥时，Pollinations 只接受比 OpenCode 自带更短的提示词。从 enter.pollinations.ai 拿到密钥后就能恢复，费用从你的 Pollinations 余额扣。
+Working and done marks	工作中与已完成标记
+Works with the Go plan	支持 Go 套餐
+Write a script that renames my photos	写一个重命名我照片的脚本
+Write a short message for me	帮我写一条简短的消息
+Write it	写出来
+You allowed it to do more than read pages.	你放行了更多权限，不只是读取页面。
+You can pause or stop at any moment and keep what it found.	你随时可以暂停或停止，它找到的内容会保留。
+You declined the request on GitHub.	你在 GitHub 上拒绝了该请求。
+You stopped this reply	你停止了这条回复
+You'll see everything on GitHub before you send it. Needs a GitHub account.	发送前你能看到 GitHub 上的全部内容。需要 GitHub 账号。
+You're connected	已连接
+You're on the newest version	已是最新版本
+Your OpenCode key is saved on this phone.	你的 OpenCode 密钥保存在这台手机上。
+Your name on top	顶部显示你的名字
+Your rules	你的规则
+Your skills	你的技能
+Zen and Go plans	Zen 与 Go 套餐
+a bigger repo.	更大的仓库。
+a build turned green.	一次构建变绿了。
+a command	一条命令
+a failing build	一次失败的构建
+a few ideas	几个想法
+a file	一个文件
+a helper	一个助手
+a new feature	一个新功能
+a page	一个页面
+a small script	一个小脚本
+a task	一个任务
+a tool	一个工具
+adb shell settings put global settings_enable_monitor_phantom_procs false	adb shell settings put global settings_enable_monitor_phantom_procs false
+and git commit.	并提交。
+and on again?	再打开？
+and push often.	并经常推送。
+and your backups closer.	也把备份放近一点。
+api key	api key
+bit.ly, t.co and the like wait for your yes	bit.ly、t.co 这类短链会先等你确认
+browsing the web	正在浏览网页
+by almost	按“差不多”风格
+can make mistakes. Check important changes.	也可能会出错，重要改动记得检查。
+chat model	对话模型
+Eliane clássica	Eliane 经典版
+code omitted.	代码已省略。
+d MMM	d MMM
+didn't accept the sign-in	不接受这次登录
+e.g. keep each shelf under 30 lines; never store addresses	例如每个书架不超过 30 行，不要存地址
+e.g. wikipedia.org	例如 wikipedia.org
+edited a file	编辑了文件
+editing code	正在编辑代码
+esc back	esc 返回
+every day	每天
+every week	每周
+expected '	应为 '
+fetch failed	抓取失败
+file / files (counter)	文件 / 文件（计数）
+free models	免费模型
+fully ready.	完全就绪。
+git status:	git status：
+including usage from other devices. Without a key the app adds up the list price of every reply that passed through this server	包括其他设备的用量。没有密钥时，应用会累加经这台服务器的每条回复的标价
+invalid json	无效的 JSON
+it opened the most pages allowed	它打开了允许的最多页面
+make it blue	让它变蓝
+my changes	我的改动
+no time limit	无时间上限
+no token budget	无 token 预算
+not installed	未安装
+npx -y @modelcontextprotocol/server-everything	npx -y @modelcontextprotocol/server-everything
+of 5h	5h 内
+of features.	各项功能。
+one per line	每行一个
+opened the app.	打开了应用。
+or edit a text	或编辑一段文字
+or not to deploy?	还是不部署？
+or paste the key here	或在这里粘贴密钥
+push to main.	推送到 main。
+read a file	读取了文件
+read only	只读
+reading files	读取文件
+ready for your next idea.	准备好迎接你的下一个想法。
+ready when you are.	随时可以开始。
+running a command	正在运行命令
+sees images	查看图片
+shapes, no scripts or external images). The app draws both; don't add code or links to them.	图形，不含脚本或外部图片）。两种都会由应用绘制，不要给它们加代码或链接。
+step / steps (counter)	步骤 / 步骤（计数）
+the build is floating.	构建正在云上飘。
+the rubber duck would be proud of.	橡皮鸭都会为你骄傲。
+the time limit is up	时间上限到了
+the token budget is used	token 预算已用完
+the user stopped it	用户让它停下了
+the web	网页
+then tell me what to do.	然后告诉我该怎么做。
+thinks before answering	回答前先思考
+timed out	超时
+to continue. Or just type.	以继续。或者直接输入。
+too long	太长了
+tool call	工具调用
+unable to connect	无法连接
+usage elsewhere is not seen then. Per-model and per-day costs are always that estimate.	此时看不到别处的用量。每模型、每天的花费始终按该估算值计算。
+waiting for the provider	正在等待服务商
+waits for your OK	等你确认
+we have no problems. Yet.	我们没有问题。目前。
+with a pull request.	附上一个拉取请求。
+worries not found.	没找到值得担心的。
+you always talk about your task.	你一直在说自己的任务。
+Only when you say "remember…"	只有当你说“记住…”时
+Bots and bridges: a Telegram or Discord bot that answers with your agent, a webhook, anything. Their chats show in the chat list with the history. Ask Eliane to "make a Telegram bot integration" and it appears here.	机器人与桥接：一个用你的智能体作答的 Telegram 或 Discord 机器人、Webhook，都行。它们的对话会带着历史出现在列表里。对 Eliane 说“做一个 Telegram 机器人集成”，它就会出现在这里。
+friend	朋友
+Hi, {name}.	嗨，{name}。
+Hey, {name}.	嘿，{name}。
+Hello there, {name}.	你好呀，{name}。
+Wake up, {name}.	醒醒，{name}。
+be with you, {name}.	陪你一起，{name}。
+Ready, player {name}?	准备好了吗，玩家 {name}？
+Floating around, {name}.	四处飘着，{name}。
+Hello, {name}.	你好，{name}。
+Your move, {name}.	轮到你了，{name}。
+Elementary, my dear {name}.	小事一桩，亲爱的 {name}。
+are belong to you, {name}.	都归你，{name}。
+Sky's clear, {name}.	天空晴朗，{name}。
+Hi, {name}!	嗨，{name}！
+Ground control to {name}:	地面指挥呼叫 {name}：
+Big brain time, {name}.	动脑子的时刻，{name}。
+Writing the answer	正在写答案
+Reading	正在读取
+Editing	正在编辑
+files	文件
+Searching the code	正在搜索代码
+Reading a web page	正在读取网页
+Searching the web	正在联网搜索
+Working with a subagent	正在与子智能体协作
+Planning the steps	正在规划步骤
+Using a skill	正在使用技能
+Using the phone	正在使用手机
+Using	正在使用
+step	步
+steps	步
+file	文件
+Run:	运行：
+Work outside the project:	在项目之外工作：
+From OpenCode	来自 OpenCode
+Run	运行
+View code	查看代码
+Open full screen	全屏打开
+Open in browser	在浏览器中打开
+Saved to Downloads	已保存到下载目录
+Continue cut-off tasks	继续被中断的任务
+When the server comes back, a task it stopped in the middle goes on by itself	服务器恢复后，被它中途停下的任务会自动继续
+Sign-ins, API keys, your own server (Ollama, vLLM)	登录、API 密钥、你自己的服务器（Ollama、vLLM）
+Pages and pictures in Artifacts run right away, the code and more are in ⋮	产物里的页面和图片可以直接打开，代码等更多内容收在 ⋮ 里
+Providers show their own icons: Claude, OpenAI, Gemini, Ollama and others	服务商会显示自己的图标：Claude、OpenAI、Gemini、Ollama 等
+Much more of the app in Portuguese and Russian, notifications too	应用里更多内容做了葡语和俄语本地化，通知也一样
+Updates are found sooner: the app checks when you come back to it	更早发现更新：回到应用时会自动检查
+A task cut off by a stopped server can continue by itself (Server settings)	被服务器停止中断的任务可以自动继续（服务器设置）
+Paused	已暂停
+Resume	继续
+Allowed	已允许
+Sites	站点
+Report	报告
+Format	格式
+Short	简短
+Detailed	详细
+Table	表格
+A .md in the outbox, linked in the chat	在发件箱里生成一个 .md，并在对话里附上链接
+Animation	动画
+Reduced	减少
+Standard	标准
+Medium	中等
+Basic	基础
+Natural	自然
+Recommended	推荐
+Agent	智能体
+Permission	权限
+Active	活跃
+Connect	连接
+Connecting…	连接中…
+Disconnect	断开
+Disconnected	已断开
+Devices	设备
+Offline	离线
+Sessions	会话
+Crashed	已崩溃
+Stopped	已停止
+Running	运行中
+Restart	重启
+Restarting…	重启中…
+Retrying…	重试中…
+Reconnecting…	重新连接中…
+Refreshing…	刷新中…
+Syncing…	同步中…
+Sending…	发送中…
+Preparing…	准备中…
+Opening…	打开中…
+Installing…	安装中…
+Install	安装
+Saved	已保存
+Clear	清空
+Reset	重置
+None	无
+On	开
+Theme	主题
+Font	字体
+Voice	语音
+Tools	工具
+Commands	命令
+Messages	消息
+Source	来源
+Project	项目
+Task	任务
+Helper	助手
+Question	问题
+Kept	保留
+Skipped	跳过
+Spent	已用
+Free	免费
+Monthly	每月
+Recents	最近
+Sections	分区
+Untitled	未命名
+Publish	发布
+Image	图片
+Video	视频
+Audio	音频
+Text	文本
+Location	位置
+Microphone	麦克风
+Email	邮箱
+Billing	账单
+Config	配置
+Config (opencode.json)	配置（opencode.json）
+Global rules (opencode.json)	全局规则（opencode.json）
+Hold the mic	按住麦克风
+At the bottom	在底部
+no file	没有文件
+(no output)	（无输出）
+same as in chat	与对话里相同
+selected first	优先选中
+are you sure?	确定吗？
+back to chat	返回对话
+Call	通话
+Chapter	章节
+Desktop	桌面端
+Markdown	Markdown
+Saved as global AGENTS.md, applies to every project.	保存为全局 AGENTS.md，对所有项目生效。
+Everything OpenCode supports in opencode.json: models, agents, MCP, permissions, formatters, instructions, keybinds. Changes are merged and applied at once.	OpenCode 在 opencode.json 里支持的一切：模型、智能体、MCP、权限、格式化器、说明、快捷键。改动会合并并一次生效。
+Chat deleted	对话已删除
+Progress	进度
+Couldn't check for updates	没能检查更新
+The free limit is used up	免费额度已用完
+OpenCode's server caps the built-in free models, and waiting doesn't always help. Another free model or your own provider goes on right away.	OpenCode 服务器限制了内置免费模型，等待未必有用。换另一个免费模型，或接入你自己的服务商，立刻就能继续。
+OpenCode keeps trying by itself. Stop it to send your next message with another model.	OpenCode 会自己一直试。叫停它，才能用另一个模型发下一条消息。
+GitHub limits how often a network can check. Try again in an hour.	GitHub 限制了同一网络的检查频率。一小时后再试。
+GitHub is having trouble right now. Try again later.	GitHub 目前出了问题，稍后再试。
+No connection to GitHub. Check the internet and try again.	连不上 GitHub。检查网络后重试。
+Eliane on the web	网页版 Eliane
+Made by almost	由 almost 打造
+Other apps from the same hands	同一团队的其他应用
+Telegram channel	Telegram 频道
+News, test builds and the chat	资讯、测试版和聊天
+Support the project	支持这个项目
+Help keep Eliane going	帮 Eliane 继续走下去
+Sponsor	赞助
+AIWorldXD on Telegram	Telegram 上的 AIWorldXD
+almost_offi: news and test builds	almost_offi：资讯和测试版
+Hide	隐藏
+Send again	重新发送
+The reply didn't start	回复没有开始
+The message reached the server, but the agent never began on it. Send it again, or pick another model if it keeps happening.	消息到了服务器，但智能体一直没动手。重发一次，如果反复出现就换个模型。
+Smaller	更小
+Larger	更大
+Largest	最大
+The server cut the reply off. Send the message again.	服务器把回复截断了。重新发送消息。
+Happy New Year!	新年快乐！
+Winter	冬季
+Snow, frost and the New Year countdown	雪、霜和新年倒计时
+The model's provider blocked this reply	模型的服务商拦截了这条回复
+Its filter flagged something in this chat, often a picture. Another model may answer, or ask in a new chat.	它的过滤机制标记了本次对话里的某处，通常是一张图。换个模型可能能答，或在新对话里提问。
+It reads this after the current step	它会在当前步骤之后读这段内容
+Change something on the way	边走边改
+Winter look	冬季外观
+From 1 December to 15 January	12 月 1 日到 1 月 15 日
+What stays	保留的内容
+Winter icons	冬季图标
+Snowflakes, fir trees and a jingle bell in place of the usual icons	用雪花、冷杉和铃铛替换常规图标
+Frost while it works	工作时结霜
+A line of frost runs round the input while the agent works	智能体工作时，输入框四周会绕一圈霜线
+Falling snow	飘雪
+Snow falls on the home screen	雪花落在主屏幕上
+New Year countdown	新年倒计时
+Days, hours, minutes and seconds to 1 January, then a day of fireworks	距离 1 月 1 日的天、时、分、秒，之后是一天烟花
+Snowflake by the model	模型旁的雪花
+The chosen model is marked with a turning snowflake	选中的模型会标记一个旋转的雪花
+How long the model thinks before it answers	模型回答前的思考时长
+Test levels	测试档位
+Testing levels…	正在测试档位…
+Asks the model once at each level and keeps the ones it answers	每个档位向模型问一次，保留它答得上的
+Works	可用
+Refused	被拒
+Answers at once, without thinking	立刻作答，不做思考
+Minimal	极简
+Barely thinks, answers fast	几乎不思考，快速作答
+Low	低
+High	高
+Extra High	超高
+Max	最高
+Quick and light on tokens	快速，省 token
+A balance of speed and depth	速度与深度兼顾
+Deep analysis and hard code	深度分析与复杂代码
+The most depth for hard tasks	难题也给足深度
+The largest thinking budget	最大的思考预算
+Drag the corners	拖动边角
+Saving…	保存中…
+Show your latest photos here	在这里显示你最新的照片
+Model per chat	每个对话各自选模型
+Each chat keeps the model you picked in it	每个对话都会记住你在它里面选的模型
+The phone couldn't look up the provider's address. Check the internet, or turn off the VPN or Private DNS for a moment.	手机没能解析服务商的地址。检查网络，或暂时关闭 VPN 或私有 DNS。
+No connection to the provider	连不上服务商
+OpenCode's server caps the built-in free models, and waiting doesn't always help. Another free model or your own provider goes on right away. A VPN shares its address with other people, and the cap counts all of them. Add Eliane to your VPN's exceptions (split tunneling) and the free models go out from your own address while the VPN stays on.	OpenCode 服务器限制了内置免费模型，等待未必有用。换另一个免费模型或你自己的服务商，立刻就能继续。VPN 的地址与其他人共用，限制会把所有人算进去。把 Eliane 加入 VPN 例外（分流隧道），免费模型就走你自己的地址，VPN 依旧开着。
+VPN settings	VPN 设置
+The provider cut the reply off midway	服务商把回复中途截断了
+This is on the provider's side. It may have charged for the part it sent, so check your balance there before trying again, or pick another model.	这是服务商那边的事。它可能已对已发送部分计费，重试前先查一下余额，或换个模型。
+Continue after a cut-off	被截断后继续
+When the provider drops a reply midway, the agent carries on by itself	服务商中途丢下回复时，智能体会自动继续
+Continue from where you stopped.	从停下的地方继续。
+The provider cut the reply off, continuing	服务商截断了回复，正在继续
+Show more	展开
+%d more	还有 %d 项
+Wrong password	密码错误
+Not reachable. Is it on, on the same network, and is `opencode serve` running?	连不上。设备开着吗、在同一网络吗、`opencode serve` 在运行吗？
+Unpacking	解包中
+Unpacking…	解包中…
+Could not load the chat	加载对话失败
+The server was stopped in the middle of your last task. Check what is already done and continue from where you stopped.	服务器在上一次任务中途停止了。先看看已完成的部分，再从停下的地方继续。
+OpenAI-compatible	兼容 OpenAI
+vLLM, LM Studio, llama.cpp, OpenRouter-like proxies	vLLM、LM Studio、llama.cpp、类 OpenRouter 的代理
+Ollama on this or another computer	本机或另一台电脑上的 Ollama
+Anthropic-compatible	兼容 Anthropic
+Servers that speak the Messages API	支持 Messages API 的服务器
+No login in the GitHub answer	GitHub 的回复里没有登录信息
+No answer in 2 minutes	2 分钟内没有回复
+No answer	没有回复
+About me	关于我
+name, city, language, how to talk to me	姓名、城市、语言、与我交流的方式
+Work	工作
+job, schedule, tools, colleagues	工作内容、日程、工具、同事
+what I build and where it stands	我构建的东西以及当前进度
+People	人
+family, friends, who is who	家人、朋友、谁是谁
+Routines	日常
+habits, daily plans, reminders	习惯、每日计划、提醒
+Health	健康
+sleep, sport, food, wellbeing	睡眠、运动、饮食、状态
+Ideas	想法
+plans, wishes, things to try	计划、愿望、想尝试的事
+Music	音乐
+taste, tracks, gear	口味、歌单、设备
+formula ends too early	公式提前结束
+The file changed since, can't undo safely	文件此后发生了变化，无法安全撤销
+Auto (the language you type in)	自动（你输入的语言）
+General helper	通用助手
+Explorer	探索者
+needs a Pollinations key	需要 Pollinations 密钥
+subscription: OpenCode Go	订阅：OpenCode Go
+subscription: GitHub Copilot	订阅：GitHub Copilot
+could not move files	没能移动文件
+Checking startup	正在检查启动
+Preparing	准备中
+Downloading Ubuntu	正在下载 Ubuntu
+Unpacking Ubuntu	正在解包 Ubuntu
+Installing OpenCode	正在安装 OpenCode
+No opencode binary in the archive	压缩包里没有 opencode 二进制
+Starting server…	正在启动服务器…
+Server crashed	服务器崩溃
+OpenCode server	OpenCode 服务器
+Connect to this computer?	连接这台电脑？
+Connected to your computer	已连接到你的电脑
+Reconnecting to the computer…	正在重新连接电脑…
+Video,	视频，
+Image,	图片，
+Build	构建
+· starting the server on this phone…	· 正在这台手机上启动服务器…
+Hi.	嗨。
+Hehe.	嘿嘿。
+Yes?	有事吗？
+*bounces*	*蹦了一下*
+Couldn't read:	没法读取：
+Searching:	搜索中：
+Searched:	已搜索：
+Read:	读取：
+1 hour	1 小时
+2 hours	2 小时
+"Mode" follows the chat's permission mode.	“模式”跟随该对话的权限模式。
+Reply to Eliane…	回复 Eliane…
+Reply to OpenCode…	回复 OpenCode…
+A VPN shares its address with other people, and the cap counts all of them. Add Eliane to your VPN's exceptions (split tunneling) and the free models go out from your own address while the VPN stays on.	VPN 的地址与其他人共用，限制会把所有人算进去。把 Eliane 加入 VPN 例外（分流隧道），免费模型就走你自己的地址，VPN 依旧开着。
+Remote control	远程控制
+Address, e.g. 192.168.0.5:4096	地址，例如 192.168.0.5:4096
+Runs:	运行：
+✓ Done	✓ 完成
+Android 12+ may kill background child processes. If the server dies when the screen is off, run once from a computer:	Android 12+ 可能会清理后台子进程。如果锁屏后服务器停了，在电脑上跑一次：
+Remote devices → Add device\n→ Scan QR code	远程设备 → 添加设备\n→ 扫描二维码
+Come on in,\nwelcome to my dev environment!	进来吧，\n欢迎来到我的开发环境！
+$10 / month	$10 / 月
+Try: “remind me in 20 minutes to stretch”, “take a photo of the board and turn it into notes”, “save the report to Downloads”.\n\nCamera, alarm, clipboard and links work while the app is open: Android doesn't let apps do that from the background.	试试：“20 分钟后提醒我活动一下”“拍下白板转成笔记”“把报告存到下载目录”。\n\n应用打开期间，相机、闹钟、剪贴板和链接都能用：Android 不允许应用在后台做这些。
+online	在线
+Claude or ChatGPT .zip, .skill, SKILL.md	Claude 或 ChatGPT 的 .zip、.skill、SKILL.md
+, helps without asking	，无需询问即可帮忙
+, asks first	，会先询问
+Edited	已编辑
+Rewrote	已重写
+Created	已创建
+Read	已读取
+Searched	已搜索
+Opened	已打开
+Helper:	助手：
+Eliane, winter	Eliane，冬日
+Eliane, winter light	Eliane，冬日微光
+Eliane, light	Eliane，微光
+Reminder	提醒
+Notification	通知
+Show a notification on the phone right now	立刻在手机上弹出一条通知
+Reminders	提醒事项
+Remind the user later with a notification	稍后用通知提醒用户
+Set an alarm in the phone's Clock app	在手机的时钟应用里设一个闹钟
+Read clipboard	读取剪贴板
+Read the text currently on the phone's clipboard	读取手机剪贴板上的当前文字
+Copy to clipboard	复制到剪贴板
+Put text on the phone's clipboard so the user can paste it anywhere	把文字放进手机剪贴板，方便用户到处粘贴
+Get the phone's current location (latitude, longitude, accuracy and, when available, the address)	获取手机当前位置（纬度、经度、精度，以及可用时的地址）
+Open the camera so the user takes a photo; returns the path of the saved JPEG, which you can then read	打开相机让用户拍照，返回保存的 JPEG 路径，之后可以读取它
+Downloads	下载
+Copy a file from this environment into the phone's Downloads folder so the user can open or share it	把环境里的一个文件复制到手机下载目录，方便用户打开或分享
+Links	链接
+Open a link on the phone (browser or the app that handles it)	在手机上打开链接（浏览器或处理它的应用）
+Show a web page you built in the app's preview with live reload: give a local dev server URL (http://localhost:5173) or the absolute path of an	在应用预览里展示你搭的网页，支持热更新：给一个本地开发服务器地址（http://localhost:5173）或一个文件的绝对路径
+Open Android's share sheet with text so the user can send it to any app (Telegram, mail…)	打开 Android 的分享面板并带上文字，方便用户发给任何应用（Telegram、邮件…）
+Battery, charging, network, local time and free storage of the phone	手机的电量、充电、网络、本地时间和剩余存储
+404:	404:
+Houston,	休斯敦，
+You?	你在吗？
+Eliane.	Eliane。
+like 127.0.0.1.	比如 127.0.0.1。
+{name}. Where to?	{name}。去哪？
+The agent runs in a Linux container (Ubuntu via proot) right on your device, no computer needed. Setup downloads about 110 MB once.	智能体运行在 Linux 容器里（通过 proot 的 Ubuntu），就在你的设备上，不需要电脑。首次设置会下载约 110 MB。
+Black	黑色
+White	白色
+Chess	国际象棋
+Let's play. I've been practising my blinks.	来一局。我一直在云上练着。
+Your move. No pressure. Some pressure.	轮到你了。不急。也有点急。
+I'll go easy on you. Maybe.	我会让着你。大概。
+Chess? My favourite weather.	国际象棋？我最喜欢的天气。
+Hey, I needed that!	嘿，这一下正合我意！
+Okay, that one hurt.	好吧，这一下有点疼。
+I'll remember this.	我记下了。
+Fine. Take it. See if I care.	行，拿走。看我怎么不在乎。
+My queen! You monster.	我的后！你这怪物。
+That was my favourite piece.	那是我最喜欢的棋子。
+Not the queen…	别吃后啊…
+Mine now.	现在归我了。
+Thanks for the snack.	谢谢你的点心。
+You left that one for me, right?	那是你故意留给我的吧？
+Oops. For you.	哎呀，给你的。
+Check.	将军。
+Check! Where to now?	将军！接下来去哪？
+Knock knock. Check.	咚咚，将军。
+I see you.	我看见你了。
+Okay, okay, I'm moving.	好，好，我这就动。
+Hmm. Interesting.	嗯。有意思。
+I see what you're doing.	我看出来你要干什么了。
+Brave move.	挺大胆的一步。
+Is that your final answer?	这就是你的最终答案？
+I've seen worse. Not often.	我也见过更糟的。不常遇到。
+Checkmate… You got me. Rematch?	将杀…被你抓到了。再来一局？
+Well played. I'm raining now.	下得不错。我现在开始下雨了。
+You win. I demand a rematch.	你赢了。我要再战一场。
+Checkmate! Eliane wins.	将杀！云朵赢。
+Checkmate. Good game, though.	将杀。不过，下得很漂亮。
+And that's mate. Again?	就这样将了。再来？
+A draw. Nobody cries today.	和棋。今天没人哭。
+Draw. Fair enough.	和棋。挺公平。
+Giving up already? I'll take it.	这就认输了？我收下了。
+A win is a win. Again?	赢了就是赢了。再来？
+You play black	你执黑
+You play white	你执白
+Resign	认输
+Talk on	继续聊
+Quiet	安静
+New game	新一局
+You resigned	你认输了
+You won	你赢了
+You lost	你输了
+Draw	和棋
+Checkmate	将杀
+Stalemate	困毙
+50 moves without a capture	50 回合无吃子
+The same position three times	同一局面出现三次
+Not enough pieces to mate	子力不足，无法将杀
+The game is over	对局结束
+Look at the board	查看棋盘
+Beginner	入门
+Casual	休闲
+Club player	俱乐部水平
+Strong	强劲
+Random	随机
+Rival	对手
+No models yet: connect a provider in Settings.	还没有模型：在 设置 里接入一个服务商。
+The model picks its moves itself. It is slower and plays worse than it talks.	模型自己选招。它比嘴上说的更慢，棋也更差。
+Talk during the game	对局中聊天
+Makes lots of mistakes	失误很多
+Plays like a hobbyist	业余水平
+Spots simple traps	能识破简单陷阱
+Calculates a few moves ahead	能算几步后手
+No mercy	毫不留情
+Built-in engine, answers at once	内置引擎，即时作答
+AI model	AI 模型
+Thinks longer, talks better	想得更久，下得更好
+Difficulty	难度
+Your color	你的颜色
+Eliane comments on your moves. You can turn it off during the game too.	Eliane 会点评你的走法，对局中也能关掉。
+Play against Eliane or an AI model	与 Eliane 或 AI 模型对弈
+Rally the ball against Eliane	和云朵对打乒乓球
+times petted	被摸次数
+best ping-pong rally	最佳对打回合
+Games	游戏
+History	历史
+Victory	胜
+Defeat	负
+The rival takes it	对手把分拿走了
+Rematch	再来一局
+No games yet	还没有对局
+On the board	棋盘上
+Not finished	未结束
+%d moves	%d 步
+Petted %d times, best ping-pong rally %s	被摸了 %d 次，最佳对打回合 %s
+Petted %d times	被摸了 %d 次
+Mini game	小游戏
+moves	步
+minutes	分钟
+material	子力
+Dictation needs the internet right now	听写目前需要联网
+Dictation in this language isn't available on this phone	这台手机不支持该语言的听写
+Dictation stopped. Try again	听写已停止，再试一次
+No integrations yet	还没有集成
+Ask Eliane in a chat to make one. They live in ~/.config/opencode/integrations inside the environment.	在对话里让 Eliane 做一个。它们位于环境的 ~/.config/opencode/integrations 里。
+Ask Eliane in a chat to make one.	在对话里让 Eliane 做一个。
+Where they live	它们的位置
+Connectors give the agent extra tools: databases, browsers, docs.	连接器给智能体补充工具：数据库、浏览器、文档。
+No chat, project or memory has these words.	没有对话、项目或记忆包含这些词。
+Sections and what the list shows	分区与列表显示的内容
+Compacted conversation	已精简的对话
+Compacting the conversation…	正在精简对话…
+What the model kept	模型保留了哪些内容
+OpenCode runs on this phone, so it can also act on it: read or fill the clipboard, take a photo for the chat, put files into Downloads, open links and show the sites it builds.	OpenCode 跑在这台手机上，所以也能在这台手机上操作：读取或填写剪贴板、为对话拍照、把文件放进下载目录、打开链接并展示它搭建的站点。
+Try: “take a photo of the board and turn it into notes”, “save the report to Downloads”.\n\nCamera, clipboard and links work while the app is open: Android doesn't let apps do that from the background.	试试：“拍下白板转成笔记”“把报告存到下载目录”。\n\n应用打开期间，相机、剪贴板和链接都能用：Android 不允许应用在后台做这些。
+Your year	你的这一年
+Limits and billing	额度与账单
+App	应用
+With progress on the lock screen	带锁屏进度
+Interface, fonts, side menu, winter, Eliane	界面、字体、侧边菜单、冬季、云朵
+What the agent is doing, with Allow and Deny buttons	智能体在做什么，带允许和拒绝按钮
+System settings	系统设置
+Side menu and layout	侧边菜单与布局
+Sections, tabs, chat groups, the + menu	分区、标签页、对话分组、+ 菜单
+Snow, frost and the New Year, 1 December to 15 January	雪花、霜与新年，12 月 1 日到 1 月 15 日
+How the eyes react, outfits	云朵的反应方式、装扮
+Your year with Eliane	你与 Eliane 的这一年
+Days, hours and what you talked about	天数、时长和聊过的内容
+Winter icons in the app	应用内的冬季图标
+Snowflakes, fir trees and a jingle bell in place of the usual icons inside the app	用雪花、冷杉和铃铛替换应用内的常规图标
+Fonts, sizes, the sidebar and winter are under Appearance.	字体、字号、侧边栏和冬季都在 外观 里。
+Snow, frost and the New Year countdown, 1 December to 15 January	雪花、霜与新年倒计时，12 月 1 日到 1 月 15 日
+Tabs, the chat list, the message field, code	标签页、对话列表、输入框、代码
+How the eyes react, outfits, the mini game	云朵的反应方式、装扮、小游戏
+Bots in messengers	即时通讯里的机器人
+Hard	难
+Get started	开始使用
+Hi, I'm Eliane	嗨，我是 Eliane
+An agent that writes and runs code, right on this phone.	一个会在你手机上写代码、跑代码的智能体。
+An agent that writes and runs code, right on this computer.	一个会在你电脑上写代码、跑代码的智能体。
+Code, files and a terminal	代码、文件和终端
+No computer needed: OpenCode runs inside the app.	不需要电脑：OpenCode 在应用里运行。
+OpenCode runs inside the app.	OpenCode 在应用里运行。
+Your computer too	也连上你的电脑
+Connect it once, then work on it from here.	连一次，之后就能从这里操作它。
+Your phone too	也连上你的手机
+Pair it once, then follow and steer the work from anywhere.	配对一次，之后随时随地跟进并引导工作。
+Remembers what matters	记住重要内容
+Only if you want, and you can read every note.	只在你愿意时，所有笔记你都能查看。
+What should I call you?	该叫你什么？
+Just a name for greetings. Change it any time in Profile.	只是用于问候的名字。随时能在 个人资料 里改。
+Just a name for greetings. Change it any time in Settings.	只是用于问候的名字。随时能在 设置 里改。
+Short notes about you and your projects, kept on this phone. You can see and delete them all.	关于你和项目的简短笔记，保存在这台手机上。你都能查看和删除。
+Short notes about you and your projects, kept on this computer. You can see and delete them all.	关于你和项目的简短笔记，保存在这台电脑上。你都能查看和删除。
+What it may use	它可以使用的东西
+All optional. Each one makes something work, and you can change them later in Android settings.	全部可选。每一项只会让某个功能可用，之后可以在 Android 设置里更改。
+Clipboard, camera, Downloads and links	剪贴板、相机、下载和链接
+Welcome	欢迎使用
+Free models work without one. Sign in to unlock more: keys stay on this computer.	免费模型无需登录即可使用。登录后可解锁更多：密钥留在这台电脑上。
+Describe a task	描述一个任务
+Connect your computer	连接你的电脑
+This phone can't run OpenCode itself. Pair it with a computer that does, and chat from here.	这台手机本身跑不了 OpenCode。与一台能跑的电脑配对，从这里对话。
+Connect a computer	连接一台电脑
+Remote devices: a QR code or an address	远程设备：二维码或地址
+Full reset	完全重置
+Erases everything and starts over, as after installing	清空一切从头再来，相当于重装之后
+Erase everything?	清空一切？
+Erase	清空
+Couldn't erase	无法清空
+Settings, chats kept on this phone, memory, keys and the OpenCode environment are deleted. The app closes and opens like the first time. This can't be undone.	设置、保存在这台手机上的对话、记忆、密钥和 OpenCode 环境都会删除。应用会像第一次安装那样关闭再打开，无法撤销。
+Download Ubuntu	下载 Ubuntu
+Unpack it	解包
+Install OpenCode	安装 OpenCode
+Check that it starts	检查能否启动
+Setup stopped	设置中断
+Setting up Eliane	正在搭建你的云朵
+Ubuntu and OpenCode go inside the app, once. About 110 MB, so Wi-Fi is better.	Ubuntu 和 OpenCode 会装进应用里，一次完成。约 110 MB，建议连 Wi-Fi。
+Hide details	收起详情
+OpenCode is still starting, try again in a moment	OpenCode 还在启动，稍后再试
+OpenCode didn't answer, try again in a moment	OpenCode 没有响应，稍后再试
+Taps, sending, the mascot	点按、发送、吉祥物
+Ask to start it	请求启动它
+Start the dev server for this project again and keep it running, then send me the address.	为这个项目重新启动开发服务器并保持运行，然后把地址发给我。
+Custom instructions	自定义说明
+Sent to the model with every message, in every chat. Say how to answer and what to keep in mind.	随每条消息、在每个对话里一起发给模型。说明希望如何作答以及需要留意什么。
+For example: answer briefly, in Russian, explain code step by step	例如：简短作答、用俄语、一步步讲解代码
+Reinstall OpenCode	重装 OpenCode
+Downloads the program again. Chats, projects and sign-ins stay	重新下载程序。对话、项目和登录都会保留
+Undo history (snapshots)	撤销历史（快照）
+Reinstall OpenCode?	重装 OpenCode？
+Reinstall	重装
+OpenCode is downloaded again and replaces the damaged one. Ubuntu, your chats, projects and sign-ins are not touched.	OpenCode 会重新下载，替换损坏的版本。Ubuntu、你的对话、项目和登录都不会动。
+Indonesian	印尼语
+Bahasa Indonesia	印尼语
+My instructions	我的说明
+OpenCode's own helper: the main agent sends it to search the code and read files, then it reports back	OpenCode 自带的助手：主智能体派它去搜索代码、读取文件，然后回报结果
+OpenCode's own helper: the main agent hands it a part of the task	OpenCode 自带的助手：主智能体把任务的一部分交给它
+A helper from your team	来自你团队的助手
+A helper the main agent started for part of the task	主智能体为任务的某一部分启动的助手
+The local server isn't answering. Tap for its log	本地服务器没有响应。点一下查看它的日志
+Server works, updates reconnecting…	服务器正常，更新正在重新连接…
+Hidden. Show hidden models at the bottom of the menu brings it back	已隐藏。在菜单底部选择“显示隐藏的模型”即可找回
+Your own model IDs, separated by commas	你自己的模型 ID，用逗号分隔
+e.g. llama3.1:8b, gpt-4.1-mini	例如 llama3.1:8b、gpt-4.1-mini
+Couldn't save the provider	保存服务商失败
+Your key can't use this model	你的密钥用不了这个模型
+The provider lists it, but your plan or key doesn't include it. Hide it from the menu and pick another.	服务商列出了它，但你的套餐或密钥不包含。在菜单里把它隐藏，换一个。
+Hide this model	隐藏该模型
+Holding now	当前正在保留
+Not holding now	当前未保留
+battery optimization off	电池优化已关闭
+battery optimization on	电池优化已开启
+Keep undo history	保留撤销历史
+OpenCode saves a copy of the project before each edit, so changes can be undone. Off saves a lot of space	OpenCode 每次修改前都会保存一份项目副本，方便撤销改动。关闭能省下大量空间
+Already updated today	今天已经更新过
+Update dev tools	更新开发工具
+Installed: git, ripgrep, curl, python3. Updates once a day at most	已安装：git、ripgrep、curl、python3。最多每天更新一次
+Update compilers	更新编译器
+Installed: gcc, g++, make. Updates once a day at most	已安装：gcc、g++、make。最多每天更新一次
+Clearing…	清理中…
+Adding…	添加中…
+Couldn't add	添加失败
+Add models by their ID, as the provider names them. Separate several with commas.	按服务商给出的模型 ID 添加，多个用逗号分隔。
+e.g. gpt-4.1-mini	例如 gpt-4.1-mini
+Use custom instructions	使用自定义说明
+Sent to the model with every message, in every chat	随每条消息、在每个对话里一起发给模型
+Instead of Eliane's character	替换 Eliane 的角色设定
+Only your set goes to the model, without Eliane's own personality	只发你设定的内容给模型，不带云朵自身的性格
+You decide what goes here and you are responsible for it. The model and its provider still decide what they answer.	写什么由你决定，也由你负责。模型和它的服务商依然决定自己会答什么。
+Sets	成套说明
+Empty	空
++ New set	+ 新建一套
+Set	一套说明
+Use no set	不使用任何说明
+Delete this set?	删除这套说明？
+Its text is gone for good.	其中的文字会被永久删除。
+Added to the model menu	已加入模型菜单
+Eliane takes	Eliane 占
+Freed	已释放
+Not now	暂不
+Most of it can go without touching your chats, projects or settings:	大部分都能清掉，且不碰到你的对话、项目和设置：
+Download caches	下载缓存
+past edits can't be undone after	此后便无法撤销过去的改动
+Settings, OpenCode, Local server, Space used shows it any time.	设置、OpenCode、本地服务器、已用空间随时都能查看。
+Freeing deletes the previous OpenCode (it also goes by itself three days after an update), downloaded packages and download caches. Chats, projects and settings stay.	释放空间会删除上一个 OpenCode（更新后它自己也会在三天内离开）、下载的包和下载缓存。对话、项目和设置会保留。
+Paste a prompt or write your own. For example: answer briefly, in Russian, explain code step by step	粘贴提示词或自己写。例如：简短作答、用俄语、一步步讲解代码
+characters	字符
+tokens with every message	随每条消息发送的 token 数
+Add from file	从文件添加
+Copy set	复制这套说明
+Share as .md	导出为 .md
+Import .md or .txt	导入 .md 或 .txt
+Support Eliane	支持 Eliane
+GitHub Sponsors, monthly or once	GitHub Sponsors，可月付或一次性
+Buy me a coffee	请我喝杯咖啡
+Ko-fi, card or PayPal	Ko-fi，支持卡或 PayPal
+Pinned to the top	已置顶
+Unpinned	已取消置顶
+Recent	最近使用
+Hold a model to pin it here	长按模型即可置顶到此处
+Here's your list:	你的清单如下：
+1. Passport and tickets	1. 护照和车票
+2. Phone charger	2. 手机充电器
+3. A warm jacket	3. 一件厚外套
+A simpler model picker: just the names. Hold one to pin it to the top	更简洁的模型选择器：只显示名称。长按可置顶
+On tablets and in landscape the chat list stays beside the chat	在平板和横屏时，对话列表会保持在对话旁边
+Your own instructions in sets you can switch, import and share	你自己的说明，分成可切换、可导入、可分享的若干套
+Signing in with the new OpenCode keys works again	使用新的 OpenCode 密钥登录已恢复可用
+Couldn't save	保存失败
+Address (base URL). Empty uses the provider's own.	地址（基础 URL）。留空则使用服务商自己的。
+New API key. Empty keeps the current one.	新的 API 密钥。留空则保留当前这个。
+Change a provider's address or key in place: tap it in Providers	就地修改服务商的地址或密钥：在 服务商 里点它
+Old chats with big files open again instead of closing the app	带大文件的旧对话可以再次打开，不再直接退出应用
+Disconnecting a provider is instant	断开服务商是即时生效的
+The model menu fills in by itself once the server is up	服务器一启动，模型菜单就会自行补全
+A slow phone's server is no longer restarted over and over	慢手机上的服务器不再被反复重启
+Messages and the pictures sent in them. Deleting a chat frees its part	消息及其中发送的图片。删除对话会释放对应的部分
+Chat change summaries	对话改动摘要
+The Changes view of each chat. The files themselves stay	每个对话的“改动”视图。文件本身会保留
+Undo history	撤销历史
+Copies of projects before each edit. After clearing, past edits can't be undone	每次编辑前的项目副本。清除后，之前的编辑将无法撤销
+Build and download caches	构建与下载缓存
+Gradle, npm, pip, apt and temp files. They come back when a build needs them	Gradle、npm、pip、apt 和临时文件。构建需要时会重新生成
+Tool output and logs	工具输出与日志
+Long command output the agent saved aside	智能体另存的长命令输出
+Files you attached	你附加的文件
+Copies of files sent to chats. Old chats can't reopen them after	发送到对话中的文件副本。清除后旧对话将无法再打开它们
+Your projects and files	你的项目和文件
+Everything the agent made in your home folder	智能体在你的主目录中创建的所有内容
+The program and its provider packages	程序及其提供方软件包
+The system and what was installed into it	系统及其中安装的内容
+Your limits	你的额度
+See what takes space and clear it in one tap. Eliane tells you when it grows past 3 GB	查看占用空间的内容并一键清理。超过 3 GB 时 Eliane 会提醒你
+Back follows your finger	返回手势跟随手指
+Swipe back and the screen moves with you, the previous one shows underneath	向后滑动时屏幕跟着移动，下面露出上一个页面
+A new side menu	全新的侧边菜单
+Bigger sections, chats below, a new chat, search and settings under the thumb	更大的分区，对话在下方，新对话、搜索和设置都在拇指可及处
+Files and Terminal	文件和终端
+Look through everything in Ubuntu and run commands yourself, in OpenCode settings	在 OpenCode 设置中浏览 Ubuntu 里的所有内容并自己运行命令
+Questions don't stall a task	提问不会让任务卡住
+No answer in 10 minutes and the agent picks the best option itself	10 分钟没有回答，智能体会自己选择最佳选项
+From a chat's menu, whenever you want, not only when the agent decides	随时从对话菜单中操作，而不只是在智能体决定时
+Fixes	修复
+Photo crop, big files, archivers in the file picker, files when editing a message, buttons on previewed sites	照片裁剪、大文件、文件选择器中的压缩工具、编辑消息时的文件、预览网站上的按钮
+Save to memory	保存到记忆
+Update my memory from this conversation: save what is lasting and worth remembering about me and my projects, briefly. Don't save what is already there.	根据这次对话更新我的记忆：简要保存关于我和我的项目中长期且值得记住的内容。已有的内容不要重复保存。
+Restart server	重启服务器
+Restarting the server…	正在重启服务器…
+Answer questions by itself	自动回答问题
+When a question waits 10 minutes with no answer, the agent picks the best option and goes on	问题等待 10 分钟仍无回答时，智能体会选择最佳选项并继续
+What the newest version brought	最新版本带来了什么
+What takes space, and clearing it	占用空间的内容及清理
+Everything in the local Ubuntu	本地 Ubuntu 中的所有内容
+Run commands in Ubuntu yourself	自己在 Ubuntu 中运行命令
+Nothing here by that name	这里没有这个名字的内容
+Plan of the model in use	当前所用模型的套餐
+ChatGPT, Claude, Copilot and Go limits are read from the plan itself	ChatGPT、Claude、Copilot 和 Go 的额度直接从套餐读取
+can be freed	可释放
+Nothing big to clear	没有需要清理的大文件
+Biggest folders	最大的文件夹
+Browse files	浏览文件
+Off saves the most space on big projects	关闭后在大型项目上最省空间
+Temp files older than three days and saved tool output older than a week go by themselves when the server starts.	服务器启动时，会自动删除超过三天的临时文件和超过一周的工具输出。
+Open storage	打开存储
+Chats and projects stay.	对话和项目会保留。
+This folder is empty	此文件夹为空
+items	项
+Couldn't share it	无法分享
+Copy path	复制路径
+It goes for good, it isn't moved to a bin.	将被永久删除，不会移到回收站。
+exit code	退出码
+The terminal works with the local server on this phone.	终端使用这台手机上的本地服务器。
+Ubuntu on this phone. Type a command below: ls, git status, python3 script.py	这台手机上的 Ubuntu。在下方输入命令：ls、git status、python3 script.py
+Last command	上一条命令
+files looked through	个文件已查看
+Add a computer	添加电脑
+offline	离线
+thought	思考了
+asked a helper	请了一个助手
+ran a command	运行了一条命令
+searched once	搜索了一次
+browsed a page	打开了一个网页
+used a tool	使用了一个工具
+1 reply	1 条回复
+connected	已连接
+failed	失败
+disabled	已停用
+needs auth	需要登录
+unknown	未知
+Retry with deeper thinking	深入思考
+Think deeper	深入思考
+Under a reply, ⋯ asks the same again at the model's deepest thinking	在回复下方，⋯ 会用模型最深的思考重新提问
+Your plan's limits	你的套餐额度
+ChatGPT, Claude, Copilot and Go show their own numbers for the model in use	ChatGPT、Claude、Copilot 和 Go 显示当前模型各自的用量
+Quieter and simpler	更安静，更简洁
+Fewer colors, cleaner menus, and everything in the language you chose	更少的颜色，更干净的菜单，全部使用你选择的语言
+Swipe back and the screen moves with you, the side menu too	向后滑动，屏幕跟随手指，侧边菜单也是
+A folder for each chat	每个对话一个文件夹
+What you send and what the agent makes stay with their chat and go with it	你发送的和智能体生成的内容都留在对应对话中，并随对话一起删除
+One quiet shape that listens, thinks and talks	一个安静的形状，会听、会想、会说
+Saving several files, menus that showed the chat through them, screens that blinked after back, photo crop, big files	保存多个文件、菜单透出对话、返回后屏幕闪烁、照片裁剪、大文件
+Nothing here can go without losing what you'd miss.	这里没有可以删除而不丢失有用内容的东西。
+Cleared	已清理

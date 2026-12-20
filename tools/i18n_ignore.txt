@@ -1,0 +1,50 @@
+# Texts the check skips: never shown to people, or names that stay as they are in every language.
+# One per line: the exact text, re:<regex>, or file:<path under the sources>.
+file:app/ocmobile/ui/components/ProviderIcons.kt
+file:app/ocmobile/data/MegaGeo.kt
+file:app/ocmobile/data/ToolCallFix.kt
+file:app/ocmobile/runtime/ProotCommand.kt
+file:app/ocmobile/runtime/TarExtractor.kt
+file:app/ocmobile/runtime/Dns.kt
+file:app/ocmobile/runtime/RuntimePaths.kt
+file:app/ocmobile/data/Search.kt
+file:app/ocmobile/data/BugReport.kt
+file:app/ocmobile/ui/theme/Theme.kt
+# tool descriptions and results go to the agent; the titles and first sentences shown in Phone tools are in the
+# dictionaries by hand, so check them there when a tool is added
+file:app/ocmobile/data/PhoneBridge.kt
+# names: brands, products, languages in their own language, files
+Ollama
+Copilot
+Google
+Groq
+Zen
+Hairline
+Kimi
+Deutsch
+Français
+Español
+Italiano
+Polski
+Português
+Türkçe
+MEMORY.md
+SKILL.md
+re:^\d+\.\d+\.\d+ beta-\d+$
+# HTTP headers and protocol words, route keys
+Authorization
+Accept
+re:^Bearer \$
+re:^(Chat|ConsoleLogin|Connect):$
+# commands and addresses shown as they are
+adb shell device_config put activity_manager max_phantom_processes 2147483647\n
+Ubuntu 24.04 (proot) · 127.0.0.1:${prefs.serverPort}
+# opencode's own error text, matched, never shown from here
+stream interrupted
+# commit message for the user's repo, kept in English like git itself
+Update 
+# memory files the agent reads
+Nothing saved yet.\n
+re:^# Memory index
+# logs of a failed backup, shown as they are
+tar failed: 
