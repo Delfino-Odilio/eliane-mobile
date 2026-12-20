@@ -151,9 +151,22 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             LocalServerSettingsCard(nav)
             app.ocmobile.ui.components.SectionLabel("Voz")
             SettingsGroup {
+                SettingsRow("Voz de leitura e ElevenLabs", subtitle = "Voz do Android, idioma e a chave da ElevenLabs", icon = Ic.Volume, onClick = { dialog = "ttsVoice" })
                 SettingsRow("Assistente de voz padrão", subtitle = "Chamar a Eliane pelo gesto ou botão de assistente e abrir direto na conversa por voz", icon = Ic.Mic, onClick = {
-                    // the system's assistant picker; fall back to the default-apps screen
-                    val opened = runCatching {
+                    // Ask for the assistant role itself first (Android 10+): the system dialog
+                    // offers Eliane directly, now that she declares a VoiceInteractionService.
+                    // Already the assistant, or no role manager: the voice-input/default-apps
+                    // settings, where she can be picked (or swapped back) by hand.
+                    val roleAsked = android.os.Build.VERSION.SDK_INT >= 29 && runCatching {
+                        val roles = ctx.getSystemService(android.app.role.RoleManager::class.java)
+                        if (roles != null && roles.isRoleAvailable(android.app.role.RoleManager.ROLE_ASSISTANT) &&
+                            !roles.isRoleHeld(android.app.role.RoleManager.ROLE_ASSISTANT)
+                        ) {
+                            ctx.startActivity(roles.createRequestRoleIntent(android.app.role.RoleManager.ROLE_ASSISTANT))
+                            true
+                        } else false
+                    }.getOrDefault(false)
+                    val opened = roleAsked || runCatching {
                         ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS))
                     }.isSuccess || runCatching {
                         ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
@@ -161,6 +174,11 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                     if (!opened) Graph.chats.toasts.tryEmit("Abra Configurações do Android > Apps > Apps padrão > App assistente digital e escolha a Eliane")
                 })
             }
+            // ElevenLabs e GitHub também direto aqui: antes a ElevenLabs só vivia dentro do
+            // diálogo de voz (inalcançável) e o cartão do GitHub nunca era chamado
+            ElevenLabsSection()
+            app.ocmobile.ui.components.SectionLabel("GitHub")
+            GitHubSettingsCard(nav)
             app.ocmobile.ui.components.SectionLabel("Appearance")
             SettingsGroup(Modifier.riseIn(4)) {
                 ColorModeCards()

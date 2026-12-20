@@ -99,10 +99,10 @@ object Hybrid {
     }
 
     /**
-     * Asks Eliane once, choosing/racing the brains as described above.
+     * Asks Eliane once, with the single chosen brain as described above.
      * [history] is the conversation so far WITHOUT [text]; [sessionId] reuses a local session
-     * (the current chat) when there is one. [onDelta] receives (text so far, source label) —
-     * only from the winning brain, so the chat never shows two replies.
+     * (the current chat) when there is one. [onDelta] receives (text so far, source label)
+     * whenever the reply text changes, only from that one brain.
      */
     suspend fun ask(
         ctx: Context,
@@ -255,29 +255,40 @@ object Hybrid {
             }
         }
         Graph.chats.send(ctx, id, text, emptyList(), context = contextBlock)
-        // first visible local answer (text or a tool step) claims the race
         var visible = false
+        var lastEmitted = ""
         var wasBusy = withTimeoutOrNull(15_000) { Graph.chats.statuses.first { it[id] != null } } != null
         val deadline = System.currentTimeMillis() + 10 * 60_000
         while (System.currentTimeMillis() < deadline) {
-            if (!visible) {
-                val fresh = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
-                val seen = fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }
-                if (seen) { visible = true; onVisible() }
-                val soFar = fresh.flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text }
-                if (soFar.isNotBlank()) onDelta(soFar, localLabel)
+            val fresh = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
+            if (!visible && fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }) {
+                visible = true; onVisible()
             }
-            if (Graph.chats.statuses.value[id] != null) wasBusy = true
+            // stream the whole time, not only until the first visible chunk: every
+            // change of the text so far goes out, so voice/home never freeze mid-reply
+            val soFar = fresh.flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text }
+            if (soFar.isNotBlank() && soFar != lastEmitted) { lastEmitted = soFar; onDelta(soFar, localLabel) }
+            val busy = Graph.chats.statuses.value[id] != null
+            if (busy) wasBusy = true
+            // a completed message is not the end while the session is still busy (tool
+            // steps / follow-up messages may still come): only finish once it is idle
             val done = chat.messages.drop(beforeCount).any { !it.info.isUser && it.info.time.completed != null }
-            if (done || (wasBusy && Graph.chats.statuses.value[id] == null)) break
+            if (!busy && (done || wasBusy)) break
             delay(250)
         }
         delay(300)
         val reply = chat.messages.drop(beforeCount).lastOrNull { !it.info.isUser }
             ?: chat.messages.lastOrNull { !it.info.isUser && it.id !in beforeIds }
+        // a server/model error is a failure, never the answer text
+        reply?.info?.errorMessage?.takeIf { it.isNotBlank() }?.let {
+            throw IllegalStateException("O cérebro local falhou: ${it.lineSequence().first().trim().take(240)}")
+        }
         val answer = reply?.parts?.filter { it.type == "text" }?.joinToString("\n\n") { it.text }?.trim().orEmpty()
-            .ifBlank { reply?.info?.errorMessage.orEmpty() }
         if (answer.isBlank()) throw IllegalStateException("O cérebro local não respondeu. Tente de novo.")
+        // last chunk may have landed during the settle delay above
+        val finalText = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
+            .flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text }
+        if (finalText.isNotBlank() && finalText != lastEmitted) onDelta(finalText, localLabel)
         reply?.let { recordOrigin(it.id, localLabel) }
         return Reply(answer, localLabel, id)
     }

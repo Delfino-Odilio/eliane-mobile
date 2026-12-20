@@ -7,8 +7,6 @@ import app.ocmobile.Graph
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
@@ -16,6 +14,7 @@ import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
+import java.util.concurrent.Semaphore
 
 /**
  * Ponte com a Muse DE QUEM INSTALOU o app: cada usuário conecta a Eliane dele com a Muse dele.
@@ -66,6 +65,15 @@ object MuseBridge {
 
     private var server: ServerSocket? = null
     private var thread: Thread? = null
+
+    // hard caps so a stray/hostile client on the private network can't exhaust the phone:
+    // at most this many connections handled at once (extras are closed at once), and the
+    // request line + headers together may not exceed this many bytes / header lines
+    private const val MAX_CONNECTIONS = 8
+    private const val MAX_HEADER_BYTES = 16_384
+    private const val MAX_HEADERS = 64
+    private const val MAX_BODY_BYTES = 65_536
+    private val slots = Semaphore(MAX_CONNECTIONS)
 
     val on: Boolean get() = Graph.prefs.museOn
 
@@ -213,7 +221,10 @@ object MuseBridge {
                 running = true
                 while (!ss.isClosed) {
                     val socket = runCatching { ss.accept() }.getOrNull() ?: break
-                    Thread { runCatching { handle(socket) } }.apply { isDaemon = true }.start()
+                    if (!slots.tryAcquire()) { runCatching { socket.close() }; continue }
+                    Thread {
+                        try { runCatching { handle(socket) } } finally { slots.release() }
+                    }.apply { isDaemon = true }.start()
                 }
             } catch (e: Exception) {
                 if (on) error = e.message ?: "Não consegui abrir a porta $PORT"
@@ -239,32 +250,52 @@ object MuseBridge {
     private fun handle(socket: Socket) {
         socket.use { s ->
             s.soTimeout = 15_000
-            val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-            val line = reader.readLine() ?: return
-            val parts = line.split(' ')
+            val input = s.getInputStream()
+            // Read the header block as raw bytes, capped: Content-Length counts BYTES, so the
+            // body must be read as bytes and only then decoded as UTF-8 — reading that many
+            // *chars* through a Reader blocks/truncates on any multibyte text (ç, ã, emoji…)
+            val head = java.io.ByteArrayOutputStream()
+            val tail = mutableListOf<Int>() // last bytes seen, to spot the blank line ending the headers
+            while (head.size() <= MAX_HEADER_BYTES) {
+                val b = input.read()
+                if (b < 0) break
+                head.write(b)
+                tail.add(b); if (tail.size > 4) tail.removeAt(0)
+                val t = tail.toList()
+                if (t == listOf('\r'.code, '\n'.code, '\r'.code, '\n'.code) ||
+                    t.takeLast(2) == listOf('\n'.code, '\n'.code)) break
+            }
+            if (head.size() > MAX_HEADER_BYTES)
+                return respond(s, 431, JSONObject().put("erro", "cabeçalhos grandes demais"))
+            val lines = head.toString(Charsets.UTF_8.name()).split("\r\n", "\n")
+            val parts = lines.firstOrNull().orEmpty().split(' ')
             if (parts.size < 2) return respond(s, 400, JSONObject().put("erro", "pedido inválido"))
             val method = parts[0].uppercase()
             val target = parts[1]
             val path = target.substringBefore('?')
             val query = target.substringAfter('?', "")
             val headers = mutableMapOf<String, String>()
-            while (true) {
-                val h = reader.readLine() ?: break
+            for (h in lines.drop(1)) {
                 if (h.isBlank()) break
+                if (headers.size >= MAX_HEADERS)
+                    return respond(s, 431, JSONObject().put("erro", "cabeçalhos demais"))
                 val i = h.indexOf(':')
                 if (i > 0) headers[h.substring(0, i).trim().lowercase()] = h.substring(i + 1).trim()
             }
-            val length = (headers["content-length"]?.toIntOrNull() ?: 0).coerceIn(0, 65_536)
-            val body = if (length > 0) {
-                val buf = CharArray(length)
-                var read = 0
-                while (read < length) {
-                    val n = reader.read(buf, read, length - read)
-                    if (n < 0) break
-                    read += n
-                }
-                String(buf, 0, read)
-            } else ""
+            val lengthRaw = headers["content-length"]
+            val length = lengthRaw?.toLongOrNull()
+            if (lengthRaw != null && (length == null || length < 0))
+                return respond(s, 400, JSONObject().put("erro", "Content-Length inválido"))
+            if ((length ?: 0) > MAX_BODY_BYTES)
+                return respond(s, 413, JSONObject().put("erro", "corpo grande demais"))
+            val bodyBytes = ByteArray((length ?: 0).toInt())
+            var read = 0
+            while (read < bodyBytes.size) {
+                val n = input.read(bodyBytes, read, bodyBytes.size - read)
+                if (n < 0) break
+                read += n
+            }
+            val body = String(bodyBytes, 0, read, Charsets.UTF_8)
 
             if (!authorized(headers)) return respond(s, 401, JSONObject().put("erro", "token inválido"))
             lastAccess = System.currentTimeMillis()
@@ -310,7 +341,7 @@ object MuseBridge {
 
     private fun respond(socket: Socket, code: Int, json: JSONObject) {
         val body = json.toString().toByteArray(Charsets.UTF_8)
-        val reason = when (code) { 200 -> "OK"; 201 -> "Created"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"; else -> "Error" }
+        val reason = when (code) { 200 -> "OK"; 201 -> "Created"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 404 -> "Not Found"; 413 -> "Payload Too Large"; 431 -> "Request Header Fields Too Large"; else -> "Error" }
         val head = "HTTP/1.1 $code $reason\r\nContent-Type: application/json; charset=utf-8\r\n" +
             "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n"
         socket.getOutputStream().apply {

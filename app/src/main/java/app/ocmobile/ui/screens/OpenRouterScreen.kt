@@ -59,8 +59,8 @@ private val KEY_REGEX = Regex("sk-or-[A-Za-z0-9_\\-]{20,}")
 /**
  * OpenRouter configuration ONLY — there is no separate conversation here anymore.
  * Connected, Eliane answers in her current chat (and by voice) with the online brain and
- * her hidden prompt, the local server stopped; on a device/offline task both brains race
- * and only the fastest reply is generated, labelled by which brain made it (see Hybrid).
+ * her hidden prompt, the local server stopped. One brain at a time: a device/offline task
+ * asks the user to switch to the local brain instead of racing both (see Hybrid).
  */
 @Composable
 fun OpenRouterScreen(nav: Nav) {
@@ -98,14 +98,19 @@ fun OpenRouterScreen(nav: Nav) {
         }
     }
 
-    // coming back from the browser with the key copied: pick it up by itself
+    // coming back from the browser with the key copied: only fill the field — never
+    // connect by itself; the user confirms with the button (a key sitting in the
+    // clipboard is not consent to save it and switch brains)
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME && prefs.openRouterKey.isBlank()) {
+            if (e == Lifecycle.Event.ON_RESUME && prefs.openRouterKey.isBlank() && !busy) {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-                KEY_REGEX.find(text)?.let { key = it.value; connect(it.value) }
+                KEY_REGEX.find(text)?.value?.takeIf { it != key }?.let {
+                    key = it; error = null
+                    status = "Chave encontrada na área de transferência e preenchida acima. Confira e toque em “Conectar e validar a chave”."
+                }
             }
         }
         owner.lifecycle.addObserver(obs)
@@ -122,14 +127,14 @@ fun OpenRouterScreen(nav: Nav) {
             Txt(
                 "Conectando a OpenRouter, não abre tela nova de conversa: a Eliane responde no chat atual " +
                     "e na voz pelo servidor online, com o prompt dela, e o servidor local para. " +
-                    "Numa atividade no dispositivo ou offline, o cérebro local entra junto: os dois trabalham " +
-                    "ao mesmo tempo, só uma resposta é gerada — a mais rápida — e embaixo dela aparece de qual cérebro veio.",
+                    "É um cérebro por vez: numa atividade no dispositivo ou offline, ela pede para trocar " +
+                    "para a IA local no botão de cérebro (ou /provedor), e embaixo de cada resposta aparece de qual cérebro veio.",
                 size = 15.sp, color = c.textDim, lineHeight = 21.sp, raw = true,
             )
             Spacer(Modifier.height(6.dp))
             Txt("1. Abra a página de chaves da OpenRouter e faça login (pode ser com Google).", size = 15.sp, lineHeight = 21.sp, raw = true)
             Txt("2. Toque em “Create Key”, dê um nome (ex.: Eliane) e copie a chave que aparece.", size = 15.sp, lineHeight = 21.sp, raw = true)
-            Txt("3. Volte para cá: se copiou a chave, o app pega sozinho. Ou cole no campo abaixo.", size = 15.sp, lineHeight = 21.sp, raw = true)
+            Txt("3. Volte para cá: se copiou a chave, o app preenche o campo — confira e toque em conectar. Ou cole no campo abaixo.", size = 15.sp, lineHeight = 21.sp, raw = true)
             Spacer(Modifier.height(4.dp))
             Pill("Abrir openrouter.ai/keys", {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OpenRouter.KEYS_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

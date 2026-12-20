@@ -67,7 +67,11 @@ object Updater {
      * copy of the app was installed/updated on the phone.
      */
     fun isNewer(r: Release): Boolean {
-        if (compare(r.tag, current) > 0) return true
+        val cmp = compare(r.tag, current)
+        if (cmp > 0) return true
+        // the asset-date check below is only for the SAME tag (asset overwritten in place):
+        // an older tag whose asset was re-uploaded recently is a downgrade, never an update
+        if (cmp < 0) return false
         val assetAt = runCatching { java.time.Instant.parse(r.assetUpdated).toEpochMilli() }.getOrNull() ?: return false
         val installedAt = runCatching {
             Graph.app.packageManager.getPackageInfo(Graph.app.packageName, 0).lastUpdateTime
@@ -211,7 +215,10 @@ object Updater {
             try {
                 val apk = File(app.cacheDir, "updates/${r.tag}.apk")
                 withContext(Dispatchers.IO) {
-                    File(app.cacheDir, "updates").listFiles()?.filter { it.name != apk.name && it.name != apk.name + ".part" }?.forEach { it.delete() }
+                    // clear the whole updates cache first, this tag's APK included: Downloader.fetch
+                    // returns an existing file without downloading, so a stale same-tag APK (the
+                    // workflow overwrites the asset) would be reinstalled instead of the new build
+                    File(app.cacheDir, "updates").listFiles()?.forEach { it.delete() }
                     Downloader.fetch(r.apkUrl, apk, null) { done, total ->
                         state.value = State.Downloading(r, if (total > 0) done.toFloat() / total else 0f)
                     }

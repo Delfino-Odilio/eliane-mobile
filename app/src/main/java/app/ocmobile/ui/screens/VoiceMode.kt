@@ -124,7 +124,14 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     // in the cloud look the voice is the cloud's: a little higher
     val cloud = Oc.look.id == "cloud" || forceCloud
 
+    /** Mic off before she makes any sound: a live recognizer hears her own voice,
+     *  answers herself, or dies with ERROR_CLIENT/BUSY and the conversation stalls. */
+    fun cancelMic() {
+        recognizer?.cancel(); listening = false; level = 0f
+    }
+
     fun speakAndroid(text: String) {
+        cancelMic()
         val t = tts
         if (!speaker || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
         // TTS engine still starting: hold the reply instead of speaking into the void (no callback ever came back)
@@ -173,6 +180,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     }
 
     fun speak(text: String) {
+        cancelMic()
         val t = tts
         if (!speaker || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
         // ElevenLabs female voice when the user pasted their key (Settings → Voice); any failure
@@ -196,7 +204,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             // watchdog like the Android path: a stuck request must hand the mic back
             scope.launch {
                 delay(20_000L + parts.sumOf { it.length } * 160L)
-                if (!disposed && talk == Talk.Speaking && speechGen == gen) { app.ocmobile.data.ElevenLabs.stop(); talk = Talk.Idle; listenNext() }
+                if (!disposed && talk == Talk.Speaking && speechGen == gen) { speechGen++; app.ocmobile.data.ElevenLabs.stop(); talk = Talk.Idle; listenNext() }
             }
             return
         }
@@ -211,6 +219,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     /** Send a phrase and wait for the agent's reply. */
     fun ask(text: String) {
         if (talk == Talk.Thinking || disposed) return
+        cancelMic()
         // "pede para a Muse …": vai para a fila da Muse do usuário, não para o modelo daqui
         app.ocmobile.data.MuseBridge.command(text)?.let { caption = it; speak(it); return }
         talk = Talk.Thinking; caption = text; brainLabel = ""
@@ -249,8 +258,9 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             override fun onEndOfSpeech() { level = 0f }
             override fun onError(error: Int) {
                 level = 0f; listening = false
-                lastError = app.ocmobile.data.Speech.errorName(error)
+                // cancelled because she started speaking/thinking: not an error to report or retry
                 if (talk != Talk.Listening || disposed) return
+                lastError = app.ocmobile.data.Speech.errorName(error)
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                     granted = false; caption = "Microphone access is needed to talk"; talk = Talk.Idle; return
                 }
@@ -267,11 +277,12 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             }
             override fun onResults(results: Bundle?) {
                 level = 0f; recErrors = 0; listening = false
-                if (disposed) return
+                if (disposed || talk == Talk.Speaking || talk == Talk.Thinking) return
                 val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (t.isBlank()) { scope.launch { delay(200); listen() }; return }
                 // "Eliane, pode descansar": stop and rest until the name is heard again (same rules as index.html)
                 if (ElianeCommands.parar(t)) {
+                    speechGen++; pendingSpeech = null
                     tts?.stop(); app.ocmobile.data.ElevenLabs.stop(); talk = Talk.Idle; resting = true; caption = "Tudo bem. Diga “Eliane” para me chamar."
                     scope.launch { delay(200); if (talk == Talk.Idle) listen() }
                     return
@@ -293,6 +304,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                 ask(t)
             }
             override fun onPartialResults(partial: Bundle?) {
+                if (talk != Talk.Listening) return
                 partial?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { if (it.isNotBlank()) caption = it }
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -313,7 +325,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     DisposableEffect(Unit) {
         // with ElevenLabs she doesn't wait for the Android engine to greet
         if (app.ocmobile.data.ElevenLabs.enabled && !greeted) {
-            greeted = true; recognizer?.cancel(); listening = false; speak("Pode falar.")
+            greeted = true; speak("Pode falar.")
         }
         tts = TextToSpeech(ctx.applicationContext) { st ->
             if (disposed) { tts?.shutdown(); return@TextToSpeech }
@@ -346,7 +358,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                 if (pending != null) speak(pending)
                 else if (!greeted) {
                     // a short greeting proves the voice works and hands the mic over right after
-                    greeted = true; recognizer?.cancel(); listening = false; speak("Pode falar.")
+                    greeted = true; speak("Pode falar.")
                 }
             } else if (!app.ocmobile.data.ElevenLabs.enabled) { ttsState = "erro ao iniciar"; caption = "O motor de voz do Android não iniciou. Confira em Configurações do Android → Saída de texto para voz."; talk = Talk.Idle; listenNext() }
         }

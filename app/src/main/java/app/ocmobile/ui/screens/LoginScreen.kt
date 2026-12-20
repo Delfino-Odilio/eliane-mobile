@@ -128,14 +128,18 @@ fun LoginScreen(nav: Nav) {
         }
     }
 
-    // voltando do site com a chave copiada: o campo pega sozinho e já conecta
+    // voltando do site com a chave copiada: só preenche o campo — conectar é toque
+    // da pessoa no botão, nunca sozinho a partir da área de transferência
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME && Graph.prefs.openRouterKey.isBlank()) {
+            if (e == Lifecycle.Event.ON_RESUME && Graph.prefs.openRouterKey.isBlank() && !busy) {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-                Regex("sk-or-[A-Za-z0-9_\\-]{20,}").find(text)?.let { apiKey = it.value; connectOpenRouter(it.value) }
+                Regex("sk-or-[A-Za-z0-9_\\-]{20,}").find(text)?.value?.takeIf { it != apiKey }?.let {
+                    apiKey = it; error = null
+                    status = "Chave encontrada na área de transferência e preenchida acima. Confira e toque em “Conectar com a API key”."
+                }
             }
         }
         owner.lifecycle.addObserver(obs)

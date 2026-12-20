@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the account vault and settings go to cloud backup: sign-in, memory, rules. Not the Ubuntu environment or chats. -->
+<!-- Secrets never go to cloud backup: oc.xml holds API keys/tokens (OpenRouter, ElevenLabs,
+     Muse bridge, phone bridge, server password, device passwords) and Android cannot exclude
+     single keys from a sharedpref file, so the whole file stays out. The vault's auth.json
+     (provider sign-ins) and opencode.jsonc (may hold provider apiKeys) stay out too.
+     Only memory and rules are backed up. -->
 <full-backup-content>
-    <include domain="file" path="vault" />
-    <include domain="sharedpref" path="oc.xml" />
+    <include domain="file" path="vault/root/memory" />
+    <include domain="file" path="vault/root/.config/opencode/AGENTS.md" />
+    <exclude domain="sharedpref" path="oc.xml" />
+    <exclude domain="file" path="vault/root/.local/share/opencode/auth.json" />
+    <exclude domain="file" path="vault/root/.config/opencode/opencode.jsonc" />
 </full-backup-content>

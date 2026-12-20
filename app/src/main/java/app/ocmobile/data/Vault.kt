@@ -6,8 +6,9 @@ import java.io.File
 
 /**
  * A backup of what must not be lost: the account sign-in (auth.json), memory and rules.
- * Lives next to the rootfs but outside it: reinstalling the environment or "Reset runtime" doesn't touch it,
- * and Android Auto Backup brings it back after the app is reinstalled.
+ * Lives next to the rootfs but outside it: reinstalling the environment or "Reset runtime" doesn't touch it.
+ * Android backup/transfer only carries memory and rules (see res/xml/backup_rules.xml):
+ * auth.json and opencode.jsonc hold secrets and never leave this phone.
  */
 object Vault {
     private val root get() = File(Graph.paths.rootfs.parentFile, "vault")

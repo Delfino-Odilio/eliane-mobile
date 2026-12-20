@@ -54,13 +54,25 @@ object ElianeCommands {
 
     fun parar(s: String): Boolean = PARAR.matches(normalizar(s))
 
-    /** Removes the wake word from the start of the phrase and returns what was asked. */
-    fun semNome(s: String): String {
-        var t = normalizar(s)
-        for (n in NOMES) t = t.replace(Regex("^$n\\b"), "").trim()
-        t = t.replace(Regex("^(?:,|por favor|faz favor|me)\\s+"), "").trim()
-        return t
-    }
+    /**
+     * The wake word at the start of the phrase, with an optional greeting before it
+     * ("oi, Eliane…", "por favor, Liane…") and the punctuation after it.
+     */
+    private val CHAMADA_INICIAL = Regex(
+        "^\\s*(?:(?:oi|olá|ola|ei|hey|e aí|e ai|por favor|faz favor)[\\s,]+)?(?:eliane|liane)\\b[\\s,;:!?.\\-—]*",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Removes the wake word from the start of the phrase and returns what was asked,
+     * exactly as it was said. This used to run on the normalized text, which strips
+     * everything that is not a letter: "Eliane, soma 2 + 2" arrived as just "soma",
+     * and "me ajuda às 15h" lost the "me" and the time. Numbers, punctuation and
+     * accents in the request are the request — only the name goes.
+     * A name in the middle of the sentence ("fala com a Eliane amanhã") is not a
+     * wake word, so the phrase is returned whole.
+     */
+    fun semNome(s: String): String = CHAMADA_INICIAL.replaceFirst(s, "").trim()
 
     /** Maps the face state names (index.html) to the on-screen expression. */
     fun expressao(estado: String): String = when (estado) {

@@ -146,7 +146,10 @@ fun OcRoot() {
         if (app.ocmobile.data.MegaSearch.shake > 0) listOf(-6f, 5f, -4f, 3f, 0f).forEach { shakeX.animateTo(it, androidx.compose.animation.core.tween(30)) }
     }
     Box(Modifier.fillMaxSize().background(c.bg).then(Modifier.trackTouches()).graphicsLayer { translationX = shakeX.value * density }) {
-        if (rt is RuntimeState.NotInstalled || rt is RuntimeState.Installing || rt is RuntimeState.InstallFailed) SetupScreen(rt)
+        // once onboarded, a failed local install must not lock the app on the setup screen:
+        // OpenRouter mode needs no local server, and retrying lives in Settings > Servidor local
+        if (rt is RuntimeState.NotInstalled || rt is RuntimeState.Installing ||
+            (rt is RuntimeState.InstallFailed && !Graph.prefs.onboarded)) SetupScreen(rt)
         else { Shell(rt); app.ocmobile.ui.components.UpdateHost(); app.ocmobile.ui.mega.MegaConsentHost(remember { app.ocmobile.ui.NavMemory.nav }) }
         // the welcome tour sits on top of the app and takes all touches: nothing underneath can be pressed
         if (!Graph.prefs.onboarded) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
@@ -277,8 +280,9 @@ private fun Shell(rt: RuntimeState) {
     // The server starts by itself when the app opens.
     var autostarted by remember { mutableStateOf(false) }
     LaunchedEffect(rt) {
-        // One brain at a time: only auto-start the local server when local is the chosen brain
-        if (!autostarted && rt is RuntimeState.Stopped && Graph.prefs.autoStartServer && app.ocmobile.data.Hybrid.chosenBrain() == "local") { autostarted = true; Graph.runtime.startServer() }
+        // One brain at a time: only auto-start the local server when local is the chosen brain,
+        // and never over a stop the user asked for (userStopped): they start it again by hand
+        if (!autostarted && rt is RuntimeState.Stopped && Graph.prefs.autoStartServer && !Graph.runtime.userStopped && app.ocmobile.data.Hybrid.chosenBrain() == "local") { autostarted = true; Graph.runtime.startServer() }
     }
     LaunchedEffect(rt is RuntimeState.Running) {
         if (rt is RuntimeState.Running) { Graph.catalog.refresh(); Graph.chats.refreshSessions() }
@@ -625,6 +629,8 @@ private fun RouteContent(r: Route, nav: Nav, open: () -> Unit) {
 private fun Android14NoticeHost() {
     val c = Oc.c
     var closedThisSession by remember { mutableStateOf(false) }
+    // the warning is about Android 14+ killing the local server: on older Android it never applies
+    if (android.os.Build.VERSION.SDK_INT < 34) return
     if (Graph.prefs.android14NoticeSeen || closedThisSession) return
     app.ocmobile.ui.components.OcDialog(
         "Atenção",

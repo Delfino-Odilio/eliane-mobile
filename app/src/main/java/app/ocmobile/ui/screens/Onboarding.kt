@@ -128,6 +128,11 @@ fun Onboarding() {
         }
     }
     val ready = !local || rt is RuntimeState.Running || account in listOf("openrouter", "login", "providers", "settings", "local")
+    // install failed while a pick was waiting for the local server: release it, so the options
+    // that need no local server (OpenRouter, settings…) can be picked instead of waiting forever
+    LaunchedEffect(rt) {
+        if (rt is RuntimeState.InstallFailed && account !in listOf("openrouter", "login", "providers", "settings", "local")) account = null
+    }
     // an account was picked while the environment installed: open sign-in as soon as the server is up
     LaunchedEffect(ready, account) { val a = account; if (ready && a != null) finish(a) }
 
@@ -481,7 +486,7 @@ private fun AccountOption(id: String, chosen: String?, ready: Boolean, icon: Ima
     Row(
         Modifier.fillMaxWidth().height(68.dp).clip(Oc.pill)
             .then(if (primary) Modifier.background(c.text) else Modifier.background(c.surface).border(if (chosen == id) 2.dp else 1.dp, if (chosen == id) c.link else c.border, Oc.pill))
-            .tap(enabled = chosen == null || chosen == id) { onPick(id) }.padding(horizontal = 22.dp),
+            .tap { onPick(id) }.padding(horizontal = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Ico(icon, tint = fg, size = 24.dp)

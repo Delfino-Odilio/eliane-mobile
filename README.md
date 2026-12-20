@@ -1,118 +1,126 @@
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Delfino-Odilio/eliane-mobile?include_prereleases&style=flat-square&label=release&labelColor=141413&color=4a7dfb" alt="Release mais recente"></a>
-  <a href="../../releases"><img src="https://img.shields.io/github/downloads/Delfino-Odilio/eliane-mobile/total?style=flat-square&label=downloads&labelColor=141413&color=3fb98b" alt="Downloads"></a>
-  <a href="../../stargazers"><img src="https://img.shields.io/github/stars/Delfino-Odilio/eliane-mobile?style=flat-square&label=stars&labelColor=141413&color=e0a33a" alt="Stars"></a>
-  <img src="https://img.shields.io/badge/Android-8%2B-F0EEE6?style=flat-square&labelColor=141413" alt="Android 8+">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Delfino-Odilio/eliane-mobile?style=flat-square&labelColor=141413&color=F0EEE6" alt="Licença MIT"></a>
+  <img src="docs/readme/banner.webp" width="100%" alt="eliane, OpenCode on your phone and computer">
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Baixar o APK</b></a>
-  &nbsp;&nbsp;&nbsp;
-  <a href="../../issues/new"><b>Reportar um bug</b></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Delfino-Odilio/eliane-mobile?include_prereleases&style=flat-square&label=release&labelColor=141413&color=4a7dfb" alt="Latest release"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/Delfino-Odilio/eliane-mobile/total?style=flat-square&label=downloads&labelColor=141413&color=3fb98b" alt="Downloads"></a>
+  <a href="../../stargazers"><img src="https://img.shields.io/github/stars/Delfino-Odilio/eliane-mobile?style=flat-square&label=stars&labelColor=141413&color=e0a33a" alt="Stars"></a>
+  <img src="https://img.shields.io/badge/Android-8%2B-F0EEE6?style=flat-square&labelColor=141413" alt="Android 8+">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Delfino-Odilio/eliane-mobile?style=flat-square&labelColor=141413&color=F0EEE6" alt="MIT license"></a>
 </p>
 
-# Eliane — assistente de voz e OpenCode no Android
+<p align="center">
+  <a href="../../releases/latest"><b>Download</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://almost-apps.vercel.app/en/download/eliane"><b>Website</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://almost-apps.vercel.app/en"><b>almost</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/mistqkw/eliane-desktop"><b>Computer version</b></a>
+  &nbsp;&nbsp;&nbsp;
+  <a href="../../issues/new"><b>Report a bug</b></a>
+</p>
 
-A **Eliane** roda um servidor OpenCode completo no seu celular Android. Ela descompacta o Ubuntu 24.04 em proot (sem root), sobe o `opencode serve` no aparelho e entrega um app feito para tela de toque — com **assistente de voz** integrado: você pode colocá-la como assistente padrão do Android e falar com ela pelo gesto/botão do assistente, inclusive com a tela bloqueada.
+eliane runs a full OpenCode server on your Android phone. It unpacks Ubuntu 24.04 in proot (no root), starts `opencode serve` on the phone and gives it an app built for a touch screen. The agent writes and runs code, builds sites you can open right away, answers with charts and pictures, and can act on the phone itself. You don't need a computer, but you can connect to OpenCode on one too.
 
-O agente escreve e executa código, constrói sites que você abre na hora, responde com gráficos e imagens e pode agir no próprio celular. Você não precisa de computador, mas também pode conectar ao OpenCode rodando em um.
+<p align="center">
+  <a href="https://almost-apps.vercel.app/video/eliane-film.mp4">
+    <img src="docs/readme/film.webp" width="100%" alt="The eliane film: a sketch comes to life, then the app's features over a painted sky">
+  </a>
+  <br>
+  <sub><a href="https://almost-apps.vercel.app/video/eliane-film.mp4">Watch the film with sound</a></sub>
+</p>
 
-Nesta versão (mantida por [@Delfino-Odilio](https://github.com/Delfino-Odilio)):
+<p align="center">
+  <img src="docs/readme/home.webp" width="24%" alt="Home with the cloud">
+  <img src="docs/readme/chat-plot.webp" width="24%" alt="A reply with a graph">
+  <img src="docs/readme/usage.webp" width="24%" alt="Usage and context">
+  <img src="docs/readme/providers.webp" width="24%" alt="Providers">
+</p>
+<p align="center">
+  <img src="docs/readme/settings.webp" width="24%" alt="Settings">
+  <img src="docs/readme/reflect.webp" width="24%" alt="Reflect">
+  <img src="docs/readme/devices.webp" width="24%" alt="Remote devices">
+</p>
 
-- **Assistente de voz padrão** — a Eliane pode ser o assistente digital do Android: o gesto/botão abre a tela de voz já ouvindo, você fala, ela manda para o agente e responde por voz.
-- **Sem tela de atualização** — nada de janela "nova versão disponível" interrompendo o uso.
-- **Build e release pelo GitHub Actions** deste repositório (workflow `instalar.yml`).
+## Download
 
-## Instalação
+The project's site: [almost-apps.vercel.app/en/download/eliane](https://almost-apps.vercel.app/en/download/eliane). eliane is made by [almost](https://almost-apps.vercel.app/en), a small family of apps.
 
-Baixe o APK na [release mais recente](../../releases/latest) — atualmente a **v0.0.4-beta-2**:
-
-| Aparelho | O que você recebe | Arquivo |
+| Where | What you get | File |
 |---|---|---|
-| Android 8+, arm64 | O app completo, com servidor OpenCode próprio no celular | `eliane-mobile-v0.0.4-beta-2.apk` |
-| Android 32-bit (armv7) | Conecta ao OpenCode de um computador, sem servidor no celular | `eliane-mobile-v0.0.4-beta-2-armv7.apk.zip` |
+| Android 8+, arm64 | The full app with its own OpenCode server on the phone | `eliane-mobile-<version>.apk` |
+| Android, 32-bit (armv7) | Connects to OpenCode on a computer, no server on the phone | `eliane-mobile-<version>-armv7.apk.zip` |
+| Windows, macOS, Linux | [eliane desktop](https://github.com/mistqkw/eliane-desktop/releases), the same app for the computer | `.msi`, `.dmg`, `.tar.gz` |
 
-1. Baixe o APK e instale (o Android vai pedir permissão para instalar de fontes desconhecidas).
-2. Se você já tinha uma versão antiga instalada com outra chave de assinatura, **desinstale o app antigo uma vez** antes — a versão nova não instala por cima e os dados locais antigos se perdem.
-3. Na primeira abertura, o app baixa o Ubuntu Base e o OpenCode, então precisa de internet e um pouco de espaço livre.
-4. Escolha um modelo e comece a conversar — por texto ou por voz.
+1. Download the APK from [Releases](../../releases/latest) and install it. Android asks to allow installs from this source.
+2. On first launch the app downloads Ubuntu Base and OpenCode, so it needs internet and some free space.
+3. Pick a model and start a chat. Later updates arrive inside the app.
 
-## Ativar o assistente de voz padrão
+## What it can do
 
-1. Abra o app e vá em **Configurações → "Assistente de voz padrão"**.
-2. Escolha a **Eliane** como app de assistente digital (ou faça pelo Android: Configurações → Apps → Apps padrão → App de assistente digital → Eliane).
-3. Pronto: o gesto/botão do assistente abre a Eliane já ouvindo, ela envia o que você falou para o agente e responde por voz.
+**Chat like in Claude.** Replies type out smoothly, long ones split into cards at each heading (switch it in the chat's menu), and the agent's steps fold into one line you can open. When the agent asks something, a card pops up with numbered answers, your own answer by text or voice, and Skip.
 
-## O que ela faz
+**Charts and pictures.** Ask for a graph of your numbers or a drawing: line, bar and pie charts, math plots and SVG pictures are drawn right in the reply, with a small animation while they're being written.
 
-**Chat completo.** As respostas aparecem digitando, as longas se dividem em cartões por título e os passos do agente se dobram numa linha que você pode abrir. Quando o agente pergunta algo, aparece um cartão com respostas numeradas, resposta livre por texto ou voz, e opção de pular.
+**Artifacts.** Files the agent writes collect in one place. Pages and pictures run as soon as you open them; the code, full screen, the browser, Share and Downloads are in the menu. Sites the agent builds open in a live preview that reloads on every edit.
 
-**Gráficos e imagens.** Peça um gráfico dos seus números ou um desenho: barras, linhas, pizza, plots matemáticos e imagens SVG são desenhados direto na resposta.
+**A team of agents.** Helpers with their own name, role and model work in parallel as OpenCode subagents, and the chat shows what each one is doing. Or let the main agent decide how many it needs.
 
-**Artefatos.** Os arquivos que o agente escreve ficam reunidos num lugar só. Páginas e imagens rodam assim que você abre; sites que o agente constrói abrem numa prévia ao vivo que recarrega a cada edição.
+**Review what changed.** Every command, diff and thought is one tap away, command output shows while it runs, and after a task you keep or undo each edited file.
 
-**Equipe de agentes.** Ajudantes com nome, papel e modelo próprios trabalham em paralelo como subagentes do OpenCode, e o chat mostra o que cada um está fazendo.
+**Skills and commands.** Type `/` to pick a skill. Skills are ordinary `SKILL.md` folders, so the ones from Claude or ChatGPT import as they are, and the agent can write new ones.
 
-**Revisão do que mudou.** Cada comando, diff e pensamento está a um toque; a saída dos comandos aparece enquanto roda e, no fim da tarefa, você mantém ou desfaz cada arquivo editado.
+**GitHub.** Sign in once with a device code. The agent can clone, commit, push and open pull requests as you, with your name and noreply email and no AI attribution.
 
-**Skills e comandos.** Digite `/` para escolher uma skill. Skills são pastas `SKILL.md` comuns — as do Claude ou do ChatGPT importam como estão, e o agente pode escrever novas.
+**Phone tools.** Notifications, reminders, alarms, clipboard, camera, location, Downloads and Share, through an MCP server the app gives the agent. Each tool can be turned off.
 
-**GitHub.** Entre uma vez com código de dispositivo. O agente pode clonar, commitar, pushar e abrir pull requests como você.
+**Any model.** OpenCode Zen and Go, the free models, GitHub Copilot, a key for any provider OpenCode supports, or your own server: Ollama, vLLM, LM Studio or anything that speaks the OpenAI or Anthropic API.
 
-**Ferramentas do celular.** Notificações, lembretes, alarmes, área de transferência, câmera, localização, Downloads e Compartilhar, por um servidor MCP que o app entrega ao agente. Cada ferramenta pode ser desligada.
+**Usage at a glance.** The 5-hour, weekly and monthly limits, and what fills the context window, from one ring in the top bar.
 
-**Qualquer modelo.** OpenCode Zen e Go, modelos gratuitos, GitHub Copilot, chave de qualquer provedor que o OpenCode suporte, ou seu próprio servidor: Ollama, vLLM, LM Studio ou qualquer coisa que fale a API da OpenAI ou da Anthropic.
+**Long tasks.** If Android stops the server in the middle of a task, the chat offers to continue, or the task continues by itself when the server is back. Progress can show on the lock screen with Allow and Deny right there.
 
-**Uso num relance.** Os limites de 5 horas, semanal e mensal, e o que enche a janela de contexto, num anel na barra superior.
+**Your computer.** Scan a QR code to connect to OpenCode on your computer; chats and memory move between the phone and the computer on the same network.
 
-**Tarefas longas.** Se o Android parar o servidor no meio de uma tarefa, o chat oferece continuar — ou a tarefa continua sozinha quando o servidor volta.
+**Memory.** The agent keeps what it learns about you in markdown files, sorted by topic, and you see and edit all of it.
 
-**Seu computador.** Escaneie um QR code para conectar ao OpenCode do seu computador; chats e memória transitam entre celular e computador na mesma rede.
+**The cloud.** A small pixel cloud lives in the app: it acts out what the agent is doing, reacts to taps and petting, dresses up for holidays and has its own room with games. The new look is calm and paper-colored in light and dark; the old night sky with pixel clouds is still in Settings, along with other looks.
 
-**Memória.** O agente guarda o que aprende sobre você em arquivos markdown por tema, e você vê e edita tudo.
+**Languages.** English, Russian and Brazilian Portuguese.
 
-**Idiomas.** Português brasileiro, inglês e russo.
+## How it works
 
-## Como funciona
+- `runtime/` downloads and unpacks the rootfs and OpenCode and runs them through proot (from Termux, shipped as `libproot.so` in `jniLibs`). `ServerService` is a foreground service that keeps the server alive.
+- `api/` is a REST and SSE client for OpenCode 1.x.
+- `data/` holds chat state, the model catalog, usage, memory, skills, GitHub sign-in, the phone MCP server (`PhoneBridge`), translations, backup and updates.
+- `ui/` is the Compose app. Looks live in `ui/theme/Looks.kt`, the chart and picture blocks in `ui/components/RichBlocks.kt`.
+- `tools/connect-qr.sh` starts OpenCode on a computer and prints the QR code for the app.
+- `tools/promo/` has the scripts for the promo videos and banners.
 
-- `runtime/` baixa e descompacta o rootfs e o OpenCode e roda tudo via proot (do Termux, embarcado como `libproot.so` em `jniLibs`). O `ServerService` é um serviço em primeiro plano que mantém o servidor vivo.
-- `api/` é um cliente REST e SSE para o OpenCode 1.x.
-- `data/` guarda estado do chat, catálogo de modelos, uso, memória, skills, login do GitHub, o servidor MCP do celular (`PhoneBridge`), traduções e backup.
-- `ui/` é o app em Compose. Os visuais ficam em `ui/theme/Looks.kt`; os blocos de gráfico e imagem, em `ui/components/RichBlocks.kt`.
-- `assistant/` traz o assistente de voz: `ElianeVoiceInteractionService`, `AssistantActivity` e `ElianeRecognitionService`.
-- `tools/connect-qr.sh` sobe o OpenCode num computador e imprime o QR code para o app.
+OpenCode is pinned to 1.19.4 (`RuntimeController.OC_VERSION`), the version the app is tested against.
 
-O OpenCode está fixado na versão 1.19.4 (`RuntimeController.OC_VERSION`), a versão contra a qual o app é testado.
-
-O `targetSdk` é 28 de propósito: a partir do 29, o Android não permite executar binários da pasta de dados do app, e o proot precisa disso (o Termux faz o mesmo). É também por isso que o app é distribuído como APK, e não pela Google Play.
+`targetSdk` is 28 on purpose: from 29 on, Android doesn't allow running binaries from the app's data folder, and proot needs that (Termux does the same). That is also why the app ships as an APK and not through Google Play.
 
 ## Build
-
-Localmente (JDK 21 obrigatório):
 
 ```
 ./gradlew :app:assembleDebug
 ```
 
-Neste repositório, o build de release roda no **GitHub Actions** pelo workflow [`.github/workflows/instalar.yml`](.github/workflows/instalar.yml): ele compila os APKs arm64 e armv7 e publica a release. Para gerar uma nova versão, basta disparar o workflow em **Actions → Instalar eliane-mobile → Run workflow** (branch `main`).
+JDK 21 is required. Release builds are made by GitHub Actions when a `v*` tag is pushed (`.github/workflows/release.yml`).
 
-## Contribuindo
+## Contributing
 
-Bugs e ideias vão para as [Issues](../../issues). As traduções ficam em `app/src/main/assets/i18n/` como arquivos simples separados por tabulação, um por idioma.
+Bugs and ideas go to [Issues](../../issues). Translations live in `app/src/main/assets/i18n/` as plain tab-separated files, one per language, so fixing a line is a small pull request.
 
-Isto é um beta e tem bugs. Relatos de aparelhos diferentes ajudam muito.
+This is a beta and there are bugs. It's mostly tested on a Pixel; reports from other phones help a lot.
 
-## Licença
+## License
 
-O código do app é MIT (veja o arquivo [`LICENSE`](LICENSE)).
+The app's own code is MIT (see `LICENSE`).
 
-A Eliane é um cliente não oficial e não tem afiliação com os desenvolvedores do OpenCode. "OpenCode" é o nome do projeto deles (MIT). O app inclui proot e libtalloc do Termux (GPL-2.0 / LGPL-3.0), cujos fontes estão no projeto Termux, e baixa o Ubuntu Base 24.04 e o OpenCode na primeira abertura; esses mantêm suas próprias licenças. Ícones de provedores vêm de [@lobehub/icons](https://github.com/lobehub/lobe-icons) (MIT); as marcas pertencem aos seus donos. Fontes: Inter, Source Serif 4, Red Hat Display e JetBrains Mono, todas SIL OFL 1.1.
+eliane is an unofficial client and is not affiliated with the OpenCode developers. "OpenCode" is the name of their project (MIT). The app includes proot and libtalloc from Termux (GPL-2.0 / LGPL-3.0), whose sources are in the Termux project, and downloads Ubuntu Base 24.04 and OpenCode on first launch; those keep their own licenses. Provider icons come from [@lobehub/icons](https://github.com/lobehub/lobe-icons) (MIT); the logos belong to their owners. Fonts: Inter, Source Serif 4, Red Hat Display and JetBrains Mono, all SIL OFL 1.1.
 
----
-
-## Créditos
-
-Este projeto é baseado no **eliane-mobile** original, criado por **mistqkw** — todos os créditos pela criação do app, da interface e da arquitetura original são dele. Esta versão é uma adaptação mantida por [@Delfino-Odilio](https://github.com/Delfino-Odilio), com assistente de voz padrão, remoção da tela de atualização e build/release próprios.
-
-Copyright (c) 2026 mistqkw — licenciado sob a licença MIT (veja o arquivo [`LICENSE`](LICENSE)).
+<p align="center"><sub>made by <a href="https://almost-apps.vercel.app/en">almost</a></sub></p>

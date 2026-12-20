@@ -52,6 +52,15 @@ object OpenRouter {
         }
     }
 
+    /** The pt-BR message of a stream error object ({"error":{...}}), or null when [data] is not one. */
+    private fun streamError(data: String): String? {
+        if (!data.startsWith("{")) return null
+        val err = runCatching { JSONObject(data).optJSONObject("error") }.getOrNull() ?: return null
+        val code = err.optInt("code", 0)
+        return if (code != 0) errorOf(code, data)
+        else err.optString("message").ifBlank { "A OpenRouter interrompeu a resposta. Tente de novo." }.take(240)
+    }
+
     /** Checks a key against the API; returns a friendly label on success, throws with a pt-BR message otherwise. */
     suspend fun validate(key: String): String = withContext(Dispatchers.IO) {
         val k = key.trim()
@@ -110,30 +119,63 @@ object OpenRouter {
             .toString().toRequestBody("application/json".toMediaType())
         val req = request("/chat/completions", key).post(payload).build()
         val call = http.newCall(req)
-        // hybrid race: if the local brain answers first, cancelling this coroutine must cut the socket too
+        // total cap for the whole turn (connect + streaming): a slow drip must not
+        // hold the chat/voice forever; the per-read timeout alone never fires then
+        call.timeout().timeout(5, TimeUnit.MINUTES)
+        // cancelling this coroutine (user stops / screen leaves) must cut the socket too
         currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
             if (cause != null) runCatching { call.cancel() }
         }
-        call.execute().use { r ->
-            if (!r.isSuccessful) throw IllegalStateException(errorOf(r.code, r.body?.string().orEmpty()))
-            val source = r.body?.source() ?: throw IllegalStateException("A OpenRouter não respondeu. Tente de novo.")
-            val out = StringBuilder()
-            while (true) {
-                val line = source.readUtf8Line() ?: break
-                if (!line.startsWith("data:")) continue
-                val data = line.removePrefix("data:").trim()
-                if (data == "[DONE]") break
-                val delta = runCatching {
-                    JSONObject(data).optJSONArray("choices")?.optJSONObject(0)
-                        ?.optJSONObject("delta")?.optString("content").orEmpty()
-                }.getOrDefault("")
-                if (delta.isNotEmpty()) {
-                    out.append(delta)
-                    val soFar = out.toString()
-                    withContext(Dispatchers.Main) { onDelta(soFar) }
+        try {
+            call.execute().use { r ->
+                if (!r.isSuccessful) throw IllegalStateException(errorOf(r.code, r.body?.string().orEmpty()))
+                val source = r.body?.source() ?: throw IllegalStateException("A OpenRouter não respondeu. Tente de novo.")
+                val out = StringBuilder()
+                var sawDone = false
+                var finish: String? = null
+                while (true) {
+                    val line = source.readUtf8Line() ?: break
+                    // an error can arrive as a plain JSON body (no SSE framing) even on 200
+                    if (!line.startsWith("data:")) {
+                        streamError(line.trim())?.let { throw IllegalStateException(it) }
+                        continue
+                    }
+                    val data = line.removePrefix("data:").trim()
+                    if (data == "[DONE]") { sawDone = true; break }
+                    // a mid-stream error object is a failure, not an empty delta
+                    streamError(data)?.let { throw IllegalStateException(it) }
+                    val choice = runCatching { JSONObject(data).optJSONArray("choices")?.optJSONObject(0) }.getOrNull()
+                    choice?.optJSONObject("error")?.let {
+                        throw IllegalStateException(it.optString("message").ifBlank { "A OpenRouter interrompeu a resposta. Tente de novo." }.take(240))
+                    }
+                    val fr = choice?.optString("finish_reason")?.takeIf { it.isNotBlank() && it != "null" }
+                    if (fr != null) finish = fr
+                    val delta = choice?.optJSONObject("delta")?.optString("content").orEmpty()
+                    if (delta.isNotEmpty()) {
+                        out.append(delta)
+                        val soFar = out.toString()
+                        withContext(Dispatchers.Main) { onDelta(soFar) }
+                    }
                 }
+                // stream cut without [DONE] and without a finish_reason: partial text
+                // must not pass as a complete reply
+                if (!sawDone && finish == null)
+                    throw IllegalStateException("A resposta da OpenRouter foi cortada no meio. Tente de novo.")
+                when (finish) {
+                    "error" -> throw IllegalStateException("A OpenRouter interrompeu a resposta. Tente de novo.")
+                    "content_filter" -> throw IllegalStateException("O modelo bloqueou essa resposta (filtro de conteúdo). Tente reformular.")
+                }
+                val text = out.toString().trim()
+                    .ifBlank { throw IllegalStateException("O modelo não respondeu nada. Tente outro modelo gratuito.") }
+                if (finish == "length") {
+                    val cut = text + "\n\n(Resposta cortada pelo limite do modelo — peça para continuar.)"
+                    withContext(Dispatchers.Main) { onDelta(cut) }
+                    cut
+                } else text
             }
-            out.toString().trim().ifBlank { throw IllegalStateException("O modelo não respondeu nada. Tente outro modelo gratuito.") }
+        } catch (e: java.io.InterruptedIOException) {
+            // OkHttp's whole-call timeout (or a socket read timeout) lands here
+            throw IllegalStateException("A OpenRouter demorou demais para responder. Tente de novo ou escolha outro modelo.")
         }
     }
 

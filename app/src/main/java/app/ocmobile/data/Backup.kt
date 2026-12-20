@@ -26,14 +26,27 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Moving everything to another build or phone: the Ubuntu home folder (chats, provider sign-ins, memory,
- * skills, projects, git and gh) plus the app settings, as one archive in "Downloads/OpenCode".
+ * Moving everything to another build or phone: the Ubuntu home folder (chats, memory,
+ * skills, projects, git) plus the app settings, as one archive in "Downloads/OpenCode".
+ * Secrets never go in the archive: API keys/tokens/passwords are filtered out of the
+ * settings and credential files are excluded from the tar, so sign-ins are redone on the
+ * new phone. The same filter runs on restore, so an archive can't plant known tokens.
  */
 object Backup {
     private const val PREFS_FILE = "/root/.ocmobile-prefs.json"
     private const val TMP = "/tmp/ocmobile-backup.tgz"
-    /** Heavy and recoverable things are left out. */
-    private val EXCLUDE = listOf("root/.cache", "root/.npm", "root/.bun/install/cache", "root/.local/share/opencode/log", "root/.local/share/opencode/bin", "root/.local/share/opencode/snapshot", "root/outbox/opencode-backup-*", "*/node_modules")
+    /** Heavy and recoverable things are left out, and so are credential files (secrets). */
+    private val EXCLUDE = listOf("root/.cache", "root/.npm", "root/.bun/install/cache", "root/.local/share/opencode/log", "root/.local/share/opencode/bin", "root/.local/share/opencode/snapshot", "root/outbox/opencode-backup-*", "*/node_modules",
+        "root/.local/share/opencode/auth.json", "root/.config/opencode/opencode.jsonc", "root/.config/gh/hosts.yml",
+        "root/.git-credentials", "root/.netrc", "root/.ssh",
+        "root/.config/opencode/integrations/*/settings.json")
+
+    /** Settings keys that are secrets (or carry them): never exported, never restored. */
+    private val SECRET_KEYS = setOf(
+        "eleven_key", "openrouter_key", "muse_token", "phone_token", "server_password",
+        "devices", // remote servers, each with its password
+        "muse_queue", // pedidos/resultados da ponte com a Muse
+    )
 
     sealed interface State {
         data object Idle : State
@@ -47,6 +60,7 @@ object Backup {
 
     private fun prefsJson(ctx: Context): String = buildJsonObject {
         ctx.getSharedPreferences("oc", Context.MODE_PRIVATE).all.forEach { (k, v) ->
+            if (k in SECRET_KEYS) return@forEach
             when (v) {
                 is String -> put(k, v)
                 is Boolean -> put(k, v)
@@ -143,6 +157,7 @@ object Backup {
     private fun applyPrefs(ctx: Context, o: JsonObject) {
         val e = ctx.getSharedPreferences("oc", Context.MODE_PRIVATE).edit()
         o.forEach { (k, v) ->
+            if (k in SECRET_KEYS) return@forEach
             val p = v as? JsonPrimitive ?: return@forEach
             when {
                 p.isString && p.content.startsWith("i:") -> p.content.drop(2).toIntOrNull()?.let { e.putInt(k, it) }
