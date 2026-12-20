@@ -81,6 +81,8 @@ import app.ocmobile.ui.components.rememberComposerState
 import app.ocmobile.ui.theme.Ic
 import app.ocmobile.ui.theme.Oc
 import app.ocmobile.ui.theme.lookBackdrop
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -134,6 +136,8 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
     var touching by remember { mutableStateOf(false) }
     var voice by remember { mutableStateOf(false) }
     var sendingNow by remember { mutableStateOf(false) }
+    // the send in flight, so Stop can cancel an online/command turn too, not only the local session
+    var sendJob by remember { mutableStateOf<Job?>(null) }
     // this chat's own model in the picker while it is open, the last picked one again after
     androidx.compose.runtime.DisposableEffect(id) {
         app.ocmobile.data.ChatModels.enter(id)
@@ -621,22 +625,26 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                         val text = state.text.trim()
                         // "pede para a Muse …" no chat: vai para a fila da Muse do usuário
                         val muse = if (editing == null && state.attachments.isEmpty()) app.ocmobile.data.MuseBridge.command(text) else null
+                        val onlinePath = editing == null && state.attachments.isEmpty() &&
+                            (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))
                         if (muse != null) {
                             state.clear(); hub.toasts.tryEmit(muse)
+                        } else if (onlinePath && sendingNow) {
+                            // one online/command turn at a time: keep the draft, send nothing
                         } else {
                         val atts = state.attachments.toList()
                         val e = editing
                         val drop = dropped
                         state.clear(); stick = true; editing = null; sendingNow = true
-                        scope.launch {
-                            runCatching {
+                        sendJob = scope.launch {
+                            var injected: app.ocmobile.data.ChatMessage? = null
+                            try {
                                 if (e != null) hub.edit(ctx, id, e, text, atts, drop)
-                                else if (atts.isEmpty() && (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))) {
+                                else if (onlinePath) {
                                     // One brain at a time (see Hybrid): the chosen brain answers HERE,
                                     // in the current chat — no new screen, no race, no hand-off.
                                     val history = app.ocmobile.data.Hybrid.historyOf(chat)
                                     val beforeIds = chat.messages.mapTo(HashSet()) { it.id }
-                                    var injected: app.ocmobile.data.ChatMessage? = null
                                     // one brain at a time: local sends through the session (it adds the
                                     // user bubble itself); online/command replies get the bubble here
                                     if (app.ocmobile.data.BrainCommands.isCommand(text) || app.ocmobile.data.Hybrid.chosenBrain() == "online") chat.addLocalUser(text)
@@ -650,26 +658,41 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                                         // online won: block any local reply from this turn, keep only hers
                                         chat.messages.removeAll { it.id !in beforeIds && !it.info.isUser && it !== injected }
                                         val m = injected
-                                        if (m == null) app.ocmobile.data.Hybrid.injectAssistant(chat, reply.text, reply.source)
-                                        else app.ocmobile.data.Hybrid.updateAssistant(m, reply.text)
+                                        if (m == null) app.ocmobile.data.Hybrid.finishAssistant(
+                                            app.ocmobile.data.Hybrid.injectAssistant(chat, reply.text, reply.source))
+                                        else {
+                                            app.ocmobile.data.Hybrid.updateAssistant(m, reply.text)
+                                            app.ocmobile.data.Hybrid.finishAssistant(m)
+                                        }
                                     } else {
                                         // local won: its reply is already in the chat; drop any online draft
                                         injected?.let { chat.messages.remove(it) }
                                     }
                                 } else hub.send(ctx, id, text, atts)
+                            } catch (ex: CancellationException) {
+                                // Stop: the partial online reply goes, the user's bubble stays, no error toast
+                                injected?.let { chat.messages.remove(it) }
+                                throw ex
+                            } catch (ex: Exception) {
+                                // a failed partial reply is finished, so a reload treats it as a
+                                // completed bubble (and dedupes it if its turn was stored)
+                                injected?.let { app.ocmobile.data.Hybrid.finishAssistant(it) }
+                                // the risk notice was declined: the text comes back to the input
+                                if (ex is app.ocmobile.data.MegaSearch.Cancelled) { state.text = text; state.attachments.addAll(atts) }
+                                else hub.toasts.tryEmit(ex.message ?: "Send failed")
+                            } finally {
+                                sendingNow = false; sendJob = null
                             }
-                                .onFailure {
-                                    // the risk notice was declined: the text comes back to the input
-                                    if (it is app.ocmobile.data.MegaSearch.Cancelled) { state.text = text; state.attachments.addAll(atts) }
-                                    else hub.toasts.tryEmit(it.message ?: "Send failed")
-                                }
-                            sendingNow = false
                         }
                         }
                     },
                     onStop = {
                         if (megaLive) app.ocmobile.data.MegaSearch.finish(id, "the user stopped it")
-                        else scope.launch { runCatching { Graph.chats.stop(id) } }
+                        else {
+                            // cancel the online/command turn in flight AND abort the local session
+                            sendJob?.cancel()
+                            scope.launch { runCatching { Graph.chats.stop(id) } }
+                        }
                     },
                     onVoice = if (incognito) null else ({ voice = true }),
                 )

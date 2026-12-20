@@ -39,22 +39,50 @@ class ServerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> android.util.Log.e("eliane", "server service job failed", e) }) // i18n-ignore
     private var job: Job? = null
     private var wake: PowerManager.WakeLock? = null
+    /** Newest startId seen: stopSelf(latestStartId) never kills a newer start's service. */
+    private var latestStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         createChannel()
         startForeground(ID, notification("Starting server…"))
-        if (intent?.action == ACTION_STOP) {
-            Graph.runtime.stopServer()
-            stopSelf()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                Graph.runtime.stopServer()
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+            ACTION_WAKE -> {
+                // Wake only moves the wakelock; it never launches the supervisor.
+                // With no supervisor job there is nothing to keep foreground for.
+                applyWake()
+                if (job == null || job?.isCompleted == true) {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+                return START_STICKY
+            }
+            ACTION_START -> {
+                // A start intent delivered after the user already stopped is stale:
+                // desired state is the truth, do not resurrect the server.
+                if (!Graph.runtime.desiredRunning) {
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+            }
+            null -> {
+                // Sticky restart after the system killed us: re-adopt the desired
+                // state (startServer also redispatches ACTION_START, which the job
+                // guard below absorbs), then fall through to host the supervisor.
+                Graph.runtime.startServer()
+            }
         }
         applyWake()
-        if (intent?.action == ACTION_WAKE && job != null) return START_STICKY
         if (job == null || job?.isCompleted == true) {
             job = scope.launch {
-                launch {
+                val collector = launch {
                     Graph.runtime.state.collect { s ->
                         val text = when (s) {
                             is RuntimeState.Running -> "OpenCode ${s.version}, localhost:${Graph.prefs.serverPort}"
@@ -64,8 +92,15 @@ class ServerService : Service() {
                         getSystemService(NotificationManager::class.java).notify(ID, notification(text))
                     }
                 }
-                try { Graph.runtime.supervise() } finally { job = null }
-                stopSelf()
+                try {
+                    Graph.runtime.supervise()
+                } finally {
+                    collector.cancel()
+                    job = null
+                    // Still wanted: supervise() redispatched a fresh start, so this
+                    // instance must not stop the service out from under it.
+                    if (!Graph.runtime.desiredRunning) stopSelf(latestStartId)
+                }
             }
         }
         return START_STICKY

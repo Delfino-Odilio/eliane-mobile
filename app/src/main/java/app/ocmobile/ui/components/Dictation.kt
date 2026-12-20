@@ -1,6 +1,7 @@
 package app.ocmobile.ui.components
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -39,6 +40,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.ocmobile.Graph
 import app.ocmobile.data.Speech
 import app.ocmobile.ui.theme.Ic
@@ -63,9 +67,20 @@ class Dictation(private val ctx: Context) {
     var startedAt by mutableLongStateOf(0L)
         private set
     private var rec: SpeechRecognizer? = null
+    /** Component of the live recognizer (null = on-device tier); diagnostic/advance key. */
+    private var comp: ComponentName? = null
+    /** Candidates already given up on this session; the next create skips them. */
+    private val tried = mutableSetOf<ComponentName?>()
+    /** Bumped on every cancel/recreate/stop so stale callbacks are dropped. */
+    private var gen = 0
+    /** One-shot pt-BR retry after a 12/13 error; cleared on advance. */
+    private var langOverride: String? = null
+    private var langRetried = false
     /** True between startListening and its result/error: starting again in between is what
      *  produced ERROR_CLIENT/BUSY loops when a delayed restart raced a live session. */
     private var listening = false
+    /** Backgrounded (ON_STOP): mic released, text kept, resume() re-creates and listens. */
+    private var paused = false
     /** The next error is ours (cancel on language switch/stop), not a failure: ignore it. */
     private var suppressError = false
     private var lastPush = 0L
@@ -77,13 +92,17 @@ class Dictation(private val ctx: Context) {
 
     fun start() {
         if (active) return
-        // external recognizer explicitly: the system default can be Eliane's own service
-        val created = Speech.createRecognizer(ctx)
+        // external recognizer explicitly, walked candidate by candidate: the bare system
+        // default can be Eliane's own forwarding service, which recurses and hears nothing
+        tried.clear(); langOverride = null; langRetried = false
+        val created = Speech.createRecognizer(ctx, tried)
         if (created == null) { Graph.chats.toasts.tryEmit("No speech recognizer on this device"); return }
-        done = ""; partial = ""; active = true; startedAt = System.currentTimeMillis(); retried = 0; listening = false; suppressError = false
+        done = ""; partial = ""; active = true; paused = false
+        startedAt = System.currentTimeMillis(); retried = 0; listening = false; suppressError = false
         for (i in levels.indices) levels[i] = 0f
-        rec?.let { runCatching { it.cancel(); it.destroy() } }
-        rec = created.also { it.setRecognitionListener(listener) }
+        destroyRec()
+        rec = created.first; comp = created.second
+        rec?.setRecognitionListener(makeListener(++gen))
         listen()
     }
 
@@ -91,25 +110,75 @@ class Dictation(private val ctx: Context) {
     private var restart: Runnable? = null
 
     private fun listen() {
-        if (!active || listening) return
+        if (!active || paused || listening) return
+        val r = rec ?: return
         listening = true
-        val ok = runCatching { rec?.startListening(Speech.recognizerIntent()) }.isSuccess
-        if (!ok) { listening = false; listenDelayed(500) }
+        val ok = runCatching {
+            r.startListening(Speech.recognizerIntent(preferOffline = comp == null, lang = langOverride ?: Speech.tag()))
+        }.isSuccess
+        if (!ok) { listening = false; advance() }
     }
 
     /** Restart after a pause: restarting instantly made the recognizer trip over itself (ERROR_CLIENT/BUSY
      *  in a tight loop — voice stopping, CPU spinning, app slow). */
     private fun listenDelayed(ms: Long = 350) {
         restart?.let { handler.removeCallbacks(it) }
-        restart = Runnable { if (active) listen() }.also { handler.postDelayed(it, ms) }
+        restart = Runnable { if (active && !paused) listen() }.also { handler.postDelayed(it, ms) }
+    }
+
+    private fun destroyRec() {
+        rec?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
+        rec = null
+    }
+
+    /** Destroy the current recognizer and create the next untried candidate. */
+    private fun recreate(): Boolean {
+        gen++
+        destroyRec()
+        val created = Speech.createRecognizer(ctx, tried)
+        rec = created?.first; comp = created?.second
+        listening = false
+        if (created != null) rec?.setRecognitionListener(makeListener(++gen))
+        return created != null
+    }
+
+    /** This candidate is broken: skip it from now on, reset budgets, listen on the next.
+     *  Text already dictated stays in [done]/[partial] either way. */
+    private fun advance() {
+        if (!active || paused) return
+        tried += comp
+        langOverride = null; langRetried = false; retried = 0; listening = false
+        if (recreate()) listenDelayed(350)
+        else { Graph.chats.toasts.tryEmit("No speech recognizer works on this device"); stop() }
     }
 
     /** Russian ↔ English on the fly: what was said so far stays, the recognizer starts over in the other one. */
     fun switchLang() {
         Graph.prefs.speechLang = if (Speech.tag().startsWith("en")) Speech.auto().takeIf { !it.startsWith("en") } ?: "ru-RU" else "en-US"
         if (partial.isNotBlank()) { done = listOf(done, partial).filter { it.isNotBlank() }.joinToString(" "); partial = "" }
+        langOverride = null; langRetried = false
         suppressError = true; listening = false
         runCatching { rec?.cancel() }
+        rec?.setRecognitionListener(makeListener(++gen))
+        listenDelayed(300)
+    }
+
+    /** ON_STOP: release the mic, keep the text and the bar; resume() picks it back up. */
+    fun pause() {
+        if (!active || paused) return
+        paused = true; listening = false; suppressError = true
+        restart?.let { handler.removeCallbacks(it) }; restart = null
+        gen++
+        destroyRec()
+    }
+
+    /** ON_RESUME after pause(): fresh recognizer (same candidate first), keep dictating. */
+    fun resume() {
+        if (!active || !paused) return
+        paused = false; suppressError = false
+        if (rec == null && !recreate()) {
+            Graph.chats.toasts.tryEmit("No speech recognizer works on this device"); stop(); return
+        }
         listenDelayed(300)
     }
 
@@ -117,10 +186,11 @@ class Dictation(private val ctx: Context) {
     fun finish(): String { val t = text; stop(); return t }
 
     fun stop() {
-        active = false; listening = false; suppressError = true
+        active = false; paused = false; listening = false; suppressError = true
         restart?.let { handler.removeCallbacks(it) }; restart = null
-        rec?.let { runCatching { it.cancel(); it.destroy() } }
-        rec = null
+        gen++
+        destroyRec()
+        comp = null
     }
 
     private fun push(v: Float) {
@@ -133,30 +203,42 @@ class Dictation(private val ctx: Context) {
 
     private var retried = 0
 
-    private val listener = object : RecognitionListener {
+    private fun makeListener(myGen: Int) = object : RecognitionListener {
+        private fun live() = myGen == gen && active && !paused
         override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
-        override fun onRmsChanged(rmsdB: Float) { push(((rmsdB + 2f) / 12f).coerceIn(0.04f, 1f)) }
+        override fun onRmsChanged(rmsdB: Float) { if (live()) push(((rmsdB + 2f) / 12f).coerceIn(0.04f, 1f)) }
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onError(error: Int) {
+            if (myGen != gen) return // replaced/cancelled session: not a failure
             listening = false
             if (suppressError) { suppressError = false; return }
-            if (!active) return
-            when (error) {
-                SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> listenDelayed()
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> listenDelayed(700)
-                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { Graph.chats.toasts.tryEmit("Microphone access is needed"); stop() }
-                // the recognizer tripping over its own restart: start again once, quietly
-                SpeechRecognizer.ERROR_CLIENT -> if (retried++ < 3) listenDelayed(500) else stop()
-                // a dropped connection is usually momentary: retry a few times before giving up
-                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, 11 ->
-                    if (retried++ < 3) listenDelayed(900) else { Graph.chats.toasts.tryEmit("Dictation needs the internet right now"); stop() }
-                12, 13 -> { Graph.chats.toasts.tryEmit("Dictation in this language isn't available on this phone"); stop() }
-                else -> { Graph.chats.toasts.tryEmit("Dictation stopped. Try again"); stop() }
+            if (!active || paused) return
+            when {
+                error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> listenDelayed()
+                error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { Graph.chats.toasts.tryEmit("Microphone access is needed"); stop() }
+                // language unsupported here: one pt-BR retry, then the next candidate
+                error == 12 || error == 13 -> {
+                    val current = langOverride ?: Speech.tag()
+                    if (!langRetried && current != "pt-BR") {
+                        langRetried = true; langOverride = "pt-BR"; retried = 0; listenDelayed(350)
+                    } else advance()
+                }
+                // audio/server dead on this candidate: move on instead of retrying it
+                Speech.isCandidateFatal(error) -> advance()
+                // recognizer tripping over its own restart: small budget, then advance
+                error == SpeechRecognizer.ERROR_CLIENT || error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                    if (retried++ < 3) listenDelayed(600) else advance()
+                // dropped connection is usually momentary; persistent failure may be this
+                // candidate needing the network while another (on-device) does not
+                error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                    if (retried++ < 3) listenDelayed(900) else advance()
+                else -> advance()
             }
         }
         override fun onResults(results: Bundle?) {
+            if (!live()) return
             listening = false; suppressError = false
             retried = 0
             val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
@@ -165,6 +247,7 @@ class Dictation(private val ctx: Context) {
             listenDelayed(200)
         }
         override fun onPartialResults(partialResults: Bundle?) {
+            if (!live()) return
             partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { partial = it }
         }
         override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -180,7 +263,19 @@ fun rememberDictation(): Pair<Dictation, () -> Unit> {
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) d.start() else Graph.chats.toasts.tryEmit("Microphone access is needed to dictate")
     }
-    DisposableEffect(Unit) { onDispose { d.stop() } }
+    // backgrounding must not leave the mic live: pause on ON_STOP, resume on ON_RESUME
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> d.pause()
+                Lifecycle.Event.ON_RESUME -> d.resume()
+                else -> {}
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs); d.stop() }
+    }
     val start = {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) d.start()
         else perm.launch(Manifest.permission.RECORD_AUDIO)

@@ -7,7 +7,9 @@ import app.ocmobile.api.Part
 import app.ocmobile.api.TimeInfo
 import app.ocmobile.api.str
 import app.ocmobile.runtime.RuntimeState
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -78,7 +80,9 @@ object Hybrid {
             id,
             MessageInfo(
                 id = id, sessionID = chat.id, role = "assistant",
-                time = TimeInfo(created = now, completed = now),
+                // no completed stamp while it streams: Chat.load dedupes only finished
+                // live replies against the stored turns, so a partial always survives
+                time = TimeInfo(created = now, completed = null),
                 modelID = if (source == localLabel) "local" else OpenRouter.model,
                 providerID = if (source == localLabel) "local" else "openrouter",
             ),
@@ -98,6 +102,12 @@ object Hybrid {
         if (i >= 0) m.parts[i] = m.parts[i].withText(text)
     }
 
+    /** Stamps an injected reply finished (or failed): from here a reload may dedupe it. */
+    fun finishAssistant(m: ChatMessage) {
+        if (m.info.time.completed == null)
+            m.info = m.info.copy(time = m.info.time.copy(completed = System.currentTimeMillis()))
+    }
+
     /**
      * Asks Eliane once, with the single chosen brain as described above.
      * [history] is the conversation so far WITHOUT [text]; [sessionId] reuses a local session
@@ -112,6 +122,8 @@ object Hybrid {
         onDelta: (String, String) -> Unit = { _, _ -> },
     ): Reply {
         val reply = askInner(ctx, text, history, sessionId, onDelta)
+        // stopped at the last moment: nothing is persisted, so no bubble comes back on reload
+        currentCoroutineContext().ensureActive()
         // an online/command turn never reaches the local session: persist it, so the bubbles
         // survive a reload and the local brain receives it as context when it takes over
         if (sessionId != null && (reply.source == onlineLabel || BrainCommands.isCommand(text)))

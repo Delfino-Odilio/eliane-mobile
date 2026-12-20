@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import app.ocmobile.api.OpenCodeApi
 import app.ocmobile.data.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -46,8 +48,18 @@ class RuntimeController(
 
     private val proot = ProotCommand(paths, prefs)
     @Volatile private var process: Process? = null
-    @Volatile private var stopRequested = false
     @Volatile private var installing = false
+
+    // Desired-state lifecycle: start/stop only record what the user wants (under
+    // lifecycleLock, synchronously) and bump the generation; supervise() converges the
+    // actual process to it. A stop/start race therefore cannot resurrect a stopped
+    // server or kill a fresh one: work belonging to an old generation is discarded.
+    private val lifecycleLock = Any()
+    @Volatile var desiredRunning = false
+        private set
+    @Volatile private var generation = 0L
+    /** Guarded by lifecycleLock; claimed atomically by the one live supervise(). */
+    private var superviseActive = false
 
     fun logLine(s: String) = log.update { (it + s).takeLast(600) }
 
@@ -93,8 +105,7 @@ class RuntimeController(
      */
     suspend fun reinstallOpencode() = withContext(Dispatchers.IO) {
         if (installing || !paths.localSupported) return@withContext
-        stopServer()
-        kotlinx.coroutines.withTimeoutOrNull(15_000) { while (serverAlive) kotlinx.coroutines.delay(200) }
+        stopAndWait(15_000)
         logLine("Reinstalling OpenCode, chats and projects stay") // i18n-ignore
         install()
         if (state.value is RuntimeState.Stopped) startServer()
@@ -102,9 +113,8 @@ class RuntimeController(
 
     /** Stops the server, deletes the undo history (gigabytes after long tasks), starts it again. Chats stay. */
     suspend fun clearUndoHistory() = withContext(Dispatchers.IO) {
-        val was = serverAlive
-        stopServer()
-        kotlinx.coroutines.withTimeoutOrNull(15_000) { while (serverAlive) kotlinx.coroutines.delay(200) }
+        val was = desiredRunning || serverAlive
+        stopAndWait(15_000)
         Storage.clearSnapshots(paths)
         logLine("Undo history cleared") // i18n-ignore
         if (was) startServer()
@@ -183,87 +193,165 @@ class RuntimeController(
     // ---------- run ----------
 
     suspend fun supervise() = withContext(Dispatchers.IO) {
-        stopRequested = false
-        Storage.slimApt(paths)
-        runCatching { Storage.tidy(paths) }
-        Dns.watch(app, paths)
-        var failures = 0
-        var windowStart = System.currentTimeMillis()
-        while (isActive && !stopRequested) {
-            state.value = RuntimeState.Starting
-            runCatching { killStray() }
-            val cmd = proot.build(
-                listOf(OC_BIN, "serve", "--hostname", "127.0.0.1", "--port", prefs.serverPort),
-                cwd = "/root/work",
-                extraEnv = mapOf(
-                    "OPENCODE_SERVER_PASSWORD" to prefs.serverPassword,
-                    // the past-chats skill reads old chats through the server's own API
-                    "OPENCODE_URL" to "http://127.0.0.1:${prefs.serverPort}",
-                    "OPENCODE_DISABLE_AUTOUPDATE" to "true",
-                ),
-            )
-            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
-            pb.environment().putAll(proot.env())
-            val p = try { pb.start() } catch (e: Exception) {
-                state.value = RuntimeState.Crashed("Could not start proot: ${e.message}")
-                return@withContext
-            }
-            process = p
-            val reader = launch { runCatching { p.inputStream.bufferedReader().forEachLine { logLine(it) } } }
-            try {
-                var version: String? = null
-                var healthErrorLogged = false
-                val deadline = System.currentTimeMillis() + 120_000
-                while (isActive && p.isAlive && System.currentTimeMillis() < deadline && version == null) {
-                    val t0 = System.currentTimeMillis()
-                    // no logLine here: this polls every 250 ms while starting and each line churns the log UI
-                    version = try { api.healthVersionOrThrow() } catch (e: Exception) {
-                        if (!healthErrorLogged && System.currentTimeMillis() > deadline - 90_000) {
-                            healthErrorLogged = true
-                            logLine("health ainda nao respondeu: ${e.javaClass.simpleName} ${e.message ?: ""} (127.0.0.1:${prefs.serverPort})") // i18n-ignore
-                        }
-                        null
-                    }
-                    android.util.Log.d("ocm-health", "version=$version in ${System.currentTimeMillis() - t0}ms")
-                    if (version == null) delay(250)
-                }
-                if (version != null) {
-                    state.value = RuntimeState.Running(version)
-                    prefs.opencodeVersion = version
-                    failures = 0
-                }
-                // Watchdog: the process is alive but not answering (hung), so restart it instead of waiting forever.
-                val dog = launch {
-                    var bad = 0
-                    while (isActive && p.isAlive) {
-                        delay(15_000)
-                        val ok = runCatching { kotlinx.coroutines.withTimeout(12_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess
-                        // a server deep in a reply answers health slowly on a modest phone: never kill it
-                        // mid-reply (that read as "the server stops by itself"); only a silent, idle one is hung
-                        // an open event stream proves the server is alive even if health is slow under load
-                        bad = if (ok || Graph.chats.statuses.value.isNotEmpty() || Graph.events.connected.value) 0 else bad + 1
-                        if (bad >= 4) { logLine("Server stopped answering — restarting"); kill(p); break } // i18n-ignore
-                    }
-                }
-                runInterruptible { p.waitFor() }
-                dog.cancel()
-            } finally {
-                p.destroy()
-                if (p.isAlive) { runCatching { p.waitFor(3, TimeUnit.SECONDS) }; if (p.isAlive) p.destroyForcibly() }
-                process = null
-                reader.cancel()
-            }
-            if (stopRequested) break
-            val code = runCatching { p.exitValue() }.getOrDefault(-1)
-            logLine("Server exited (code $code)") // i18n-ignore
-            val now = System.currentTimeMillis()
-            if (now - windowStart > 120_000) { failures = 0; windowStart = now }
-            failures++
-            state.value = RuntimeState.Crashed("Server stopped (code $code). Restarting…")
-            // don't give up: restart with a growing pause (up to 30 s) until the user stops the server
-            delay((1500L * failures).coerceAtMost(30_000))
+        // One supervisor at a time: a second caller (a stale service start, a redispatch
+        // racing a fresh start) returns at once instead of fighting over the process.
+        val claimed = synchronized(lifecycleLock) {
+            if (superviseActive) false else { superviseActive = true; true }
         }
-        state.value = RuntimeState.Stopped
+        if (!claimed) return@withContext
+        var fatal = false
+        var activeGen = -1L
+        try {
+            Storage.slimApt(paths)
+            runCatching { Storage.tidy(paths) }
+            Dns.watch(app, paths)
+            var failures = 0
+            var windowStart = System.currentTimeMillis()
+            while (isActive && desiredRunning) {
+                val gen = generation
+                activeGen = gen
+                synchronized(lifecycleLock) { if (generation == gen && desiredRunning) state.value = RuntimeState.Starting }
+                runCatching { killStray() }
+                if (!desiredRunning || generation != gen) continue
+                val cmd = proot.build(
+                    listOf(OC_BIN, "serve", "--hostname", "127.0.0.1", "--port", prefs.serverPort),
+                    cwd = "/root/work",
+                    extraEnv = mapOf(
+                        "OPENCODE_SERVER_PASSWORD" to prefs.serverPassword,
+                        // the past-chats skill reads old chats through the server's own API
+                        "OPENCODE_URL" to "http://127.0.0.1:${prefs.serverPort}",
+                        "OPENCODE_DISABLE_AUTOUPDATE" to "true",
+                    ),
+                )
+                val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+                pb.environment().putAll(proot.env())
+                val p = try { pb.start() } catch (e: Exception) {
+                    // proot itself cannot start: retrying in a loop will not fix that, and
+                    // desiredRunning must not stay true with nobody supervising. Only the
+                    // current generation may declare this fatal; a restart already asked
+                    // for (newer generation) gets its own attempt.
+                    val mine = synchronized(lifecycleLock) {
+                        if (generation == gen) {
+                            desiredRunning = false
+                            state.value = RuntimeState.Crashed("Could not start proot: ${e.message}") // i18n-ignore
+                            true
+                        } else false
+                    }
+                    if (mine) { fatal = true; break }
+                    continue
+                }
+                // A stop/restart landed while proot was starting: this process belongs to
+                // a dead generation, so it must not become `process` or hold the port.
+                val stale = synchronized(lifecycleLock) {
+                    if (generation == gen && desiredRunning) { process = p; false } else true
+                }
+                if (stale) {
+                    p.destroy()
+                    if (p.isAlive) { runCatching { p.waitFor(3, TimeUnit.SECONDS) }; if (p.isAlive) p.destroyForcibly() }
+                    continue
+                }
+                val reader = launch { runCatching { p.inputStream.bufferedReader().forEachLine { logLine(it) } } }
+                try {
+                    var version: String? = null
+                    var healthErrorLogged = false
+                    val deadline = System.currentTimeMillis() + 120_000
+                    while (isActive && p.isAlive && desiredRunning && generation == gen && System.currentTimeMillis() < deadline && version == null) {
+                        val t0 = System.currentTimeMillis()
+                        // no logLine here: this polls every 250 ms while starting and each line churns the log UI
+                        version = try { api.healthVersionOrThrow() } catch (e: Exception) {
+                            if (!healthErrorLogged && System.currentTimeMillis() > deadline - 90_000) {
+                                healthErrorLogged = true
+                                logLine("health ainda nao respondeu: ${e.javaClass.simpleName} ${e.message ?: ""} (127.0.0.1:${prefs.serverPort})") // i18n-ignore
+                            }
+                            null
+                        }
+                        android.util.Log.d("ocm-health", "version=$version in ${System.currentTimeMillis() - t0}ms") // i18n-ignore
+                        if (version == null) delay(250)
+                    }
+                    val v = version
+                    if (v != null) {
+                        synchronized(lifecycleLock) { if (generation == gen && desiredRunning) state.value = RuntimeState.Running(v) }
+                        prefs.opencodeVersion = v
+                        failures = 0
+                    }
+                    // Watchdog: the process is alive but not answering (hung), so restart it instead of waiting forever.
+                    val dog = launch {
+                        var bad = 0
+                        while (isActive && p.isAlive && desiredRunning && generation == gen) {
+                            delay(15_000)
+                            if (!p.isAlive || !desiredRunning || generation != gen) break
+                            val ok = runCatching { kotlinx.coroutines.withTimeout(12_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess
+                            // Health answering OR events still arriving proves life. A busy
+                            // status / an open-but-silent stream no longer veto: on a half-open
+                            // stream both stay frozen forever and masked a hung server.
+                            bad = if (ok || Graph.events.streamFresh()) 0 else bad + 1
+                            if (bad >= 4 && p.isAlive && desiredRunning && generation == gen) {
+                                logLine("Server stopped answering — restarting (stream silent ${Graph.events.streamSilentMs() / 1000}s, statuses ${Graph.chats.statuses.value.size})") // i18n-ignore
+                                kill(p); break
+                            }
+                        }
+                    }
+                    runInterruptible { p.waitFor() }
+                    dog.cancel()
+                } finally {
+                    p.destroy()
+                    if (p.isAlive) { runCatching { p.waitFor(3, TimeUnit.SECONDS) }; if (p.isAlive) p.destroyForcibly() }
+                    synchronized(lifecycleLock) { if (process === p) process = null }
+                    reader.cancel()
+                }
+                if (!desiredRunning || !isActive) break
+                if (generation != gen) continue // stop+start (restart) while it ran: not a crash, no backoff
+                val code = runCatching { p.exitValue() }.getOrDefault(-1)
+                logLine("Server exited (code $code)") // i18n-ignore
+                val now = System.currentTimeMillis()
+                if (now - windowStart > 120_000) { failures = 0; windowStart = now }
+                failures++
+                synchronized(lifecycleLock) {
+                    if (generation == gen && desiredRunning) state.value = RuntimeState.Crashed("Server stopped (code $code). Restarting…") // i18n-ignore
+                }
+                // Don't give up: restart with a growing pause (up to 30 s) until the user
+                // stops the server. Sliced so a stop/restart is honoured at once.
+                var remaining = (1500L * failures).coerceAtMost(30_000)
+                while (remaining > 0 && isActive && desiredRunning && generation == gen) {
+                    val slice = minOf(250L, remaining)
+                    delay(slice)
+                    remaining -= slice
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Unexpected supervisor failure: never leave desiredRunning true with nobody
+            // watching, and never redispatch into the same failure in a tight loop. A
+            // newer generation (restart asked meanwhile) still gets its attempt.
+            synchronized(lifecycleLock) {
+                if (activeGen == -1L || generation == activeGen) {
+                    if (desiredRunning) state.value = RuntimeState.Crashed("Server supervisor failed: ${e.message ?: e.javaClass.simpleName}") // i18n-ignore
+                    desiredRunning = false
+                    fatal = true
+                }
+            }
+            logLine("Server supervisor failed: ${e.javaClass.simpleName} ${e.message ?: ""}") // i18n-ignore
+        } finally {
+            val redispatch = synchronized(lifecycleLock) {
+                superviseActive = false
+                if (!desiredRunning && !fatal) {
+                    val s = state.value
+                    if (s !is RuntimeState.NotInstalled && s !is RuntimeState.Installing && s !is RuntimeState.InstallFailed) {
+                        state.value = RuntimeState.Stopped
+                    }
+                }
+                desiredRunning && !fatal
+            }
+            // Still wanted but this supervisor is gone (service destroyed, scope
+            // cancelled): ask the foreground service to host a new one. Outside the
+            // lock: starting a service can block and call back into us.
+            if (redispatch) {
+                runCatching {
+                    ContextCompat.startForegroundService(app, Intent(app, ServerService::class.java).setAction(ServerService.ACTION_START))
+                }.onFailure { logLine("Could not restart server service: ${it.javaClass.simpleName} ${it.message ?: ""}") } // i18n-ignore
+            }
+        }
     }
 
     /**
@@ -303,17 +391,22 @@ class RuntimeController(
      * the watchdog's next minute.
      */
     fun checkNow() {
-        if (userStopped || state.value !is RuntimeState.Running || Graph.events.connected.value) return
+        // A stream that delivered a line recently proves life; a merely-open one does not.
+        if (userStopped || !desiredRunning || state.value !is RuntimeState.Running || Graph.events.streamFresh()) return
         val p = process ?: return startServer()
         Graph.scope.launch(Dispatchers.IO) {
-            // a server deep in a reply can be slow to answer: give it time, and never cut a reply that is
-            // still running (that ended it with "All fibers interrupted"); the minute watchdog still catches a real hang
+            // A server deep in a reply can be slow to answer: give it time, and never cut
+            // a reply whose events are still arriving (that ended it with "All fibers
+            // interrupted"); busy-but-silent no longer vetoes, the watchdog still applies.
             repeat(3) { i ->
                 if (runCatching { kotlinx.coroutines.withTimeout(12_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess) return@launch
-                if (Graph.chats.statuses.value.isNotEmpty()) return@launch
+                if (Graph.chats.statuses.value.isNotEmpty() && Graph.events.streamFresh()) return@launch
                 if (i < 2) delay(2_000)
             }
-            if (process === p && p.isAlive && !Graph.events.connected.value) { logLine("Server did not answer after the app came back, restarting"); kill(p) } // i18n-ignore
+            if (process === p && p.isAlive && desiredRunning && !Graph.events.streamFresh()) {
+                logLine("Server did not answer after the app came back, restarting") // i18n-ignore
+                kill(p)
+            }
         }
     }
 
@@ -323,28 +416,74 @@ class RuntimeController(
     /** The server process is still alive (after stopServer it doesn't exit right away). */
     val serverAlive get() = process != null
 
+    /**
+     * The hosting service is going away. Only destroy the process when the server is
+     * not wanted; if it is wanted, supervise()'s exit redispatches a fresh service
+     * (and its killStray cleans up any leftover), so destroying here would just churn.
+     */
     fun requestStop() {
-        stopRequested = true
-        process?.destroy()
+        if (!desiredRunning) process?.destroy()
     }
 
     /** Start the server through a foreground service, otherwise Android kills the process in the background. */
     fun startServer() {
-        val s = state.value
         if (!paths.localSupported) return
-        if (s is RuntimeState.Running || s is RuntimeState.Starting) return // already up/starting: no churn
-        if (s is RuntimeState.NotInstalled || s is RuntimeState.Installing || s is RuntimeState.InstallFailed) return
-        userStopped = false
-        ContextCompat.startForegroundService(app, Intent(app, ServerService::class.java).setAction(ServerService.ACTION_START))
+        val gen = synchronized(lifecycleLock) {
+            val s = state.value
+            if (s is RuntimeState.NotInstalled || s is RuntimeState.Installing || s is RuntimeState.InstallFailed) return
+            if (desiredRunning && superviseActive && (s is RuntimeState.Running || s is RuntimeState.Starting)) return // already up/starting: no churn
+            desiredRunning = true
+            generation++
+            userStopped = false
+            state.value = RuntimeState.Starting
+            generation
+        }
+        // Intent outside the lock: starting a service can call back into us.
+        runCatching {
+            ContextCompat.startForegroundService(app, Intent(app, ServerService::class.java).setAction(ServerService.ACTION_START))
+        }.onFailure { e ->
+            synchronized(lifecycleLock) {
+                if (generation == gen && !superviseActive) {
+                    desiredRunning = false
+                    state.value = RuntimeState.Crashed("Could not start server service: ${e.message ?: e.javaClass.simpleName}") // i18n-ignore
+                }
+            }
+            logLine("Could not start server service: ${e.javaClass.simpleName} ${e.message ?: ""}") // i18n-ignore
+        }
     }
 
     fun stopServer() {
-        userStopped = true
-        requestStop()
+        val p = synchronized(lifecycleLock) {
+            desiredRunning = false
+            generation++
+            userStopped = true
+            if (state.value !is RuntimeState.NotInstalled) state.value = RuntimeState.Stopped
+            process
+        }
+        // Destroy / stopService outside the lock: both can block and call back.
+        p?.destroy()
         app.stopService(Intent(app, ServerService::class.java))
-        if (state.value !is RuntimeState.NotInstalled) state.value = RuntimeState.Stopped
-        // no delayed killStray here: it raced a fresh start and killed the new server.
+        // No delayed killStray here: it raced a fresh start and killed the new server.
         // supervise() runs killStray once, before starting, when process is null.
+    }
+
+    /**
+     * Safe without waiting: stop flips the desired state and destroys the current
+     * process, start flips it back with a newer generation. The live supervisor (or
+     * its redispatch) converges to the new generation; the old process, belonging to
+     * a dead generation, is discarded instead of being adopted or double-started.
+     */
+    fun restartServer() {
+        stopServer()
+        startServer()
+    }
+
+    /** Stop and wait until the supervisor has actually exited and released the process. */
+    suspend fun stopAndWait(timeoutMs: Long = 15_000) {
+        stopServer()
+        withTimeoutOrNull(timeoutMs) {
+            while (synchronized(lifecycleLock) { superviseActive } || process != null) delay(100)
+        }
     }
 
     /** A long-running process inside Ubuntu (the updater's test server); the caller stops it. */

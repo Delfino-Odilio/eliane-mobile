@@ -84,20 +84,54 @@ class Chat(val id: String, private val api: OpenCodeApi) {
             val asked = System.currentTimeMillis()
             val list = api.messages(id, directory, 400)
             val fresh = list.map { m -> ChatMessage(m.info.id, m.info).also { it.parts.addAll(m.parts) } }
-            val locals = messages.filter { it.id.startsWith("zzzz-local-") }
+            // online-brain turns live only in prefs (never in the local session): the stored
+            // copy is authoritative, so live bubbles of a stored turn are dropped here and
+            // the stored bubbles are rebuilt below — keeping both showed every turn twice.
+            // Matching is a multiset (consume one stored text per live bubble), so legit
+            // repeated identical messages still count one-for-one; the stored turn must
+            // also not predate the live bubble, so a fresh identical message sent after
+            // an earlier reload already deduped the old copy is not eaten by that turn.
+            val stored = Hybrid.storedTurns(id)
+            val storedUser = stored.filter { it[0] == "user" }
+                .map { it[1].trim() to (it[3].toLongOrNull() ?: 0L) }.toMutableList()
+            val storedAsst = stored.filter { it[0] == "assistant" }
+                .map { it[1].trim() to (it[3].toLongOrNull() ?: 0L) }.toMutableList()
+            fun textOf(m: ChatMessage) = m.parts
+                .filter { it.type == "text" && it.raw.str("synthetic") != "true" }
+                .joinToString("\n\n") { it.text }.trim()
+            fun consume(pool: MutableList<Pair<String, Long>>, text: String, eligible: (Long) -> Boolean): Boolean {
+                val i = pool.indexOfFirst { it.first == text && eligible(it.second) }
+                if (i < 0) return false
+                pool.removeAt(i); return true
+            }
+            val locals = messages.filter { m ->
+                m.id.startsWith("zzzz-local-") &&
+                    !consume(storedUser, textOf(m)) { ts -> ts >= m.info.time.created - 1000 }
+            }
             // messages the events brought while the list was on its way: the list may be older than them, and
-            // dropping them lost a just-sent message's parts
+            // dropping them lost a just-sent message's parts. A finished online reply whose turn is
+            // stored goes (the stored bubble replaces it); a still-streaming one (no completed
+            // stamp yet) always stays, however long it has been writing. Last load's stored
+            // bubbles go too: they are rebuilt from prefs below, every time.
             val ids = fresh.mapTo(HashSet()) { it.id }
-            val newer = messages.filter { !it.id.startsWith("zzzz-local-") && it.id !in ids && (it.info.time.created == 0L || it.info.time.created >= asked - 60_000) }
+            val newer = messages.filter { m ->
+                !m.id.startsWith("zzzz-local-") && !m.id.startsWith("zzzz-brain-stored-") && m.id !in ids &&
+                    (m.info.time.created == 0L || m.info.time.created >= asked - 60_000 ||
+                        (m.id.startsWith("zzzz-brain-") && m.info.time.completed == null)) &&
+                    !(m.id.startsWith("zzzz-brain-") && m.info.time.completed != null &&
+                        consume(storedAsst, textOf(m)) { ts ->
+                            ts >= m.info.time.created - 1000 &&
+                                ts <= (m.info.time.completed?.plus(1000) ?: Long.MAX_VALUE)
+                        })
+            }
             messages.clear()
             messages.addAll(fresh)
             newer.forEach { insert(it) }
             // a message we showed right away and the server hasn't returned yet must not blink and vanish
             locals.forEach { l -> if (fresh.none { it.info.isUser && it.parts.firstOrNull()?.text == l.parts.firstOrNull()?.text && it.id > "" && (it.info.time.created >= l.info.time.created - 5000) }) messages.add(l) }
-            // online-brain turns live only in prefs (never in the local session): put their
-            // bubbles back, in time order, so switching brains keeps the whole conversation
-            val stored = Hybrid.storedTurns(id)
-            if (stored.isNotEmpty() && messages.none { it.id.startsWith("zzzz-brain-stored-") }) {
+            // put the stored bubbles back, in time order, so switching brains keeps the whole conversation
+            val storedIds = ArrayList<String>()
+            if (stored.isNotEmpty()) {
                 stored.forEachIndexed { i, (role, content, source, ts) ->
                     val mid = "zzzz-brain-stored-$ts-$i"
                     val m = ChatMessage(mid, MessageInfo(id = mid, sessionID = id, role = role,
@@ -109,13 +143,13 @@ class Chat(val id: String, private val api: OpenCodeApi) {
                         put("type", kotlinx.serialization.json.JsonPrimitive("text"))
                         put("text", kotlinx.serialization.json.JsonPrimitive(content))
                     }))
-                    messages.add(m)
+                    messages.add(m); storedIds.add(mid)
                     if (source.isNotBlank()) Hybrid.recordOrigin(mid, source)
                 }
                 val sorted = messages.sortedBy { it.info.time.created }
                 messages.clear(); messages.addAll(sorted)
             }
-            initialIds.clear(); initialIds.addAll(fresh.map { it.id })
+            initialIds.clear(); initialIds.addAll(fresh.map { it.id }); initialIds.addAll(storedIds)
             live = true
             loadError = null
             runCatching { api.todos(id, directory) }.getOrNull()?.let { todos = parseTodos(it) }

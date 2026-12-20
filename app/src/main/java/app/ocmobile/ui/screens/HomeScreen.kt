@@ -66,6 +66,8 @@ import app.ocmobile.ui.components.rememberComposerState
 import app.ocmobile.ui.theme.Ic
 import app.ocmobile.ui.theme.Oc
 import app.ocmobile.ui.theme.lookBackdrop
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -95,6 +97,8 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
     val scope = rememberCoroutineScope()
     val state = rememberComposerState()
     var sending by remember { mutableStateOf(false) }
+    // the online/command turn in flight, so Stop can cancel it
+    var sendJob by remember { mutableStateOf<Job?>(null) }
     var voiceHome by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf(false) }
     var ghost by remember { mutableStateOf(false) }
@@ -270,7 +274,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             ComposerHost(
                 state = state, nav = nav, busy = sending, dashed = ghost,
                 placeholder = if (code) "Describe a task" else if (Oc.look.id.kimiLike) "Ask anything" else "Chat with OpenCode…",
-                onStop = {},
+                onStop = { sendJob?.cancel() },
                 onVoice = if (code || ghost) null else ({ voiceHome = true }),
                 onSend = {
                     val text = state.text.trim()
@@ -278,19 +282,27 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     // OpenRouter connected: she answers HERE in the current chat, no new screen.
                     // Online is the main brain, local server stopped. Device/offline task:
                     // online sends the request to the local brain, which takes over.
-                    if (!code && !ghost && atts.isEmpty() && (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))) {
+                    val onlinePath = !code && !ghost && atts.isEmpty() &&
+                        (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))
+                    if (onlinePath && sending) {
+                        // one online/command turn at a time: keep the draft, send nothing
+                    } else if (onlinePath) {
                         state.clear(); sending = true; unifiedStreaming = ""; unifiedSource = ""
                         val history = unified.map { it.first to it.second }
                         unified.add(Triple("user", text, "")); saveUnified()
-                        scope.launch {
+                        sendJob = scope.launch {
                             try {
                                 val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history) { soFar, source ->
                                     unifiedStreaming = soFar; unifiedSource = source
                                 }
                                 unified.add(Triple("assistant", reply.text, reply.source)); saveUnified()
+                            } catch (e: CancellationException) {
+                                // Stop: the partial reply goes (finally clears it), the user's
+                                // bubble stays, no error toast
+                                throw e
                             } catch (e: Exception) {
                                 Graph.chats.toasts.tryEmit(e.message ?: "Não consegui responder. Tente de novo.")
-                            } finally { sending = false; unifiedStreaming = ""; unifiedSource = "" }
+                            } finally { sending = false; unifiedStreaming = ""; unifiedSource = ""; sendJob = null }
                         }
                     } else {
                     state.clear(); sending = true

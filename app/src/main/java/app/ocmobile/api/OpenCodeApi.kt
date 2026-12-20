@@ -138,8 +138,11 @@ class OpenCodeApi(private val prefs: Prefs) {
 
     suspend fun healthVersionOrThrow(patient: Boolean = false): String? = (if (patient) patientHealthHttp else healthHttp).newCall(request("/global/health").build()).await().use { r ->
         val text = withContext(Dispatchers.IO) { r.body.string() }
-        if (!r.isSuccessful) throw ApiException(r.code, "health ${r.code}")
-        (runCatching { OcJson.parseToJsonElement(text) as? JsonObject }.getOrNull())?.takeIf { it.bool("healthy") == true }?.str("version")
+        if (!r.isSuccessful) throw ApiException(r.code, "health ${r.code}") // i18n-ignore
+        val o = runCatching { OcJson.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        // A 200 that does not say healthy:true is not proof of life for the watchdogs.
+        if (o == null || o.bool("healthy") != true) throw ApiException(r.code, "health not healthy") // i18n-ignore
+        o.str("version")
     }
 
     /** Checks another server before switching to it: does it answer and does the password fit. null means fine, otherwise the reason. */

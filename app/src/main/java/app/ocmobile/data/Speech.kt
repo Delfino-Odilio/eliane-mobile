@@ -42,31 +42,78 @@ object Speech {
     private fun full(l: Locale): String = languages.firstOrNull { it.first.startsWith(l.language + "-") }?.first
         ?: if (l.country.isNotBlank()) l.toLanguageTag() else "${l.language}-${l.language.uppercase()}"
 
+    /** Packages whose recognizer actually hears pt-BR on the phones this runs on, best first. */
+    private val preferredPackages = listOf(
+        "com.google.android.googlequicksearchbox", "com.google.android.as",
+        "com.samsung.android.bixby.agent", "com.samsung.android.app.sbrowser",
+    )
+
     /**
-     * The recognizer to listen with: pick an external recognition service explicitly
-     * (Google first, then Samsung) instead of trusting the system default, which on
-     * some phones hears nothing (no on-device recognition or no pt-BR data for it).
+     * Every recognizer worth trying, in order: preferred external services, then the
+     * on-device recognizer (API 31+, represented by a null component), then any other
+     * external service. Our own package is always excluded — Eliane declares a
+     * RecognitionService that forwards to an external one, so picking ourselves (which
+     * the bare system default does once she is the default assistant) recurses forever
+     * and hears nothing. Non-exported or disabled services are skipped: creating a
+     * recognizer for one fails or never answers.
      */
-    fun recognizerComponent(ctx: Context): ComponentName? {
+    fun recognizerCandidates(ctx: Context): List<ComponentName?> {
         val services = runCatching {
             ctx.packageManager.queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
         }.getOrNull().orEmpty().mapNotNull { it.serviceInfo }
-            .filter { it.packageName != ctx.packageName }
-        val preferred = listOf(
-            "com.google.android.googlequicksearchbox", "com.google.android.as",
-            "com.samsung.android.bixby.agent", "com.samsung.android.app.sbrowser",
-        )
-        val pick = preferred.firstNotNullOfOrNull { pkg -> services.firstOrNull { it.packageName == pkg } }
-            ?: services.firstOrNull()
-        return pick?.let { ComponentName(it.packageName, it.name) }
+            .filter { it.packageName != ctx.packageName && it.exported && it.enabled &&
+                runCatching { it.applicationInfo.enabled }.getOrDefault(true) }
+            .map { ComponentName(it.packageName, it.name) }
+            .distinct()
+        val preferred = preferredPackages.flatMap { pkg -> services.filter { it.packageName == pkg } }
+        val rest = services.filter { it.packageName !in preferredPackages }
+        val onDevice: List<ComponentName?> =
+            if (android.os.Build.VERSION.SDK_INT >= 31 &&
+                runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx) }.getOrDefault(false)
+            ) listOf(null) else emptyList()
+        return preferred + onDevice + rest
     }
 
-    fun createRecognizer(ctx: Context): SpeechRecognizer? =
-        recognizerComponent(ctx)?.let { runCatching { SpeechRecognizer.createSpeechRecognizer(ctx, it) }.getOrNull() }
-            ?: if (SpeechRecognizer.isRecognitionAvailable(ctx)) runCatching { SpeechRecognizer.createSpeechRecognizer(ctx) }.getOrNull() else null
+    /**
+     * Create the first recognizer in [recognizerCandidates] order that is not in [skip]
+     * and whose creation does not throw. Returns it with its component (null component =
+     * the on-device recognizer). There is deliberately NO bare-default fallback:
+     * `createSpeechRecognizer(ctx)` resolves to Eliane's own forwarding service when she
+     * is the default assistant. Callers advance by adding the returned component to
+     * their skip set and calling again. Main thread only, like SpeechRecognizer itself.
+     */
+    fun createRecognizer(ctx: Context, skip: Set<ComponentName?> = emptySet()): Pair<SpeechRecognizer, ComponentName?>? {
+        for (candidate in recognizerCandidates(ctx)) {
+            if (candidate in skip) continue
+            val rec = if (candidate == null) {
+                if (android.os.Build.VERSION.SDK_INT >= 31)
+                    runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(ctx) }.getOrNull()
+                else null
+            } else runCatching { SpeechRecognizer.createSpeechRecognizer(ctx, candidate) }.getOrNull()
+            if (rec != null) return rec to candidate
+        }
+        return null
+    }
 
-    fun recognizerName(ctx: Context): String =
-        recognizerComponent(ctx)?.packageName ?: if (SpeechRecognizer.isRecognitionAvailable(ctx)) "padrão do sistema" else "indisponível"
+    /** First external candidate, for callers that only need a component. Never our own package. */
+    fun recognizerComponent(ctx: Context): ComponentName? =
+        recognizerCandidates(ctx).firstOrNull { it != null }
+
+    /** Diagnostic label for the recognizer actually in use. */
+    fun componentLabel(component: ComponentName?): String =
+        component?.flattenToShortString() ?: "no aparelho (on-device)"
+
+    fun recognizerName(ctx: Context): String {
+        val candidates = recognizerCandidates(ctx)
+        return if (candidates.isEmpty()) "indisponível" else componentLabel(candidates.first())
+    }
+
+    /** Errors that mean this candidate will not work; callers move to the next candidate
+     *  instead of retrying it. 12/13 = language unsupported / not available for download:
+     *  callers first retry once in pt-BR when the current tag differs, then advance. */
+    fun isCandidateFatal(error: Int): Boolean =
+        error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_SERVER ||
+            error == 11 || error == 12 || error == 13
 
     fun errorName(error: Int): String = when (error) {
         SpeechRecognizer.ERROR_AUDIO -> "áudio"
@@ -83,22 +130,25 @@ object Speech {
         else -> "erro $error"
     }
 
-    fun recognizerIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+    fun recognizerIntent(preferOffline: Boolean = false, lang: String = tag()): Intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag())
-        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag())
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
         // don't cut the phrase at the first short pause (default endpointing is eager and
         // chopped sentences mid-way); recognizers that ignore these extras keep their defaults
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 500L)
         .apply {
+            // the on-device tier only has downloaded language data: ask it to stay offline
+            if (preferOffline) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             // Android 14+: the recognizer may follow the speaker between their language and English
             if (android.os.Build.VERSION.SDK_INT >= 34) {
                 putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
                 putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
-                putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, arrayListOf(tag(), "en-US").distinct().let { ArrayList(it) })
+                putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, arrayListOf(lang, "en-US").distinct().let { ArrayList(it) })
             }
         }
 
