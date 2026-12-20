@@ -143,6 +143,8 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             // winter and the mascot's habits live under Appearance.
             // Tudo numa tela só, para facilitar: conexão, servidor, voz e GitHub em seções,
             // sem precisar caçar em telas separadas. As telas antigas continuam existindo.
+            app.ocmobile.ui.components.SectionLabel("Conectar com a Muse")
+            MuseSettingsCard()
             app.ocmobile.ui.components.SectionLabel("Conexão — OpenRouter")
             OpenRouterSettingsCard(nav)
             app.ocmobile.ui.components.SectionLabel("Servidor local")
@@ -603,6 +605,121 @@ private fun ElevenLabsSection() {
     }
 }
 
+
+
+/** Conectar com a Muse de quem instalou o app: cada usuário liga a Eliane dele com a Muse
+ *  dele. Token e endereço são gerados neste aparelho e ele passa os dois para a Muse dele;
+ *  nenhuma conta ou credencial vem embutida. A Muse dele consulta a fila de pedidos pela rede
+ *  privada (Tailscale), executa e devolve o resultado, que a Eliane mostra e fala. */
+@Composable
+private fun MuseSettingsCard() {
+    val c = Oc.c
+    val prefs = Graph.prefs
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    var on by remember { mutableStateOf(prefs.museOn) }
+    var token by remember { mutableStateOf(app.ocmobile.data.MuseBridge.token()) }
+    var pedido by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    // relê a fila quando um pedido/resultado muda (version) e o estado do servidor
+    val version = app.ocmobile.data.MuseBridge.version
+    val running = app.ocmobile.data.MuseBridge.running
+    val lastAccess = app.ocmobile.data.MuseBridge.lastAccess
+    val pedidos = remember(version) { app.ocmobile.data.MuseBridge.pedidos() }
+    val pendentes = pedidos.count { it.status == "pendente" }
+    val addresses = remember(on, running) { app.ocmobile.data.MuseBridge.addresses() }
+    val tailscale = addresses.firstOrNull { it.startsWith("100.") }
+
+    fun copy(text: String, what: String) {
+        clip.setText(androidx.compose.ui.text.AnnotatedString(text))
+        note = "$what copiado. Cole no chat da sua Muse."
+    }
+
+    SettingsGroup {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Txt(
+                "Conecte esta Eliane com a sua Muse. Aperte para conectar, passe o endereço e o token abaixo para a sua Muse no chat dela, e ela acessa este app pela rede privada (Tailscale): consulta os pedidos que você deixar aqui ou por voz (\u201cpede para a Muse…\u201d), executa e devolve o resultado, que a Eliane mostra e fala.",
+                size = 15.sp, color = c.textDim, lineHeight = 21.sp, raw = true,
+            )
+            Spacer(Modifier.height(10.dp))
+            Txt(
+                "Pedidos são recados: enviar mensagem em seu nome, gastar ou apagar algo continua exigindo a sua aprovação no chat da sua Muse. Nenhuma chave sua (OpenRouter, ElevenLabs, GitHub) é exposta por esta conexão.",
+                size = 13.sp, color = c.textDim, lineHeight = 19.sp, raw = true,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Txt(if (on) "Conectado com a sua Muse" else "Conectar com a sua Muse", size = 16.sp, raw = true)
+                    Txt(
+                        when {
+                            on && running -> "Ouvindo na porta ${app.ocmobile.data.MuseBridge.PORT}" +
+                                if (lastAccess > 0) " · último acesso da sua Muse há pouco" else " · aguardando a sua Muse acessar"
+                            on -> "Ligando…"
+                            else -> "Desligado: ninguém acessa este app"
+                        },
+                        size = 14.sp, color = if (on && running) c.ok else c.textDim, raw = true,
+                    )
+                }
+                OcSwitch(on) { v ->
+                    on = v; prefs.museOn = v
+                    app.ocmobile.data.MuseBridge.sync()
+                    note = if (v) "Conexão ligada. Passe o endereço e o token para a sua Muse." else "Conexão desligada."
+                }
+            }
+            if (app.ocmobile.data.MuseBridge.error.isNotBlank())
+                Txt(app.ocmobile.data.MuseBridge.error, size = 14.sp, color = c.danger, modifier = Modifier.padding(top = 8.dp), raw = true)
+            Spacer(Modifier.height(14.dp))
+            Txt("Endereço deste celular (Tailscale)", size = 14.sp, color = c.textDim, raw = true)
+            Txt(
+                tailscale ?: "Tailscale não detectado neste celular. Instale o Tailscale, entre na sua conta e volte aqui." +
+                    if (addresses.isNotEmpty()) " Endereços locais: " + addresses.joinToString(", ") else "",
+                size = 15.sp, modifier = Modifier.padding(top = 4.dp), raw = true,
+            )
+            if (tailscale != null) {
+                Spacer(Modifier.height(8.dp))
+                app.ocmobile.ui.components.SmallButton("Copiar endereço", { copy(tailscale, "Endereço") })
+            }
+            Spacer(Modifier.height(14.dp))
+            Txt("Token (só deste aparelho)", size = 14.sp, color = c.textDim, raw = true)
+            Txt(token, size = 14.sp, modifier = Modifier.padding(top = 4.dp), raw = true)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                app.ocmobile.ui.components.SmallButton("Copiar token", { copy(token, "Token") })
+                app.ocmobile.ui.components.SmallButton("Gerar novo token", {
+                    token = app.ocmobile.data.MuseBridge.regenerateToken()
+                    note = "Token novo gerado. O antigo parou de valer: passe este para a sua Muse."
+                })
+            }
+            Spacer(Modifier.height(16.dp))
+            OcTextField(pedido, { pedido = it }, placeholder = "Pedido para a sua Muse…", singleLine = false, minLines = 2)
+            Spacer(Modifier.height(10.dp))
+            Pill("Enviar pedido para a minha Muse", {
+                val t = pedido.trim()
+                if (t.isNotBlank()) {
+                    if (!on) { on = true; prefs.museOn = true; app.ocmobile.data.MuseBridge.sync() }
+                    app.ocmobile.data.MuseBridge.addPedido(t, "configurações")
+                    pedido = ""
+                    note = "Pedido na fila. Quando a sua Muse consultar, ela executa e o resultado aparece aqui e na voz."
+                }
+            }, enabled = pedido.isNotBlank(), modifier = Modifier.fillMaxWidth())
+            if (note.isNotBlank()) Txt(note, size = 14.sp, color = c.ok, modifier = Modifier.padding(top = 10.dp), lineHeight = 19.sp, raw = true)
+            if (pedidos.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Txt("Pedidos ($pendentes aguardando)", size = 15.sp, raw = true)
+                pedidos.takeLast(5).reversed().forEach { p ->
+                    Spacer(Modifier.height(10.dp))
+                    Txt("• " + p.texto, size = 14.sp, lineHeight = 19.sp, raw = true)
+                    Txt(
+                        when {
+                            p.resultado.isNotBlank() -> "Sua Muse: " + p.resultado
+                            p.status == "pendente" -> "Aguardando a sua Muse consultar…"
+                            else -> p.status
+                        },
+                        size = 13.sp, color = c.textDim, lineHeight = 18.sp, modifier = Modifier.padding(start = 12.dp, top = 2.dp), raw = true,
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** OpenRouter direto, na própria tela de configuração: abrir o site, adicionar/validar a
  *  API key, modo direto e modelo — sem sair daqui. A conversa direta continua na tela dela. */
