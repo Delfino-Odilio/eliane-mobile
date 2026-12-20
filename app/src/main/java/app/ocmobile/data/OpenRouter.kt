@@ -27,7 +27,9 @@ object OpenRouter {
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).build()
 
     /** Direct mode is on and a key is saved: chat/voice go to OpenRouter, not the local server. */
-    val enabled: Boolean get() = Graph.prefs.aiMode == "openrouter" && Graph.prefs.openRouterKey.isNotBlank()
+    val enabled: Boolean get() = Graph.prefs.aiMode == "openrouter" && connected
+    /** A key is saved: the online provider is connected, whichever brain is picked right now. */
+    val connected: Boolean get() = Graph.prefs.openRouterKey.isNotBlank()
     val model: String get() = Graph.prefs.openRouterModel.ifBlank { "openrouter/free" }
     val modelName: String get() = Graph.prefs.openRouterModelName.ifBlank { model }
 

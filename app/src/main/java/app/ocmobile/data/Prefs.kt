@@ -265,6 +265,9 @@ class Prefs(ctx: Context) {
     var openRouterHistory by str("openrouter_history", "")
     /** Hybrid brains: on a device/offline task the local brain and OpenRouter race; fastest visible reply wins. */
     var hybridRace by bool("hybrid_race", true)
+    /** Brain picked in the chat's top button: "auto" (two brains), "local" (phone first, online
+     *  takes over if it is slow) or "online" (OpenRouter provider). */
+    var brainMode by str("brain_mode", "auto")
     /** Which brain generated each reply, JSON {messageId: label}, shown under the reply. */
     var brainOrigins by str("brain_origins", "")
 

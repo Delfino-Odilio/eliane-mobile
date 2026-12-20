@@ -256,6 +256,8 @@ private fun UsagePanel(chat: Chat?, nav: Nav, onDismiss: () -> Unit) {
                     .padding(if (look == "cards") 0.dp else 18.dp),
                 verticalArrangement = Arrangement.spacedBy(if (look == "cards") 8.dp else 0.dp),
             ) {
+                Section(look) { BrainSection(nav, onDismiss) }
+                if (look != "cards") Divider(look)
                 Section(look) {
                     // header
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -483,4 +485,79 @@ private fun ChatStats(ctx: ContextInfo?) {
             if (ctx != null && ctx.yours > 0) { Spacer(Modifier.height(8.dp)); Label("${ctx.yours} from you, ${ctx.messages - ctx.yours} from OpenCode", size = 12.sp, color = c.textDim) }
         }
     }
+}
+
+/**
+ * Brain switcher in the chat's top button (the token ring): IA local x provedor online,
+ * each showing connected or not. Picking local reconnects/starts the phone server; the
+ * OpenRouter row opens the connection screen when there is no key yet.
+ */
+@Composable
+private fun BrainSection(nav: Nav, onDismiss: () -> Unit) {
+    val c = Oc.c
+    var mode by remember { mutableStateOf(Graph.prefs.brainMode) }
+    val rt by Graph.runtime.state.collectAsState()
+    val localOn = rt is app.ocmobile.runtime.RuntimeState.Running
+    val localStatus = when (rt) {
+        is app.ocmobile.runtime.RuntimeState.Running -> "Conectada · servidor local rodando no aparelho"
+        is app.ocmobile.runtime.RuntimeState.Starting -> "Conectando… servidor local iniciando"
+        is app.ocmobile.runtime.RuntimeState.Installing -> "Instalando o ambiente local…"
+        is app.ocmobile.runtime.RuntimeState.Crashed -> "Desconectada · caiu, toque para reconectar"
+        is app.ocmobile.runtime.RuntimeState.NotInstalled -> "Não instalada neste aparelho"
+        else -> "Desconectada · toque para conectar"
+    }
+    val onlineOn = app.ocmobile.data.OpenRouter.connected
+    fun pick(m: String) {
+        mode = m; Graph.prefs.brainMode = m
+        when (m) {
+            "local" -> { Graph.prefs.aiMode = "local"; runCatching { Graph.runtime.startServer() } }
+            "online" -> Graph.prefs.aiMode = "openrouter"
+            else -> if (onlineOn) Graph.prefs.aiMode = "openrouter"
+        }
+    }
+    Txt("Cérebro da Eliane", size = 18.sp, weight = FontWeight.SemiBold, raw = true)
+    Spacer(Modifier.height(4.dp))
+    Txt("Se a IA local demorar, o provedor online responde e ela tenta reconectar a local.", size = 13.sp, color = c.textDim, raw = true)
+    Spacer(Modifier.height(10.dp))
+    BrainRow("Automático", "Dois cérebros, uma resposta: a mais rápida vence", mode == "auto", null) { pick("auto") }
+    BrainRow("IA local", localStatus, mode == "local", localOn) { pick("local") }
+    BrainRow(
+        "Provedor online · OpenRouter",
+        if (onlineOn) "Conectado · ${app.ocmobile.data.OpenRouter.modelName}" else "Não conectado · toque para conectar",
+        mode == "online", onlineOn,
+    ) { if (onlineOn) pick("online") else { onDismiss(); nav.push(Route.OpenRouter) } }
+    Spacer(Modifier.height(6.dp))
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surfaceHigh.copy(alpha = 0.7f))
+            .border(1.dp, c.border, RoundedCornerShape(14.dp))
+            .tap { onDismiss(); nav.push(Route.OpenRouter) }.padding(horizontal = 14.dp, vertical = 12.dp),
+    ) {
+        Txt(
+            if (onlineOn) "Abrir conexão OpenRouter (chave e modelo)" else "Conectar na OpenRouter",
+            size = 15.sp, weight = FontWeight.Medium, raw = true,
+        )
+    }
+}
+
+@Composable
+private fun BrainRow(title: String, status: String, selected: Boolean, connected: Boolean?, onClick: () -> Unit) {
+    val c = Oc.c
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(if (selected) c.accent.copy(alpha = 0.14f) else Color.Transparent)
+            .border(1.dp, if (selected) c.accent.copy(alpha = 0.55f) else c.border, RoundedCornerShape(14.dp))
+            .tap(onClick = onClick).padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (connected != null) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(if (connected) Color(0xFF3FA796) else c.textDim.copy(alpha = 0.45f)))
+            Spacer(Modifier.width(10.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Txt(title, size = 15.sp, weight = FontWeight.Medium, raw = true)
+            Txt(status, size = 13.sp, color = c.textDim, raw = true)
+        }
+        if (selected) Txt("✓", size = 17.sp, color = c.accent, weight = FontWeight.SemiBold, raw = true)
+    }
+    Spacer(Modifier.height(8.dp))
 }

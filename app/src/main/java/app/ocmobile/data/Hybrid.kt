@@ -12,6 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -106,10 +107,13 @@ object Hybrid {
         sessionId: String? = null,
         onDelta: (String, String) -> Unit = { _, _ -> },
     ): Reply {
-        val online = OpenRouter.enabled
+        val online = OpenRouter.connected
         val device = isDeviceTask(text)
         val localRunning = Graph.runtime.state.value is RuntimeState.Running
-        val race = online && Graph.prefs.hybridRace && (device || localRunning)
+        val mode = Graph.prefs.brainMode
+        // IA local picked in the chat's top button: local first, online takes over if it is slow
+        if (mode == "local" && online) return localFirstAsk(ctx, text, history, sessionId, onDelta)
+        val race = online && mode != "online" && Graph.prefs.hybridRace && (device || localRunning)
 
         if (!online) return localAsk(ctx, text, sessionId, onDelta)
         if (!race) {
@@ -125,6 +129,74 @@ object Hybrid {
             }
         }
         return raceAsk(ctx, text, history, sessionId, onDelta)
+    }
+
+    /** How long the local brain gets to show a first visible answer before online takes over. */
+    private const val LOCAL_FIRST_TIMEOUT_MS = 25_000L
+
+    /**
+     * IA local picked: the phone brain answers first. If it shows nothing within
+     * [LOCAL_FIRST_TIMEOUT_MS] (still starting, stuck, crashed), the online provider answers
+     * instead — one reply only, the local turn is aborted so it can't answer twice — and the
+     * local server is reconnected in the background for the next message.
+     */
+    private suspend fun localFirstAsk(
+        ctx: Context,
+        text: String,
+        history: List<Pair<String, String>>,
+        sessionId: String?,
+        onDelta: (String, String) -> Unit,
+    ): Reply = coroutineScope {
+        val visible = CompletableDeferred<Unit>()
+        var localSession: String? = sessionId
+        val localJob = async {
+            localAsk(
+                ctx, text, sessionId,
+                onDelta = onDelta,
+                onVisible = { visible.complete(Unit) },
+                onSession = { localSession = it },
+            )
+        }
+        val showed = withTimeoutOrNull(LOCAL_FIRST_TIMEOUT_MS) { visible.await() } != null || localJob.isCompleted
+        if (showed) {
+            try {
+                return@coroutineScope localJob.await()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // local showed something then died: online finishes the turn, local reconnects
+                reconnectLocal()
+                val reply = OpenRouter.chat(history + ("user" to text)) { onDelta(it, onlineLabel) }
+                return@coroutineScope Reply(reply, onlineLabel, localSession)
+            }
+        }
+        // too slow: block the local turn (no duplicate reply), online answers now
+        localSession?.let { sid -> runCatching { Graph.chats.stop(sid) } }
+        localJob.cancel()
+        reconnectLocal()
+        try {
+            val reply = OpenRouter.chat(history + ("user" to text)) { onDelta(it, onlineLabel) }
+            Reply(reply, onlineLabel, localSession)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // online also failed (offline?): give the local brain a fresh, patient try
+            localAsk(ctx, text, localSession, onDelta)
+        }
+    }
+
+    /** Brings the local server back in the background after a timeout/failure, for next time. */
+    private fun reconnectLocal() {
+        if (Graph.devices.isRemote) return
+        Graph.scope.launch {
+            repeat(3) {
+                if (Graph.runtime.state.value is RuntimeState.Running) return@launch
+                runCatching { Graph.runtime.startServer() }
+                val up = withTimeoutOrNull(60_000) {
+                    Graph.runtime.state.first { it is RuntimeState.Running }
+                } != null
+                if (up) return@launch
+                delay(5_000)
+            }
+        }
     }
 
     /** Both brains at once: first visible answer wins, the other is cancelled/blocked. */

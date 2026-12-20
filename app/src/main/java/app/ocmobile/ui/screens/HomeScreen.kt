@@ -162,7 +162,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
         // winter: snow falls behind the greeting and settles into a drift right over the input
         var heroRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
         if (!ghost) app.ocmobile.ui.components.SnowField(Modifier.matchParentSize().graphicsLayer { alpha = 1f - prog.value * 1.6f }) { heroRect }
-        if (!code && !ghost && app.ocmobile.data.OpenRouter.enabled && (unified.isNotEmpty() || sending)) {
+        if (!code && !ghost && app.ocmobile.data.OpenRouter.connected && (unified.isNotEmpty() || sending)) {
             val listState = rememberLazyListState()
             androidx.compose.runtime.LaunchedEffect(unified.size, unifiedStreaming) {
                 val last = unified.size + if (sending) 1 else 0
@@ -205,7 +205,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             }
         }
         // centered while it fits; on a short screen (large text, split screen, landscape) it scrolls instead of running under the top bar
-        if (code || ghost || !app.ocmobile.data.OpenRouter.enabled || (unified.isEmpty() && !sending))
+        if (code || ghost || !app.ocmobile.data.OpenRouter.connected || (unified.isEmpty() && !sending))
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val fitH = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).graphicsLayer { alpha = 1f - prog.value * 1.6f; translationY = -prog.value * 40f }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -276,7 +276,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     // OpenRouter connected: she answers HERE in the current chat, no new screen.
                     // Normal question: online brain, local server stopped. Device/offline task:
                     // both brains race, fastest visible reply wins, the other is cancelled.
-                    if (!code && !ghost && atts.isEmpty() && app.ocmobile.data.OpenRouter.enabled) {
+                    if (!code && !ghost && atts.isEmpty() && app.ocmobile.data.OpenRouter.connected) {
                         state.clear(); sending = true; unifiedStreaming = ""; unifiedSource = ""
                         val history = unified.map { it.first to it.second }
                         unified.add(Triple("user", text, "")); saveUnified()

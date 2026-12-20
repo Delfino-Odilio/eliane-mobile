@@ -746,7 +746,7 @@ private fun OpenRouterSettingsCard(nav: Nav) {
             try {
                 val label = app.ocmobile.data.OpenRouter.validate(k)
                 prefs.openRouterKey = k; key = k
-                prefs.aiMode = "openrouter"; direct = true
+                prefs.aiMode = "openrouter"; prefs.brainMode = "auto"; direct = true
                 prefs.signedIn = "openrouter"; prefs.loginSeen = true
                 runCatching { Graph.runtime.stopServer() }
                 status = "$label. Conectado: a Eliane responde no chat atual e na voz pelo cérebro online, servidor local parado."
@@ -777,7 +777,7 @@ private fun OpenRouterSettingsCard(nav: Nav) {
         }
         SettingsRow("Cérebro online (OpenRouter)", subtitle = "Desligado: só o cérebro local no celular", icon = Ic.Key, trailing = {
             OcSwitch(direct) { on ->
-                direct = on; prefs.aiMode = if (on) "openrouter" else "local"
+                direct = on; prefs.aiMode = if (on) "openrouter" else "local"; prefs.brainMode = if (on) "auto" else "local"
                 if (on && prefs.openRouterKey.isNotBlank()) runCatching { Graph.runtime.stopServer() }
             }
         })

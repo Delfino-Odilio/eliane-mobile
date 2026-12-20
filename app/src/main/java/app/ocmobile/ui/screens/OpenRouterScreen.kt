@@ -86,7 +86,7 @@ fun OpenRouterScreen(nav: Nav) {
             try {
                 val label = OpenRouter.validate(k)
                 prefs.openRouterKey = k; key = k
-                prefs.aiMode = "openrouter"; direct = true
+                prefs.aiMode = "openrouter"; prefs.brainMode = "auto"; direct = true
                 prefs.signedIn = "openrouter"; prefs.loginSeen = true
                 // online brain takes over the current chat: the local server stops
                 runCatching { Graph.runtime.stopServer() }
@@ -147,7 +147,7 @@ fun OpenRouterScreen(nav: Nav) {
                     Txt("Desligado: só o cérebro local (OpenCode no celular).", size = 13.sp, color = c.textDim, raw = true)
                 }
                 OcSwitch(direct) { on ->
-                    direct = on; prefs.aiMode = if (on) "openrouter" else "local"
+                    direct = on; prefs.aiMode = if (on) "openrouter" else "local"; prefs.brainMode = if (on) "auto" else "local"
                     if (on && prefs.openRouterKey.isNotBlank()) runCatching { Graph.runtime.stopServer() }
                 }
             }
