@@ -215,7 +215,8 @@ class RuntimeController(
                 val deadline = System.currentTimeMillis() + 120_000
                 while (isActive && p.isAlive && System.currentTimeMillis() < deadline && version == null) {
                     val t0 = System.currentTimeMillis()
-                    version = try { api.healthVersionOrThrow() } catch (e: Exception) { android.util.Log.d("ocm-health", "err ${e.javaClass.simpleName} ${e.message}"); logLine("health: ${e.javaClass.simpleName} ${e.message}"); null }
+                    // no logLine here: this polls every 250 ms while starting and each line churns the log UI
+                    version = try { api.healthVersionOrThrow() } catch (e: Exception) { android.util.Log.d("ocm-health", "err ${e.javaClass.simpleName} ${e.message}"); null }
                     android.util.Log.d("ocm-health", "version=$version in ${System.currentTimeMillis() - t0}ms")
                     if (version == null) delay(250)
                 }
@@ -230,8 +231,10 @@ class RuntimeController(
                     while (isActive && p.isAlive) {
                         delay(15_000)
                         val ok = runCatching { kotlinx.coroutines.withTimeout(12_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess
-                        bad = if (ok) 0 else bad + 1
-                        if (bad >= 3) { logLine("Server stopped answering — restarting"); kill(p); break } // i18n-ignore
+                        // a server deep in a reply answers health slowly on a modest phone: never kill it
+                        // mid-reply (that read as "the server stops by itself"); only a silent, idle one is hung
+                        bad = if (ok || Graph.chats.statuses.value.isNotEmpty()) 0 else bad + 1
+                        if (bad >= 4) { logLine("Server stopped answering — restarting"); kill(p); break } // i18n-ignore
                     }
                 }
                 runInterruptible { p.waitFor() }
