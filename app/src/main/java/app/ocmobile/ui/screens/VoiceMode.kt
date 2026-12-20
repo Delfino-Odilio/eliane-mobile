@@ -103,7 +103,13 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; if (!it) caption = "Microphone access is needed to talk" }
 
-    val recognizer = remember { if (SpeechRecognizer.isRecognitionAvailable(ctx)) SpeechRecognizer.createSpeechRecognizer(ctx) else null }
+    // never the system default here: with Eliane as default assistant that can be our own
+    // recognition service, which hears nothing on phones without on-device recognition
+    val recognizer = remember { app.ocmobile.data.Speech.createRecognizer(ctx) }
+    val recognizerName = remember { app.ocmobile.data.Speech.recognizerName(ctx) }
+    var lastError by remember { mutableStateOf("") }
+    var ttsState by remember { mutableStateOf("iniciando") }
+    var greeted by remember { mutableStateOf(false) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
     var pendingSpeech by remember { mutableStateOf<String?>(null) }
@@ -122,7 +128,19 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
         val t = tts
         if (!speaker || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
         // TTS engine still starting: hold the reply instead of speaking into the void (no callback ever came back)
-        if (t == null || !ttsReady) { pendingSpeech = text; talk = Talk.Speaking; return }
+        if (t == null || !ttsReady) {
+            pendingSpeech = text; talk = Talk.Speaking
+            // a TTS engine that never finishes starting used to freeze the screen on Speaking
+            scope.launch {
+                delay(8_000)
+                if (!disposed && !ttsReady && pendingSpeech == text) {
+                    pendingSpeech = null; ttsState = "não iniciou"
+                    caption = "O motor de voz do Android não iniciou. Confira em Configurações do Android → Saída de texto para voz."
+                    talk = Talk.Idle; listenNext()
+                }
+            }
+            return
+        }
         val clean = text.replace(Regex("```[\\s\\S]*?```"), " code omitted. ").replace(Regex("[`*#>_|\\[\\]]"), "").replace(Regex("\\((/|https?://)[^)]*\\)"), "").take(2500) // i18n-ignore
         // the mascot speaks only a touch higher: raising the pitch more made any voice sound synthetic
         app.ocmobile.data.Speech.applyVoice(t, clean, pitch = if (cloud) 1.06f else 1f)
@@ -189,6 +207,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             override fun onEndOfSpeech() { level = 0f }
             override fun onError(error: Int) {
                 level = 0f; listening = false
+                lastError = app.ocmobile.data.Speech.errorName(error)
                 if (talk != Talk.Listening || disposed) return
                 if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                     granted = false; caption = "Microphone access is needed to talk"; talk = Talk.Idle; return
@@ -202,7 +221,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                 if (transient && recErrors < 12) {
                     recErrors++
                     scope.launch { delay(300L + recErrors * 150L); if (talk == Talk.Listening) listen() }
-                } else talk = Talk.Idle
+                } else { talk = Talk.Idle; caption = "Não consegui ouvir (${app.ocmobile.data.Speech.errorName(error)}). Toque na tela para tentar de novo." }
             }
             override fun onResults(results: Bundle?) {
                 level = 0f; recErrors = 0; listening = false
@@ -253,7 +272,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
         tts = TextToSpeech(ctx.applicationContext) { st ->
             if (disposed) { tts?.shutdown(); return@TextToSpeech }
             if (st == TextToSpeech.SUCCESS) {
-                ttsReady = true
+                ttsReady = true; ttsState = "pronta"
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     // only the current reply's last piece hands the mic back; callbacks from an
                     // interrupted/flushed reply used to restart listening a second time
@@ -267,8 +286,13 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                     override fun onError(id: String?, errorCode: Int) = finished(id)
                     override fun onStop(id: String?, interrupted: Boolean) = finished(id)
                 })
-                pendingSpeech?.let { pendingSpeech = null; speak(it) }
-            } else { talk = Talk.Idle; listenNext() }
+                val pending = pendingSpeech; pendingSpeech = null
+                if (pending != null) speak(pending)
+                else if (!greeted) {
+                    // a short greeting proves the voice works and hands the mic over right after
+                    greeted = true; recognizer?.cancel(); listening = false; speak("Pode falar.")
+                }
+            } else { ttsState = "erro ao iniciar"; caption = "O motor de voz do Android não iniciou. Confira em Configurações do Android → Saída de texto para voz."; talk = Talk.Idle; listenNext() }
         }
         onDispose {
             disposed = true; speechGen++; pendingSpeech = null
@@ -289,7 +313,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                 VoiceOrb(talk, level, resting, Modifier.size(260.dp).tap(scale = 0.97f) {
                     when (talk) {
                         Talk.Speaking -> { speechGen++; pendingSpeech = null; tts?.stop(); talk = Talk.Idle; listenSoon() } // interrupt, like in Claude
-                        Talk.Idle -> listen()
+                        Talk.Idle -> { recErrors = 0; lastError = ""; listen() }
                         Talk.Listening -> recognizer?.stopListening()
                         Talk.Thinking -> {}
                     }
@@ -310,6 +334,12 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                 Box(Modifier.height(96.dp).padding(horizontal = 32.dp), contentAlignment = Alignment.TopCenter) {
                     Txt(caption.takeLast(240), size = 16.sp, color = c.textDim, lineHeight = 22.sp, maxLines = 4, align = TextAlign.Center)
                 }
+                Txt(
+                    "Mic: ${if (granted) "ok" else "negado"} · Ouvido: $recognizerName · Voz: $ttsState" +
+                        if (lastError.isNotBlank()) " · Último erro: $lastError" else "",
+                    size = 11.sp, color = c.textDim, align = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                )
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     RoundBtn(if (speaker) Ic.Volume else Ic.VolumeOff, false) {
