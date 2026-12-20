@@ -141,46 +141,14 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
 
             // Like in Claude: three short groups, the rest on nested screens. Fonts, sizes, the side menu,
             // winter and the mascot's habits live under Appearance.
-            app.ocmobile.ui.components.SectionLabel("Account")
-            SettingsGroup(Modifier.riseIn(2)) {
-                SettingsRow("OpenRouter", subtitle = if (app.ocmobile.data.OpenRouter.enabled) "Direto, sem servidor local · " + app.ocmobile.data.OpenRouter.modelName else "Crie a chave no site e cole aqui, sem servidor local", icon = Ic.Key, onClick = { nav.push(Route.OpenRouter) })
-                SettingsRow("Profile", icon = Ic.User, onClick = { nav.push(Route.Profile) })
-                SettingsRow("Usage", subtitle = "Limits and billing", icon = Ic.Chart, onClick = { nav.push(Route.Usage) })
-                SettingsRow("GitHub", subtitle = if (app.ocmobile.data.GitHub.signedIn) "@" + prefs.githubLogin else "Let OpenCode work with your repos", icon = Ic.GitHub, onClick = { nav.push(Route.GitHub) })
-            }
-            app.ocmobile.ui.components.SectionLabel("App")
-            SettingsGroup(Modifier.riseIn(3)) {
-                SettingsRow("Capabilities", subtitle = listOfNotNull(app.ocmobile.data.I18n.t("Memory").takeIf { prefs.memoryEnabled }, modelLabel.takeIf { it.isNotBlank() }).joinToString(", "), icon = Ic.Sliders, onClick = { nav.push(Route.Capabilities) })
-                SettingsRow("Permissions", subtitle = mapOf("ask" to "Ask", "edits" to "Auto-edit", "auto" to "Auto")[prefs.permissionMode], icon = Ic.Shield, onClick = { nav.push(Route.PermissionsCfg) })
-                SettingsRow("Phone tools", subtitle = if (prefs.phoneTools) "OpenCode can act on this phone" else "Off", icon = Ic.Phone, onClick = { nav.push(Route.PhoneTools) })
-                SettingsRow("Connectors", subtitle = "MCP servers", icon = Ic.Puzzle, onClick = { nav.push(Route.Connectors) })
-                SettingsRow("OpenCode", subtitle = serverText, icon = Ic.Terminal, onClick = { nav.push(Route.OcSettings) })
-                if (Graph.paths.localSupported && !Graph.devices.isRemote) SettingsRow("Storage", subtitle = "What takes space, and clearing it", icon = Ic.Drive, onClick = { nav.push(Route.Storage) })
-                // the language opens in its own small window: three choices, the current one ticked
-                var lang by remember { mutableStateOf(prefs.language) }
-                var langOpen by remember { mutableStateOf(false) }
-                val langName = mapOf("system" to "System", "en" to "English", "ru" to "Русский", "pt" to "Português (Brasil)", "id" to "Bahasa Indonesia", "zh" to "简体中文")
-                SettingsRow("Language", icon = Ic.Globe, trailing = { Txt(langName[lang] ?: "System", size = 16.sp, color = c.textDim) }, chevron = true, onClick = { langOpen = true })
-                if (langOpen) app.ocmobile.ui.components.PickerFrame("Language", { langOpen = false }, skipHalf = false) {
-                    langName.forEach { (id, name) ->
-                        app.ocmobile.ui.components.PickRow(name, { lang = id; prefs.language = id; app.ocmobile.data.I18n.lang = id; langOpen = false },
-                            selected = lang == id, subtitle = if (id == "system") "Follows the phone's language" else null)
-                    }
-                    Txt("Language of the app's own words. The agent answers in the language you write to it.", Modifier.padding(horizontal = 24.dp, vertical = 16.dp), size = 14.sp, color = c.textDim, lineHeight = 20.sp)
-                }
-                SettingsRow("Notifications", subtitle = if (prefs.liveNotify) "With progress on the lock screen" else null, icon = Ic.Bell, onClick = { dialog = "notify" })
-                SettingsRow("Vibration", subtitle = "Taps, sending, the mascot", icon = Ic.Phone, trailing = { var vib by remember { mutableStateOf(prefs.haptics) }; OcSwitch(vib) { vib = it; prefs.haptics = it } })
-                SettingsRow("Voice", subtitle = app.ocmobile.data.Speech.label(), icon = Ic.Waveform, onClick = { dialog = "ttsVoice" })
-                // Eliane as the phone's voice assistant: opens Android's default-apps
-                // settings, where she can be picked as the digital assistant app.
-                SettingsRow("Assistente de voz padrão", subtitle = "Definir a Eliane como assistente do celular: o gesto/botão de assistente abre ela ouvindo e respondendo por voz", icon = Ic.Mic, onClick = {
-                    val intents = listOf(
-                        android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS),
-                        android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
-                    )
-                    val opened = intents.any { i -> runCatching { ctx.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); true }.getOrDefault(false) }
-                    if (!opened) Graph.chats.toasts.tryEmit("Abra Configurações do Android → Apps padrão → App assistente digital e escolha a Eliane")
-                })
+            // Tudo numa tela só, para facilitar: conexão, servidor, voz e GitHub em seções,
+            // sem precisar caçar em telas separadas. As telas antigas continuam existindo.
+            app.ocmobile.ui.components.SectionLabel("Conexão — OpenRouter")
+            OpenRouterSettingsCard(nav)
+            app.ocmobile.ui.components.SectionLabel("Servidor local")
+            LocalServerSettingsCard(nav)
+            app.ocmobile.ui.components.SectionLabel("Voz")
+            SettingsGroup {
             }
             app.ocmobile.ui.components.SectionLabel("Appearance")
             SettingsGroup(Modifier.riseIn(4)) {
@@ -623,6 +591,163 @@ private fun ElevenLabsSection() {
         ChoiceRow(v.name, app.ocmobile.data.ElevenLabs.voiceId == v.id,
             subtitle = listOf(v.gender, v.language).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null },
             onClick = { prefs.elevenVoiceId = v.id; prefs.elevenVoiceName = v.name; prefs.elevenOn = true; on = true })
+    }
+}
+
+
+/** OpenRouter direto, na própria tela de configuração: abrir o site, adicionar/validar a
+ *  API key, modo direto e modelo — sem sair daqui. A conversa direta continua na tela dela. */
+@Composable
+private fun OpenRouterSettingsCard(nav: Nav) {
+    val c = Oc.c
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = Graph.prefs
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var key by remember { mutableStateOf(prefs.openRouterKey) }
+    var direct by remember { mutableStateOf(prefs.aiMode == "openrouter") }
+    var status by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var models by remember { mutableStateOf<List<app.ocmobile.data.OpenRouter.Model>>(emptyList()) }
+    var showModels by remember { mutableStateOf(false) }
+    var modelName by remember { mutableStateOf(app.ocmobile.data.OpenRouter.modelName) }
+
+    fun connect() {
+        val k = key.trim()
+        if (k.isBlank() || busy) return
+        busy = true; error = null; status = "Conferindo a chave na OpenRouter…"
+        scope.launch {
+            try {
+                val label = app.ocmobile.data.OpenRouter.validate(k)
+                prefs.openRouterKey = k; key = k
+                prefs.aiMode = "openrouter"; direct = true
+                prefs.signedIn = "openrouter"; prefs.loginSeen = true
+                status = "$label. Modo direto ligado: chat e voz falam com a OpenRouter, sem servidor local."
+            } catch (e: Exception) {
+                error = e.message ?: "Não consegui validar a chave. Confira a internet e tente de novo."
+                status = null
+            } finally { busy = false }
+        }
+    }
+
+    SettingsGroup {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Txt(
+                if (app.ocmobile.data.OpenRouter.enabled) "Conectado, direto sem servidor local · $modelName"
+                else "Crie a chave no site da OpenRouter e cole aqui. Sem servidor local, sem cair no Android 14+.",
+                size = 15.sp, color = c.textDim, lineHeight = 21.sp, raw = true,
+            )
+            Spacer(Modifier.height(14.dp))
+            Pill("Abrir openrouter.ai/keys", {
+                ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(app.ocmobile.data.OpenRouter.KEYS_URL)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }, modifier = Modifier.fillMaxWidth(), icon = Ic.External)
+            Spacer(Modifier.height(12.dp))
+            OcTextField(key, { key = it }, placeholder = "Adicionar API key (sk-or-…)", password = true, mono = true)
+            Spacer(Modifier.height(10.dp))
+            Pill(if (busy) "Conferindo…" else "Conectar e validar a chave", { connect() }, enabled = key.trim().length > 12 && !busy, modifier = Modifier.fillMaxWidth())
+            status?.let { Spacer(Modifier.height(10.dp)); Txt(it, size = 14.sp, color = c.ok, lineHeight = 19.sp, raw = true) }
+            error?.let { Spacer(Modifier.height(10.dp)); Txt(it, size = 14.sp, color = c.danger, lineHeight = 19.sp, raw = true) }
+        }
+        SettingsRow("Modo direto (OpenRouter)", subtitle = "Desligado: volta ao OpenCode local no celular", icon = Ic.Key, trailing = {
+            OcSwitch(direct) { on -> direct = on; prefs.aiMode = if (on) "openrouter" else "local" }
+        })
+        SettingsRow("Modelo", subtitle = modelName, icon = Ic.Cpu, chevron = true, onClick = {
+            showModels = !showModels
+            if (showModels && models.isEmpty()) scope.launch { models = app.ocmobile.data.OpenRouter.models() }
+        })
+        if (showModels) {
+            ChoiceRow("Modelos gratuitos (automático)", prefs.openRouterModel == "openrouter/free",
+                onClick = { prefs.openRouterModel = "openrouter/free"; prefs.openRouterModelName = "Modelos gratuitos (automático)"; modelName = prefs.openRouterModelName },
+                subtitle = "openrouter/free · a OpenRouter escolhe um modelo grátis disponível", badge = "grátis")
+            if (models.isEmpty()) Txt("Buscando modelos na OpenRouter…", Modifier.padding(horizontal = 20.dp, vertical = 10.dp), size = 14.sp, color = c.textDim, raw = true)
+            models.take(40).forEach { m ->
+                ChoiceRow(m.name, prefs.openRouterModel == m.id,
+                    onClick = { prefs.openRouterModel = m.id; prefs.openRouterModelName = m.name; modelName = m.name },
+                    subtitle = m.id, badge = if (m.free) "grátis" else null)
+            }
+            Txt("Modelos sem o selo “grátis” consomem créditos da sua conta OpenRouter.",
+                Modifier.padding(horizontal = 20.dp, vertical = 10.dp), size = 13.sp, color = c.textDim, raw = true)
+        }
+        SettingsRow("Conversa direta", subtitle = "Chat com a OpenRouter, sem servidor local", icon = Ic.Chat, onClick = { nav.push(Route.OpenRouter) })
+    }
+}
+
+/** Servidor local (OpenCode/proot) na configuração: estado, ligar/desligar e o que evita ele cair. */
+@Composable
+private fun LocalServerSettingsCard(nav: Nav) {
+    val c = Oc.c
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val prefs = Graph.prefs
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val rt by Graph.runtime.state.collectAsState()
+    val (label, color) = when (val s = rt) {
+        is RuntimeState.Running -> "Rodando, OpenCode ${s.version}" to c.ok
+        is RuntimeState.Starting -> "Iniciando…" to c.warn
+        is RuntimeState.Crashed -> "Caiu, reiniciando…" to c.danger
+        else -> "Parado" to c.textDim
+    }
+    SettingsGroup {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Txt(label, size = 17.sp, color = color, raw = true)
+            Txt("Ubuntu no celular (proot). No Android 14+ o sistema pode encerrar ele sozinho; o modo direto da OpenRouter evita isso.",
+                size = 14.sp, color = c.textDim, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp), raw = true)
+            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (rt is RuntimeState.Running || rt is RuntimeState.Starting)
+                    app.ocmobile.ui.components.SmallButton("Parar", { Graph.runtime.stopServer() }, danger = true)
+                else app.ocmobile.ui.components.SmallButton("Iniciar", { Graph.runtime.startServer() }, filled = true)
+                app.ocmobile.ui.components.SmallButton("Reiniciar", {
+                    Graph.runtime.stopServer()
+                    scope.launch { kotlinx.coroutines.delay(1200); Graph.runtime.startServer() }
+                })
+            }
+        }
+        SettingsRow("Iniciar com o app", icon = Ic.Zap, trailing = {
+            var on by remember { mutableStateOf(prefs.autoStartServer) }
+            OcSwitch(on) { on = it; prefs.autoStartServer = it }
+        })
+        SettingsRow("Manter CPU acordada", subtitle = "Segura o servidor vivo com a tela apagada", icon = Ic.Server, trailing = {
+            var on by remember { mutableStateOf(prefs.keepAwake) }
+            OcSwitch(on) {
+                on = it; prefs.keepAwake = it
+                if (Graph.runtime.serverAlive) runCatching {
+                    ctx.startService(android.content.Intent(ctx, app.ocmobile.runtime.ServerService::class.java)
+                        .setAction(app.ocmobile.runtime.ServerService.ACTION_WAKE))
+                }
+            }
+        })
+        SettingsRow("Não matar em segundo plano", subtitle = "Tirar a Eliane da otimização de bateria", icon = Ic.Zap, onClick = {
+            runCatching {
+                ctx.startActivity(android.content.Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:" + ctx.packageName),
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        })
+        SettingsRow("Detalhes do servidor", subtitle = "Log, versão, ferramentas, espaço e reinstalar", icon = Ic.Terminal, onClick = { nav.push(Route.Server) })
+        SettingsRow("OpenCode", subtitle = "Provedores, config, arquivos e terminal", icon = Ic.Code, onClick = { nav.push(Route.OcSettings) })
+    }
+}
+
+/** GitHub na configuração: estado da conexão e o caminho para conectar/reconectar. */
+@Composable
+private fun GitHubSettingsCard(nav: Nav) {
+    val c = Oc.c
+    val prefs = Graph.prefs
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var signed by remember { mutableStateOf(app.ocmobile.data.GitHub.signedIn) }
+    SettingsGroup {
+        SettingsRow(
+            if (signed) "@" + prefs.githubLogin else "GitHub não conectado",
+            subtitle = if (signed) "Conectado: ela trabalha nos seus repositórios como você"
+                       else "Conecte para ela clonar, editar e enviar código nos seus repositórios",
+            icon = Ic.GitHub, chevron = true, onClick = { nav.push(Route.GitHub) },
+        )
+        SettingsRow(if (signed) "Reconectar GitHub" else "Conectar GitHub",
+            subtitle = "Abre a tela de conexão com código de aprovação", icon = Ic.Refresh,
+            onClick = { nav.push(Route.GitHub) })
+        if (signed) SettingsRow("Sair do GitHub", icon = Ic.External, titleColor = c.danger, onClick = {
+            scope.launch { app.ocmobile.data.GitHub.signOut(); signed = false }
+        })
     }
 }
 
