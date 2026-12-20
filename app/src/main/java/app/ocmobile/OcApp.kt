@@ -97,6 +97,8 @@ object Graph {
         Sync.start(a)
         Scheduler.load(a)
         PhoneBridge.start()
+        // ponte com a Muse do usuário: só escuta se ele deixou a conexão ligada nas Configurações
+        runCatching { app.ocmobile.data.MuseBridge.sync() }
         LiveNotify.start()
         // the server is up: connect the "phone" MCP to it (the config entry changes only when needed)
         scope.launch { runtime.state.collect { if (it is app.ocmobile.runtime.RuntimeState.Running) PhoneBridge.register() } }
