@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
@@ -63,8 +64,10 @@ object MuseBridge {
     /** Resultados que a Muse do usuário devolveu, para a Eliane mostrar/falar. */
     val results = MutableSharedFlow<Pedido>(extraBufferCapacity = 16)
 
-    private var server: ServerSocket? = null
-    private var thread: Thread? = null
+    private var servers: List<ServerSocket> = emptyList()
+    private var threads: List<Thread> = emptyList()
+    /** Endereços onde a ponte está realmente escutando agora (para a tela mostrar). */
+    var boundAddresses by mutableStateOf<List<String>>(emptyList()); private set
 
     // hard caps so a stray/hostile client on the private network can't exhaust the phone:
     // at most this many connections handled at once (extras are closed at once), and the
@@ -93,8 +96,14 @@ object MuseBridge {
         return token()
     }
 
-    /** Endereços deste celular para a Muse do usuário alcançar: Tailscale (100.x) primeiro. */
-    fun addresses(): List<String> {
+    /** 100.64.0.0/10 é a faixa do Tailscale (CGNAT): só ela e o loopback podem falar com a ponte. */
+    fun isTailscale(ip: String): Boolean {
+        val p = ip.split('.').mapNotNull { it.toIntOrNull() }
+        return p.size == 4 && p[0] == 100 && p[1] in 64..127
+    }
+
+    /** IPs Tailscale (100.x) deste celular agora; vazio se o Tailscale não está ligado. */
+    private fun tailscaleIps(): List<String> {
         val found = mutableListOf<String>()
         runCatching {
             val ifaces = NetworkInterface.getNetworkInterfaces()
@@ -104,16 +113,18 @@ object MuseBridge {
                 val addrs = ni.inetAddresses
                 while (addrs.hasMoreElements()) {
                     val a = addrs.nextElement()
-                    if (a is Inet4Address && !a.isLoopbackAddress) found.add(a.hostAddress ?: continue)
+                    if (a is Inet4Address && !a.isLoopbackAddress) a.hostAddress?.takeIf { isTailscale(it) }?.let { found.add(it) }
                 }
             }
         }
-        fun tailscale(ip: String): Boolean {
-            val p = ip.split('.').mapNotNull { it.toIntOrNull() }
-            return p.size == 4 && p[0] == 100 && p[1] in 64..127
-        }
-        return found.distinct().sortedByDescending { tailscale(it) }.map { "$it:$PORT" }
+        return found.distinct()
     }
+
+    /**
+     * Endereços onde a ponte escuta: SÓ o Tailscale (100.x) e o próprio aparelho
+     * (127.0.0.1) — nunca todas as interfaces, nunca o Wi-Fi/rede local inteira.
+     */
+    fun addresses(): List<String> = (tailscaleIps() + "127.0.0.1").map { "$it:$PORT" }
 
     fun tailscaleAddress(): String? = addresses().firstOrNull { it.startsWith("100.") }
 
@@ -214,11 +225,31 @@ object MuseBridge {
         if (running) return
         token()
         error = ""
-        thread = Thread {
-            try {
-                val ss = ServerSocket(PORT, 8)
-                server = ss
-                running = true
+        // bind explícito por endereço: Tailscale (100.x) + loopback. Sem Tailscale ligado,
+        // só o loopback — a ponte nunca abre para a rede local/Wi-Fi inteira.
+        val tailscale = tailscaleIps()
+        val bindIps = tailscale + "127.0.0.1"
+        val opened = mutableListOf<ServerSocket>()
+        for (ip in bindIps) {
+            runCatching { ServerSocket(PORT, 8, InetAddress.getByName(ip)) }
+                .onSuccess { opened += it }
+                .onFailure { if (on && error.isBlank()) error = "Não consegui abrir a porta $PORT em $ip: ${it.message}" }
+        }
+        if (opened.isEmpty()) {
+            if (on && error.isBlank()) error = "Não consegui abrir a porta $PORT"
+            running = false
+            boundAddresses = emptyList()
+            return
+        }
+        if (tailscale.isEmpty() && on) {
+            error = "Tailscale não detectado: a ponte só está ouvindo neste aparelho (127.0.0.1). " +
+                "Ligue o Tailscale e desligue/ligue a conexão para a sua Muse alcançar pelo 100.x."
+        }
+        servers = opened
+        boundAddresses = opened.map { "${it.inetAddress.hostAddress}:$PORT" }
+        running = true
+        threads = opened.map { ss ->
+            Thread {
                 while (!ss.isClosed) {
                     val socket = runCatching { ss.accept() }.getOrNull() ?: break
                     if (!slots.tryAcquire()) { runCatching { socket.close() }; continue }
@@ -226,19 +257,16 @@ object MuseBridge {
                         try { runCatching { handle(socket) } } finally { slots.release() }
                     }.apply { isDaemon = true }.start()
                 }
-            } catch (e: Exception) {
-                if (on) error = e.message ?: "Não consegui abrir a porta $PORT"
-            } finally {
-                running = false
-            }
-        }.apply { isDaemon = true; name = "muse-bridge"; start() }
+            }.apply { isDaemon = true; name = "muse-bridge"; start() }
+        }
     }
 
     @Synchronized
     fun stop() {
-        runCatching { server?.close() }
-        server = null
-        thread = null
+        servers.forEach { runCatching { it.close() } }
+        servers = emptyList()
+        threads = emptyList()
+        boundAddresses = emptyList()
         running = false
     }
 
@@ -249,6 +277,10 @@ object MuseBridge {
 
     private fun handle(socket: Socket) {
         socket.use { s ->
+            // defesa em profundidade além do bind: só loopback ou Tailscale (100.x) entra
+            val remote = s.inetAddress
+            val remoteIp = remote?.hostAddress.orEmpty()
+            if (remote == null || !(remote.isLoopbackAddress || isTailscale(remoteIp))) return
             s.soTimeout = 15_000
             val input = s.getInputStream()
             // Read the header block as raw bytes, capped: Content-Length counts BYTES, so the

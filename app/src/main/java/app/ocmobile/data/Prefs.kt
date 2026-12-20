@@ -38,6 +38,28 @@ class Prefs(ctx: Context) {
         }
     }
 
+    /**
+     * Segredo nas prefs: guardado cifrado (AES-GCM, chave no Android Keystore — ver SecretStore).
+     * Migração: valor antigo em claro é cifrado na primeira leitura e o claro sai do arquivo.
+     * Se o Keystore falhar, o valor continua acessível como estava (nunca trava nem perde a
+     * chave); se um valor cifrado não decifrar mais, o campo volta ao padrão para colar de novo.
+     */
+    private fun secret(key: String, def: String) = object : ReadWriteProperty<Any?, String> {
+        var s by mutableStateOf(load())
+        private fun load(): String {
+            val raw = sp.getString(key, null) ?: return def
+            if (SecretStore.isEncrypted(raw)) return SecretStore.decrypt(raw) ?: def
+            if (raw.isNotBlank()) SecretStore.encrypt(raw)?.let { sp.edit().putString(key, it).apply() }
+            return raw
+        }
+        override fun getValue(thisRef: Any?, property: KProperty<*>) = s
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) {
+            s = value
+            val stored = if (value.isBlank()) value else SecretStore.encrypt(value) ?: value
+            sp.edit().putString(key, stored).apply()
+        }
+    }
+
     private fun bool(key: String, def: Boolean) = object : ReadWriteProperty<Any?, Boolean> {
         var s by mutableStateOf(sp.getBoolean(key, def))
         override fun getValue(thisRef: Any?, property: KProperty<*>) = s
@@ -194,7 +216,7 @@ class Prefs(ctx: Context) {
     var updateAuto by bool("update_auto", true)          // check GitHub releases on launch
     var autoResume by bool("auto_resume", false)          // a task cut off by a stopped server continues by itself
     var phoneTools by bool("phone_tools", true)          // "phone" MCP: the agent can act on this phone
-    var phoneToken by str("phone_token", "")
+    var phoneToken by secret("phone_token", "")
     var phoneToolsOff by str("phone_tools_off", "")      // disabled tools, comma-separated
     var liveNotify by bool("live_notify", true)          // notification with work progress and permission buttons
     var questionAuto by bool("question_auto", true)      // a question nobody answers for 10 minutes: the agent picks itself
@@ -205,7 +227,7 @@ class Prefs(ctx: Context) {
     var appIcon by str("app_icon", "look_cloud")
     var uiScale by str("ui_scale", "100")             // 90 | 100 | 110 | 120
     var incognitoIds by str("incognito_ids", "")
-    var devicesJson by str("devices", "[]")
+    var devicesJson by secret("devices", "[]")
     var memoryEnabled by bool("memory_enabled", true)
     var memoryCustom by str("memory_custom", "")
     /** Save on its own (true) or only when asked to "remember". */
@@ -248,7 +270,7 @@ class Prefs(ctx: Context) {
     var ttsVoice by str("tts_voice", "")
     /** ElevenLabs voice: the user's own API key (only on this phone), on/off and the chosen female voice. */
     var elevenOn by bool("eleven_on", true)
-    var elevenKey by str("eleven_key", "")
+    var elevenKey by secret("eleven_key", "")
     var elevenVoiceId by str("eleven_voice_id", "")
     var elevenVoiceName by str("eleven_voice_name", "")
     var avatarPath by str("avatar_path", "")
@@ -258,7 +280,7 @@ class Prefs(ctx: Context) {
     /** "openrouter" (direct, the guided default) or "local" (OpenCode server on the phone). */
     var aiMode by str("ai_mode", "openrouter")
     /** The user's OpenRouter API key: only on this phone, never logged, never in the repo. */
-    var openRouterKey by str("openrouter_key", "")
+    var openRouterKey by secret("openrouter_key", "")
     var openRouterModel by str("openrouter_model", "openrouter/free")
     var openRouterModelName by str("openrouter_model_name", "Modelos gratuitos (automático)")
     /** The unified chat's history as JSON [{role, content, source}], so it survives closing the app. */
@@ -277,7 +299,7 @@ class Prefs(ctx: Context) {
     // Ponte com a Muse de quem instalou o app: cada usuário conecta a Eliane dele com a Muse
     // dele. Token gerado neste aparelho e fila de pedidos, só aqui; nada embutido no APK.
     var museOn by bool("muse_on", false)
-    var museToken by str("muse_token", "")
+    var museToken by secret("muse_token", "")
     var museQueue by str("muse_queue", "")
 
     // Server
@@ -334,17 +356,33 @@ class Prefs(ctx: Context) {
     /** Limits follow the provider of the model in use (its own plan); off once providers are picked by hand. */
     var limitAuto by bool("limit_auto", true)
 
+    /** Senha do servidor local: cifrada nas prefs como os outros segredos (ver [secret]). */
     val serverPassword: String
         get() {
-            var p = sp.getString("server_password", null)
-            if (p == null) {
-                val chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-                val r = SecureRandom()
-                p = (1..32).map { chars[r.nextInt(chars.length)] }.joinToString("")
-                sp.edit().putString("server_password", p).apply()
+            val raw = sp.getString("server_password", null)
+            if (raw != null) {
+                if (SecretStore.isEncrypted(raw)) SecretStore.decrypt(raw)?.let { return it }
+                else if (raw.isNotBlank()) {
+                    SecretStore.encrypt(raw)?.let { sp.edit().putString("server_password", it).apply() }
+                    return raw
+                }
             }
+            val chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            val r = SecureRandom()
+            val p = (1..32).map { chars[r.nextInt(chars.length)] }.joinToString("")
+            sp.edit().putString("server_password", SecretStore.encrypt(p) ?: p).apply()
             return p
         }
+
+    /** Todos os segredos conhecidos neste aparelho, para redação (BugReport): valores exatos. */
+    fun knownSecrets(): List<String> {
+        val out = mutableListOf(openRouterKey, elevenKey, museToken, phoneToken, serverPassword)
+        runCatching {
+            val arr = org.json.JSONArray(devicesJson)
+            for (i in 0 until arr.length()) out += arr.optJSONObject(i)?.optString("password").orEmpty()
+        }
+        return out.filter { it.length >= 4 }.distinct()
+    }
 
     fun pinnedSet(): Set<String> = pinned.split(',').filter { it.isNotBlank() }.toSet()
 

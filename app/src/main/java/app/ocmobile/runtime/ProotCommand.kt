@@ -13,8 +13,30 @@ class ProotCommand(private val paths: RuntimePaths, private val prefs: Prefs) {
         if (prefs.noSeccomp) put("PROOT_NO_SECCOMP", "1")
     }
 
-    /** [guestArgv] runs inside the rootfs under `env -i` with a clean environment. */
-    fun build(guestArgv: List<String>, cwd: String = "/root", extraEnv: Map<String, String> = emptyMap()): List<String> {
+    /**
+     * Ambiente completo do processo (host + guest), para ProcessBuilder.environment().
+     * Segredos (senha do servidor, token do GitHub, chaves de integração) vão por aqui,
+     * nunca no argv: argv aparece em /proc/<pid>/cmdline para quem lê o /proc.
+     */
+    fun processEnv(extraEnv: Map<String, String> = emptyMap()): Map<String, String> = env() + guestEnv(extraEnv)
+
+    private fun guestEnv(extraEnv: Map<String, String>): Map<String, String> = linkedMapOf(
+        "HOME" to "/root",
+        "USER" to "root",
+        "LOGNAME" to "root",
+        "SHELL" to "/bin/bash",
+        "PATH" to "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "TERM" to "xterm-256color",
+        "LANG" to "C.UTF-8",
+        "TMPDIR" to "/tmp",
+        "SSL_CERT_FILE" to "/etc/ssl/certs/ca-certificates.crt",
+        "NODE_EXTRA_CA_CERTS" to "/etc/ssl/certs/ca-certificates.crt",
+        "DEBIAN_FRONTEND" to "noninteractive",
+        "TZ" to timeZone(),
+    ).apply { putAll(extraEnv) }
+
+    /** [guestArgv] runs inside the rootfs; its environment comes from [processEnv], not argv. */
+    fun build(guestArgv: List<String>, cwd: String = "/root"): List<String> {
         prepareFakeProc()
         val cmd = mutableListOf(
             paths.proot.path,
@@ -38,23 +60,10 @@ class ProotCommand(private val paths: RuntimePaths, private val prefs: Prefs) {
             "--bind=${paths.fake}/version:/proc/version",
             "--bind=${File(paths.rootfs, "tmp")}:/dev/shm",
         )
-        val guestEnv = linkedMapOf(
-            "HOME" to "/root",
-            "USER" to "root",
-            "LOGNAME" to "root",
-            "SHELL" to "/bin/bash",
-            "PATH" to "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-            "TERM" to "xterm-256color",
-            "LANG" to "C.UTF-8",
-            "TMPDIR" to "/tmp",
-            "SSL_CERT_FILE" to "/etc/ssl/certs/ca-certificates.crt",
-            "NODE_EXTRA_CA_CERTS" to "/etc/ssl/certs/ca-certificates.crt",
-            "DEBIAN_FRONTEND" to "noninteractive",
-            "TZ" to timeZone(),
-        ).apply { putAll(extraEnv) }
+        // strip the host-only proot vars before the guest starts (guest binaries must not
+        // see the host LD_LIBRARY_PATH); names only in argv, values never
         cmd += "/usr/bin/env"
-        cmd += "-i"
-        guestEnv.forEach { (k, v) -> cmd += "$k=$v" }
+        env().keys.forEach { cmd += listOf("-u", it) }
         cmd += guestArgv
         return cmd
     }

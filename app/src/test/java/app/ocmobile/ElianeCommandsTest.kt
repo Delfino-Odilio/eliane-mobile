@@ -12,7 +12,7 @@ class ElianeCommandsTest {
         assertEquals("soma 2 + 2", ElianeCommands.semNome("Eliane, soma 2 + 2"))
         assertEquals("me ajuda às 15h30, por favor", ElianeCommands.semNome("Eliane, me ajuda às 15h30, por favor"))
         assertEquals("quanto é 10% de R$ 250?", ElianeCommands.semNome("Liane quanto é 10% de R$ 250?"))
-        assertEquals("liga para o número 86 99463-4380", ElianeCommands.semNome("Oi, Eliane! liga para o número 86 99463-4380"))
+        assertEquals("liga para o número 86 90000-0000", ElianeCommands.semNome("Oi, Eliane! liga para o número 86 90000-0000"))
         assertEquals("", ElianeCommands.semNome("Eliane"))
         assertEquals("", ElianeCommands.semNome("oi, Liane."))
     }

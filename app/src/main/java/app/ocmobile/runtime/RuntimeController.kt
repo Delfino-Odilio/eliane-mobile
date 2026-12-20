@@ -216,15 +216,16 @@ class RuntimeController(
                 val cmd = proot.build(
                     listOf(OC_BIN, "serve", "--hostname", "127.0.0.1", "--port", prefs.serverPort),
                     cwd = "/root/work",
-                    extraEnv = mapOf(
-                        "OPENCODE_SERVER_PASSWORD" to prefs.serverPassword,
-                        // the past-chats skill reads old chats through the server's own API
-                        "OPENCODE_URL" to "http://127.0.0.1:${prefs.serverPort}",
-                        "OPENCODE_DISABLE_AUTOUPDATE" to "true",
-                    ),
                 )
                 val pb = ProcessBuilder(cmd).redirectErrorStream(true)
-                pb.environment().putAll(proot.env())
+                // senha pelo ambiente do processo, nunca pelo argv (visível em /proc)
+                pb.environment().clear()
+                pb.environment().putAll(proot.processEnv(mapOf(
+                    "OPENCODE_SERVER_PASSWORD" to prefs.serverPassword,
+                    // the past-chats skill reads old chats through the server's own API
+                    "OPENCODE_URL" to "http://127.0.0.1:${prefs.serverPort}",
+                    "OPENCODE_DISABLE_AUTOUPDATE" to "true",
+                )))
                 val p = try { pb.start() } catch (e: Exception) {
                     // proot itself cannot start: retrying in a loop will not fix that, and
                     // desiredRunning must not stay true with nobody supervising. Only the
@@ -488,8 +489,9 @@ class RuntimeController(
 
     /** A long-running process inside Ubuntu (the updater's test server); the caller stops it. */
     fun startGuest(argv: List<String>, cwd: String, extraEnv: Map<String, String>, logTo: File): Process {
-        val pb = ProcessBuilder(proot.build(argv, cwd, extraEnv)).redirectErrorStream(true).redirectOutput(logTo)
-        pb.environment().putAll(proot.env())
+        val pb = ProcessBuilder(proot.build(argv, cwd)).redirectErrorStream(true).redirectOutput(logTo)
+        pb.environment().clear()
+        pb.environment().putAll(proot.processEnv(extraEnv))
         return pb.start()
     }
 
@@ -503,8 +505,9 @@ class RuntimeController(
         log: Boolean = true,
         onLine: (String) -> Unit = {},
     ): Int = withContext(Dispatchers.IO) {
-        val pb = ProcessBuilder(proot.build(argv, cwd, extraEnv)).redirectErrorStream(true)
-        pb.environment().putAll(proot.env())
+        val pb = ProcessBuilder(proot.build(argv, cwd)).redirectErrorStream(true)
+        pb.environment().clear()
+        pb.environment().putAll(proot.processEnv(extraEnv))
         val p = pb.start()
         val rd = launch { runCatching { p.inputStream.bufferedReader().forEachLine { onLine(it); if (log) logLine(it) } } }
         val done = try { runInterruptible { p.waitFor(timeoutSec, TimeUnit.SECONDS) } } finally { if (p.isAlive) p.destroyForcibly() }

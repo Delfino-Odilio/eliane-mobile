@@ -39,14 +39,29 @@ object Backup {
     private val EXCLUDE = listOf("root/.cache", "root/.npm", "root/.bun/install/cache", "root/.local/share/opencode/log", "root/.local/share/opencode/bin", "root/.local/share/opencode/snapshot", "root/outbox/opencode-backup-*", "*/node_modules",
         "root/.local/share/opencode/auth.json", "root/.config/opencode/opencode.jsonc", "root/.config/gh/hosts.yml",
         "root/.git-credentials", "root/.netrc", "root/.ssh",
-        "root/.config/opencode/integrations/*/settings.json")
+        "root/.config/opencode/integrations/*/settings.json",
+        // logs e .env nunca vão no backup manual: log de integração pode conter o que a
+        // integração imprimiu (inclusive segredos dela) e .env é onde segredo mora
+        "*/logs", "*/integration.log", "*/.env", "*/.env.*")
+
+    /** Na restauração, um arquivo plantado não entra: mesmos logs/.env e credenciais fora. */
+    private val RESTORE_EXCLUDE = listOf(
+        "root/.local/share/opencode/auth.json", "root/.config/opencode/opencode.jsonc", "root/.config/gh/hosts.yml",
+        "root/.git-credentials", "root/.netrc", "root/.ssh",
+        "root/.config/opencode/integrations/*/settings.json",
+        "*/logs", "*/integration.log", "*/.env", "*/.env.*")
 
     /** Settings keys that are secrets (or carry them): never exported, never restored. */
     private val SECRET_KEYS = setOf(
         "eleven_key", "openrouter_key", "muse_token", "phone_token", "server_password",
         "devices", // remote servers, each with its password
         "muse_queue", // pedidos/resultados da ponte com a Muse
+        // histórico e rascunhos também ficam fora do backup manual
+        "openrouter_history", "brain_turns", "brain_origins",
     )
+
+    /** Chave fora do backup: segredo/histórico conhecido ou rascunho de chat (draft_<id>). */
+    private fun excludedKey(k: String): Boolean = k in SECRET_KEYS || k.startsWith("draft_")
 
     sealed interface State {
         data object Idle : State
@@ -60,9 +75,10 @@ object Backup {
 
     private fun prefsJson(ctx: Context): String = buildJsonObject {
         ctx.getSharedPreferences("oc", Context.MODE_PRIVATE).all.forEach { (k, v) ->
-            if (k in SECRET_KEYS) return@forEach
+            if (excludedKey(k)) return@forEach
             when (v) {
-                is String -> put(k, v)
+                // valor cifrado (enc1:…) nunca sai daqui, mesmo se uma chave nova escapar da lista
+                is String -> if (!SecretStore.isEncrypted(v)) put(k, v)
                 is Boolean -> put(k, v)
                 is Int -> put(k, "i:$v")
                 is Long -> put(k, v)
@@ -138,7 +154,8 @@ object Backup {
             withServerStopped {
                 state.value = State.Working("Unpacking")
                 val log = StringBuilder()
-                val rc = Graph.runtime.runGuest(listOf("/bin/bash", "-lc", "tar -xzf $TMP -C / && rm -f $TMP"), timeoutSec = 1800) { log.appendLine(it) }
+                val ex = RESTORE_EXCLUDE.joinToString(" ") { "--exclude='$it'" }
+                val rc = Graph.runtime.runGuest(listOf("/bin/bash", "-lc", "tar -xzf $TMP $ex -C / && rm -f $TMP"), timeoutSec = 1800) { log.appendLine(it) }
                 if (rc != 0) error("tar failed: " + log.lines().takeLast(3).joinToString(" "))
             }
             val pf = Graph.paths.host(PREFS_FILE)
@@ -157,7 +174,8 @@ object Backup {
     private fun applyPrefs(ctx: Context, o: JsonObject) {
         val e = ctx.getSharedPreferences("oc", Context.MODE_PRIVATE).edit()
         o.forEach { (k, v) ->
-            if (k in SECRET_KEYS) return@forEach
+            if (excludedKey(k)) return@forEach
+            if (v is JsonPrimitive && v.isString && SecretStore.isEncrypted(v.content)) return@forEach
             val p = v as? JsonPrimitive ?: return@forEach
             when {
                 p.isString && p.content.startsWith("i:") -> p.content.drop(2).toIntOrNull()?.let { e.putInt(k, it) }

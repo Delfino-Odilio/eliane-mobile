@@ -603,7 +603,7 @@ private fun ElevenLabsSection() {
         OcSwitch(on) { on = it; prefs.elevenOn = it }
     }
     Box(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
-        OcTextField(key, { key = it; prefs.elevenKey = it.trim() }, placeholder = "Chave API da ElevenLabs (sk_…)", password = true, mono = true)
+        OcTextField(key, { key = it; prefs.elevenKey = it.trim(); if (it.trim().length >= 20) app.ocmobile.data.ClipboardGuard.clearIfContains(Graph.app, it.trim()) }, placeholder = "Chave API da ElevenLabs (sk_…)", password = true, mono = true)
     }
     SettingsRow("Testar voz agora", subtitle = "Ela fala uma frase de teste e mostra o erro se houver", icon = Ic.Volume, onClick = {
         val ctx = Graph.app
@@ -677,6 +677,11 @@ private fun MuseSettingsCard() {
             )
             Spacer(Modifier.height(10.dp))
             Txt(
+                "Segurança: a ponte só escuta no endereço Tailscale deste celular (100.x) e no próprio aparelho (127.0.0.1) — nunca na rede Wi-Fi/local inteira. Sem o Tailscale ligado, ela não fica alcançável de fora; ligue o Tailscale e desligue/ligue a conexão para ela passar a ouvir no 100.x.",
+                size = 13.sp, color = c.textDim, lineHeight = 19.sp, raw = true,
+            )
+            Spacer(Modifier.height(10.dp))
+            Txt(
                 "Pedidos são recados: enviar mensagem em seu nome, gastar ou apagar algo continua exigindo a sua aprovação no chat da sua Muse. Nenhuma chave sua (OpenRouter, ElevenLabs, GitHub) é exposta por esta conexão.",
                 size = 13.sp, color = c.textDim, lineHeight = 19.sp, raw = true,
             )
@@ -705,8 +710,7 @@ private fun MuseSettingsCard() {
             Spacer(Modifier.height(14.dp))
             Txt("Endereço deste celular (Tailscale)", size = 14.sp, color = c.textDim, raw = true)
             Txt(
-                tailscale ?: "Tailscale não detectado neste celular. Instale o Tailscale, entre na sua conta e volte aqui." +
-                    if (addresses.isNotEmpty()) " Endereços locais: " + addresses.joinToString(", ") else "",
+                tailscale ?: "Tailscale não detectado neste celular. Instale o Tailscale, entre na sua conta e volte aqui. (A ponte nunca usa o endereço do Wi-Fi/rede local.)",
                 size = 15.sp, modifier = Modifier.padding(top = 4.dp), raw = true,
             )
             if (tailscale != null) {

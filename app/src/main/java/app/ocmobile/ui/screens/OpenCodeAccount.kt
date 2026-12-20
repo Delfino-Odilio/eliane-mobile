@@ -183,7 +183,7 @@ fun ConsoleLoginScreen(method: String, nav: Nav) {
             val obs = LifecycleEventObserver { _, e ->
                 if (e == Lifecycle.Event.ON_RESUME) {
                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    KEY_RE.find(cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty())?.let { accept(it.value) }
+                    KEY_RE.find(cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty())?.let { app.ocmobile.data.ClipboardGuard.clearIfContains(ctx, it.value); accept(it.value) }
                 }
             }
             owner.lifecycle.addObserver(obs)
@@ -393,7 +393,9 @@ private fun PasteKey(onKey: (String) -> Unit) {
             }
             Box(Modifier.clip(Oc.pill).background(c.surfaceHigh).tap {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                KEY_RE.find(cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty().trim())?.let { key = it.value } ?: cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim()?.takeIf { TYPED_KEY_RE.matches(it) }?.let { key = it }
+                val pasted = KEY_RE.find(cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty().trim())?.value
+                    ?: cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString()?.trim()?.takeIf { TYPED_KEY_RE.matches(it) }
+                if (pasted != null) { key = pasted; app.ocmobile.data.ClipboardGuard.clearIfContains(ctx, pasted) }
             }.padding(horizontal = 14.dp, vertical = 9.dp)) { Txt("Paste", size = 14.sp) }
         }
         if (key.isNotBlank() && !valid) Txt("That doesn't look like an OpenCode key.", Modifier.padding(top = 8.dp), size = 13.sp, color = c.danger)

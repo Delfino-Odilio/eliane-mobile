@@ -138,7 +138,7 @@ fun ConnectScreen(providerId: String, nav: Nav) {
                 if (e == Lifecycle.Event.ON_RESUME) {
                     val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-                    fp.keyRegex?.find(text)?.let { acceptKey(it.value) }
+                    fp.keyRegex?.find(text)?.let { app.ocmobile.data.ClipboardGuard.clearIfContains(ctx, it.value); acceptKey(it.value) }
                 }
             }
             owner.lifecycle.addObserver(obs)

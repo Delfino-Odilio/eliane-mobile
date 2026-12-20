@@ -24,7 +24,15 @@ import java.util.concurrent.TimeUnit
 object GitHub {
     /** GitHub CLI's public client id: the token really does go to gh. */
     private const val CLIENT_ID = "178c6fc778ccc68e1d6a"
-    private const val SCOPES = "repo read:org gist workflow" // i18n-ignore
+    /**
+     * Escopos mínimos para o que o app faz: "repo" (clonar, commitar, push e PR, inclusive
+     * em repositório privado — "public_repo" quebraria isso) e "workflow" (necessário para
+     * push que cria/altera arquivos em .github/workflows e para disparar workflows; sem ele
+     * o push desses arquivos é recusado pelo GitHub). "read:org" e "gist" saíram: nada no
+     * app lista organizações nem usa gists. Quem já entrou com os escopos antigos mantém o
+     * token antigo até sair e entrar de novo.
+     */
+    private const val SCOPES = "repo workflow" // i18n-ignore
 
     val prompt = """
 # Git and GitHub
@@ -50,12 +58,7 @@ object GitHub {
     private fun post(url: String, form: Map<String, String>): JsonObject {
         val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
         val req = Request.Builder().url(url).post(body).header("Accept", "application/json").build()
-        http.newCall(req).execute().use { r ->
-            val text = r.body?.string().orEmpty()
-            val obj = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
-            if (obj == null) error("GitHub answered ${r.code}. Check your connection and try again.")
-            return obj
-        }
+        http.newCall(req).execute().use { r -> return json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject }
     }
 
     private fun user(token: String): JsonObject {
@@ -69,25 +72,20 @@ object GitHub {
     private fun JsonObject.s(k: String) = this[k]?.jsonPrimitive?.takeIf { it.isString }?.content
 
     /** The whole sign-in: code → wait for confirmation → set up the environment. */
-    @Volatile private var signingIn = false
-
     suspend fun signIn() = withContext(Dispatchers.IO) {
-        if (signingIn) return@withContext
-        signingIn = true
         try {
             val dc = post("https://github.com/login/device/code", mapOf("client_id" to CLIENT_ID, "scope" to SCOPES))
             val device = dc.s("device_code") ?: error(dc.s("error_description") ?: "GitHub did not give a code")
             val code = dc.s("user_code")!!
             var interval = (dc["interval"]?.jsonPrimitive?.int ?: 5).coerceAtLeast(5)
             val until = System.currentTimeMillis() + (dc["expires_in"]?.jsonPrimitive?.long ?: 900) * 1000
-            state.value = State.Code(code, dc.s("verification_uri_complete") ?: dc.s("verification_uri") ?: "https://github.com/login/device")
+            state.value = State.Code(code, dc.s("verification_uri") ?: "https://github.com/login/device")
             var token: String? = null
             while (token == null) {
                 if (state.value !is State.Code) return@withContext   // cancelled
                 if (System.currentTimeMillis() > until) error("The code expired. Try again.")
                 delay(interval * 1000L)
-                // A network hiccup while waiting must not kill the sign-in: keep polling until the code expires.
-                val r = runCatching { post("https://github.com/login/oauth/access_token", mapOf("client_id" to CLIENT_ID, "device_code" to device, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code")) }.getOrNull() ?: continue
+                val r = post("https://github.com/login/oauth/access_token", mapOf("client_id" to CLIENT_ID, "device_code" to device, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"))
                 token = r.s("access_token")
                 when (r.s("error")) {
                     null, "authorization_pending" -> {}
@@ -99,8 +97,8 @@ object GitHub {
             }
             setup(token)
         } catch (e: Exception) {
-            if (state.value !is State.Idle) state.value = State.Failed(e.message ?: "GitHub sign-in failed")
-        } finally { signingIn = false }
+            state.value = State.Failed(e.message ?: "GitHub sign-in failed")
+        }
     }
 
     private suspend fun setup(token: String) {
@@ -126,7 +124,7 @@ object GitHub {
             git config --global init.defaultBranch main && git config --global pull.rebase false
         """.trimIndent()
         log.clear()
-        rc = Graph.runtime.runGuest(listOf("/bin/bash", "-lc", conf), timeoutSec = 240, extraEnv = mapOf("GH_T" to token, "GIT_NAME" to name, "GIT_EMAIL" to email)) { log.appendLine(it) }
+        rc = Graph.runtime.runGuest(listOf("/bin/bash", "-lc", conf), extraEnv = mapOf("GH_T" to token, "GIT_NAME" to name, "GIT_EMAIL" to email)) { log.appendLine(it) }
         if (rc != 0) error("gh did not accept the sign-in:\n" + log.lines().takeLast(4).joinToString("\n"))
 
         Graph.prefs.githubLogin = login
@@ -144,38 +142,6 @@ object GitHub {
         Graph.prefs.githubName = ""
         Graph.prefs.githubAvatar = ""
         state.value = State.Idle
-    }
-
-    /**
-     * Check the connection inside the environment really works (gh token present and valid) and
-     * refresh the saved login if the username changed on GitHub. Returns false when reconnecting is needed.
-     */
-    suspend fun verify(): Boolean {
-        if (!signedIn) return false
-        val out = StringBuilder()
-        val rc = runCatching {
-            Graph.runtime.runGuest(
-                listOf("/bin/bash", "-lc", "gh api user --jq '.login + \" \" + (.id|tostring) + \" \" + (.name // .login)'"),
-                timeoutSec = 60,
-            ) { out.appendLine(it) }
-        }.getOrDefault(-1)
-        val parts = out.toString().trim().lines().lastOrNull()?.trim()?.split(" ", limit = 3).orEmpty()
-        if (rc != 0 || parts.size < 2) return false
-        val login = parts[0]; val id = parts[1].toLongOrNull() ?: 0
-        val name = parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: login
-        if (login != Graph.prefs.githubLogin || name != Graph.prefs.githubName) {
-            Graph.prefs.githubLogin = login
-            Graph.prefs.githubName = name
-            val email = "$id+$login@users.noreply.github.com"
-            runCatching {
-                Graph.runtime.runGuest(
-                    listOf("/bin/bash", "-lc", "git config --global user.name \"${'$'}GIT_NAME\" && git config --global user.email \"${'$'}GIT_EMAIL\""),
-                    timeoutSec = 60, extraEnv = mapOf("GIT_NAME" to name, "GIT_EMAIL" to email),
-                )
-            }
-            Memory.sync()
-        }
-        return true
     }
 
     /** Who commits are signed by now (from the environment's git config). */

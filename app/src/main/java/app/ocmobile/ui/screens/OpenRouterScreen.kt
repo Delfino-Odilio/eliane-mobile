@@ -108,6 +108,7 @@ fun OpenRouterScreen(nav: Nav) {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                 KEY_REGEX.find(text)?.value?.takeIf { it != key }?.let {
+                    app.ocmobile.data.ClipboardGuard.clearIfContains(ctx, it)
                     key = it; error = null
                     status = "Chave encontrada na área de transferência e preenchida acima. Confira e toque em “Conectar e validar a chave”."
                 }

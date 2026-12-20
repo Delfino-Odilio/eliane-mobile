@@ -137,6 +137,7 @@ fun LoginScreen(nav: Nav) {
                 val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
                 Regex("sk-or-[A-Za-z0-9_\\-]{20,}").find(text)?.value?.takeIf { it != apiKey }?.let {
+                    app.ocmobile.data.ClipboardGuard.clearIfContains(ctx, it)
                     apiKey = it; error = null
                     status = "Chave encontrada na área de transferência e preenchida acima. Confira e toque em “Conectar com a API key”."
                 }

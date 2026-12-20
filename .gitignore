@@ -7,3 +7,5 @@ local.properties
 *.jks
 *.keystore
 dist/
+.github/signing/
+.bootstrap/
