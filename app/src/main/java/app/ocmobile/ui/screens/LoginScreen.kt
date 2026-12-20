@@ -26,13 +26,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -56,11 +59,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import app.ocmobile.Graph
+import app.ocmobile.data.OpenRouter
 import app.ocmobile.ui.Nav
 import app.ocmobile.ui.Route
 import app.ocmobile.ui.components.Ico
 import app.ocmobile.ui.components.IconBtn
 import app.ocmobile.ui.components.Heading
+import app.ocmobile.ui.components.OcTextField
+import app.ocmobile.ui.components.Pill
 import app.ocmobile.ui.components.PixelWordmark
 import app.ocmobile.ui.components.Spinner
 import app.ocmobile.ui.components.Txt
@@ -84,36 +90,111 @@ suspend fun connectAccount(key: String, method: String) {
     runCatching { Graph.catalog.refresh() }
 }
 
-/** Sign-in screen: free models through a GitHub or Google account (or Groq/OpenRouter), no subscription. */
+/**
+ * Tela inicial de configuração: os dois caminhos lado a lado, sem esconder nenhum —
+ * (1) OpenRouter, com botão para criar a chave no site e campo para adicionar a API key aqui mesmo;
+ * (2) servidor local OpenCode, rodando no celular.
+ */
 @Composable
 fun LoginScreen(nav: Nav) {
     val c = Oc.c
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     fun leave() { Graph.prefs.loginSeen = true; if (!nav.pop()) nav.root(Route.Home) }
 
-    // Like in Claude: one main path and a couple of sign-in options, no technical details.
-    Column(Modifier.fillMaxSize().screenBackdrop("LoginScreen1").statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.Close, { leave() }) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            PixelWordmark(Modifier.padding(horizontal = 12.dp))
-            Spacer(Modifier.height(32.dp))
-            Rise(shown, 1) { Heading("Code and chat, right on your phone", size = 28.sp, align = TextAlign.Center) }
-            Spacer(Modifier.height(12.dp))
-            Rise(shown, 2) {
-                Txt("O caminho recomendado é a OpenRouter: você cria a chave no site deles, cola no app e conversa direto pela internet, sem servidor local no celular.", size = 16.sp, color = c.textDim, align = TextAlign.Center, lineHeight = 23.sp, raw = true)
+    var apiKey by remember { mutableStateOf(Graph.prefs.openRouterKey) }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun connectOpenRouter(candidate: String) {
+        val k = candidate.trim()
+        if (k.isBlank() || busy) return
+        busy = true; error = null; status = "Conferindo a chave na OpenRouter…"
+        scope.launch {
+            try {
+                val label = OpenRouter.validate(k)
+                Graph.prefs.openRouterKey = k; apiKey = k
+                Graph.prefs.aiMode = "openrouter"
+                Graph.prefs.signedIn = "openrouter"
+                status = "$label. Modo direto ligado, sem servidor local."
+                leave()
+            } catch (e: Exception) {
+                error = e.message ?: "Não consegui validar a chave. Confira a internet e tente de novo."
+                status = null
+            } finally { busy = false }
+        }
+    }
+
+    // voltando do site com a chave copiada: o campo pega sozinho e já conecta
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME && Graph.prefs.openRouterKey.isBlank()) {
+                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val text = cm.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                Regex("sk-or-[A-Za-z0-9_\\-]{20,}").find(text)?.let { apiKey = it.value; connectOpenRouter(it.value) }
             }
         }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+
+    Column(
+        Modifier.fillMaxSize().screenBackdrop("LoginScreen1").statusBarsPadding().navigationBarsPadding()
+            .imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
+    ) {
+        Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(Ic.Close, { leave() }) }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            PixelWordmark(Modifier.padding(horizontal = 12.dp))
+            Spacer(Modifier.height(24.dp))
+            Rise(shown, 1) { Heading("Como você quer conectar a Eliane?", size = 28.sp, align = TextAlign.Center) }
+            Spacer(Modifier.height(12.dp))
+            Rise(shown, 2) {
+                Txt("Escolha um dos dois caminhos. Dá para trocar depois nas configurações.", size = 16.sp, color = c.textDim, align = TextAlign.Center, lineHeight = 23.sp, raw = true)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+
+        // Caminho 1: OpenRouter, com adicionar a API key aqui mesmo
+        Rise(shown, 3) {
+            Column(
+                Modifier.fillMaxWidth().clip(Oc.round(24.dp)).background(c.surface).border(1.dp, c.border, Oc.round(24.dp)).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Txt("OpenRouter (recomendado)", size = 19.sp, weight = FontWeight.Medium, raw = true)
+                Txt("IA direto da internet, sem servidor local no celular. Crie a chave no site deles e adicione aqui.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
+                Pill("Abrir openrouter.ai/keys", {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OpenRouter.KEYS_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.External)
+                OcTextField(apiKey, { apiKey = it }, placeholder = "Adicionar API key (sk-or-…)", password = true, mono = true)
+                Pill(if (busy) "Conferindo…" else "Conectar com a API key", { connectOpenRouter(apiKey) },
+                    enabled = apiKey.trim().length > 12 && !busy, modifier = Modifier.fillMaxWidth())
+                status?.let { Txt(it, size = 14.sp, color = c.ok, lineHeight = 19.sp, raw = true) }
+                error?.let { Txt(it, size = 14.sp, color = c.danger, lineHeight = 19.sp, raw = true) }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // Caminho 2: servidor local OpenCode
+        Rise(shown, 4) {
+            Column(
+                Modifier.fillMaxWidth().clip(Oc.round(24.dp)).background(c.surface).border(1.dp, c.border, Oc.round(24.dp)).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Txt("Servidor local (OpenCode)", size = 19.sp, weight = FontWeight.Medium, raw = true)
+                Txt("Roda no próprio celular, sem chave de API. No Android 14+ o sistema pode encerrar o servidor sozinho.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
+                Pill("Usar servidor local", {
+                    Graph.prefs.aiMode = "local"
+                    leave()
+                }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Key)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Rise(shown, 3) {
-                Box(
-                    Modifier.fillMaxWidth().height(56.dp).clip(Oc.pill).background(c.text).tap(onClick = { nav.push(Route.OpenRouter) }),
-                    contentAlignment = Alignment.Center,
-                ) { Txt("Conectar OpenRouter (recomendado)", size = 17.sp, color = c.bg, weight = FontWeight.Medium, raw = true) }
-            }
-            Rise(shown, 4) {
-                ProviderButton("Usar servidor local (OpenCode)", "Modo antigo, roda no celular", Brand.Key) { leave() }
-            }
             freeProviders.filter { it.id == "github-copilot" || it.id == "google" }.forEachIndexed { i, p ->
                 Rise(shown, 5 + i) {
                     ProviderButton("Continue with ${p.title}", p.note, when (p.id) { "github-copilot" -> Brand.GitHub; "google" -> Brand.Google; else -> Brand.Key }) { nav.push(Route.Connect(p.id)) }
