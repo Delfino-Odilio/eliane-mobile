@@ -264,6 +264,12 @@ class Prefs(ctx: Context) {
     /** The direct chat's history as JSON [{role, content}], so it survives closing the app. */
     var openRouterHistory by str("openrouter_history", "")
 
+    // Ponte com a Muse de quem instalou o app: cada usuário conecta a Eliane dele com a Muse
+    // dele. Token gerado neste aparelho e fila de pedidos, só aqui; nada embutido no APK.
+    var museOn by bool("muse_on", false)
+    var museToken by str("muse_token", "")
+    var museQueue by str("muse_queue", "")
+
     // Server
     var serverPort by str("server_port", if (app.ocmobile.BuildConfig.DEBUG) "4196" else "4096")
     var keepAwake by bool("keep_awake", true)
