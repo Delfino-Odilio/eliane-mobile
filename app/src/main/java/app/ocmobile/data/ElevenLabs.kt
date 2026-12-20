@@ -32,6 +32,7 @@ object ElevenLabs {
 
     @Volatile private var player: MediaPlayer? = null
     @Volatile private var stopped = false
+    @Volatile private var wake: (() -> Unit)? = null
 
     val enabled: Boolean get() = Graph.prefs.elevenOn && Graph.prefs.elevenKey.isNotBlank()
     val voiceId: String get() = Graph.prefs.elevenVoiceId.ifBlank { DEFAULT_VOICE_ID }
@@ -114,7 +115,8 @@ object ElevenLabs {
         suspendCancellableCoroutine { cont ->
             val mp = MediaPlayer()
             player = mp
-            fun done() { if (player === mp) player = null; runCatching { mp.release() }; if (cont.isActive) cont.resume(Unit) }
+            fun done() { if (player === mp) player = null; if (wake != null) wake = null; runCatching { mp.release() }; if (cont.isActive) cont.resume(Unit) }
+            wake = { done() }
             mp.setOnCompletionListener { done() }
             mp.setOnErrorListener { _, _, _ -> done(); true }
             cont.invokeOnCancellation { runCatching { mp.stop() }; done() }
@@ -125,6 +127,8 @@ object ElevenLabs {
     /** Interrupt: tap on the orb, speaker off, closing the screen. */
     fun stop() {
         stopped = true
+        // releasing the player alone never fires completion/error: wake the waiter or speak() hangs
+        wake?.invoke(); wake = null
         player?.let { p -> runCatching { p.stop() }; runCatching { p.release() } }
         player = null
     }
