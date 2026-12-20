@@ -3,6 +3,7 @@ package app.ocmobile.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,14 +27,98 @@ import app.ocmobile.data.Updater
 import app.ocmobile.ui.theme.Oc
 
 /**
- * Host for the post-update "What's new" page (manual, from About) and the OpenCode
- * server notice. The app-update screen was removed at the owner's request: no
- * automatic check and no "update available" window or bar.
+ * Host for the new-version popup, the post-update "What's new" page (manual, from
+ * About) and the OpenCode server notice. On launch it checks the app's GitHub
+ * releases; when a newer APK is out, a popup offers it — download inside the app
+ * with progress, then the Android installer, confirmed by the user there.
  */
 @Composable
 fun UpdateHost() {
+    LaunchedEffect(Unit) { Updater.autoCheck() }
+    NewVersionPopup()
     WhatsNewHost()
     OcNotice()
+}
+
+/** Release notes trimmed for the popup: plain lines, no markdown, capped. */
+private fun notesSummary(notes: String): String {
+    val lines = notes.lines()
+        .map { it.trim().removePrefix("#").trim().removePrefix("-").trim().replace("**", "").replace("`", "") }
+        .filter { it.isNotBlank() && !it.startsWith("http") }
+    val text = lines.take(8).joinToString("\n") { "• $it" }
+    return text.take(700).ifBlank { "Novos recursos e mais brincadeiras nesta versão." }
+}
+
+@Composable
+private fun NewVersionPopup() {
+    val c = Oc.c
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val state by Updater.state.collectAsState()
+    var hiddenKey by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    when (val st = state) {
+        is Updater.State.Available -> {
+            val r = st.r
+            if (hiddenKey == r.key || !Updater.shouldShow(r)) return
+            OcDialog(
+                "Nova versão disponível",
+                onDismiss = { Updater.snooze(r); hiddenKey = r.key },
+                confirmText = "Baixar agora",
+                onConfirm = { Updater.install(ctx, r) },
+                dismissText = "Depois",
+            ) {
+                Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                    Txt(
+                        "Saiu uma nova versão da Eliane (${r.name}), com novos recursos e mais brincadeiras. " +
+                            "Você está na ${Updater.current}. Baixa pelo próprio app e o instalador do Android abre aqui mesmo para você confirmar.",
+                        size = 15.sp, color = c.textDim, lineHeight = 21.sp, raw = true,
+                    )
+                    Txt(notesSummary(r.notes), size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
+                }
+            }
+        }
+        is Updater.State.Downloading, is Updater.State.Installing -> {
+            // plain overlay, not a dialog: tapping outside must not hide the progress
+            val pct = if (st is Updater.State.Downloading) (st.progress * 100).toInt().coerceIn(0, 100) else 100
+            Box(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(top = 52.dp, start = 24.dp, end = 24.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().clip(Oc.round(24.dp)).background(c.surface)
+                        .border(1.dp, c.border, Oc.round(24.dp)).padding(20.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                ) {
+                    Txt(if (st is Updater.State.Downloading) "Baixando a nova versão… $pct%" else "Abrindo o instalador…", size = 17.sp, raw = true)
+                    Txt(
+                        if (st is Updater.State.Downloading) "Baixando pelo próprio app. Quando terminar, o instalador do Android abre aqui para você confirmar."
+                        else "Toque em Instalar na tela do Android para concluir a atualização.",
+                        size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true,
+                    )
+                    Box(Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(c.surfaceHigh)) {
+                        Box(
+                            Modifier.fillMaxWidth((pct / 100f).coerceIn(0.02f, 1f))
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).background(c.link)
+                                .padding(vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+        }
+        is Updater.State.Failed -> {
+            val r = st.r ?: return
+            if (hiddenKey == r.key) return
+            OcDialog(
+                "Não deu para atualizar agora",
+                onDismiss = { Updater.snooze(r); hiddenKey = r.key },
+                confirmText = "Baixar agora",
+                onConfirm = { Updater.install(ctx, r) },
+                dismissText = "Depois",
+            ) {
+                Txt(st.message, size = 15.sp, color = c.textDim, lineHeight = 21.sp, raw = true)
+            }
+        }
+        else -> Unit
+    }
 }
 
 /**

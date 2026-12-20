@@ -1,6 +1,5 @@
 package app.ocmobile.data
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -30,14 +29,21 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /**
- * Updates from GitHub releases: every few hours it checks Delfino-Odilio/eliane-mobile,
- * compares the version with the installed one, downloads the APK on "Install" and hands it to the system installer.
+ * Updates from GitHub releases of the app's own public repo (no account embedded):
+ * on launch it checks Delfino-Odilio/eliane-mobile, compares the version with the
+ * installed one, and the UI pops up "Nova versão disponível". The APK only downloads
+ * inside the app after the user taps "Baixar agora", with progress, into the internal
+ * cache; then the Android installer opens via FileProvider and the user confirms
+ * there — never a silent install.
  */
 object Updater {
     const val REPO = "Delfino-Odilio/eliane-mobile"
     private const val EVERY_MS = 60 * 60 * 1000L
 
-    data class Release(val tag: String, val name: String, val notes: String, val apkUrl: String, val size: Long, val page: String)
+    data class Release(val tag: String, val name: String, val notes: String, val apkUrl: String, val size: Long, val page: String, val assetUpdated: String = "") {
+        /** Identity of this exact APK build: the workflow may overwrite the asset under the same tag. */
+        val key: String get() = "$tag|${assetUpdated.ifBlank { apkUrl }}"
+    }
 
     sealed interface State {
         data object Idle : State
@@ -55,6 +61,30 @@ object Updater {
 
     val current: String get() = BuildConfig.VERSION_NAME
 
+    /**
+     * Newer than what's installed: a higher version tag, or — because the release
+     * workflow overwrites the APK under the same tag — an asset published after this
+     * copy of the app was installed/updated on the phone.
+     */
+    fun isNewer(r: Release): Boolean {
+        if (compare(r.tag, current) > 0) return true
+        val assetAt = runCatching { java.time.Instant.parse(r.assetUpdated).toEpochMilli() }.getOrNull() ?: return false
+        val installedAt = runCatching {
+            Graph.app.packageManager.getPackageInfo(Graph.app.packageName, 0).lastUpdateTime
+        }.getOrNull() ?: return false
+        return assetAt > installedAt + 5 * 60 * 1000L
+    }
+
+    /** "Depois": don't pop this build up again for a day (at most once per version/day, no spam). */
+    fun snooze(r: Release) { Graph.prefs.updateSkipped = "${r.key}|${System.currentTimeMillis()}" }
+
+    fun shouldShow(r: Release): Boolean {
+        val skipped = Graph.prefs.updateSkipped
+        if (!skipped.startsWith(r.key + "|")) return true
+        val at = skipped.substringAfterLast('|').toLongOrNull() ?: return true
+        return System.currentTimeMillis() - at > 24 * 60 * 60 * 1000L
+    }
+
     /** Auto check on launch and on every return to the app: at most once an hour and only if it's on. */
     fun autoCheck() {
         val p = Graph.prefs
@@ -71,7 +101,7 @@ object Updater {
             state.value = runCatching { withContext(Dispatchers.IO) { latest() } }.fold(
                 onSuccess = { r ->
                     Graph.prefs.updateCheckedAt = System.currentTimeMillis()
-                    if (r != null && compare(r.tag, current) > 0) State.Available(r) else State.UpToDate
+                    if (r != null && isNewer(r)) State.Available(r) else State.UpToDate
                 },
                 onFailure = { State.Failed(friendly(it)) },
             )
@@ -96,7 +126,7 @@ object Updater {
                 ?.firstOrNull { val n = it.str("name"); n.endsWith(".apk") && !n.contains("-armv7") } ?: return@mapNotNull null
             Release(
                 tag = o.str("tag_name"), name = o.str("name").ifBlank { o.str("tag_name") }, notes = o.str("body"),
-                apkUrl = apk.str("browser_download_url"), size = apk["size"]?.jsonPrimitive?.long ?: 0, page = o.str("html_url"),
+                apkUrl = apk.str("browser_download_url"), size = apk["size"]?.jsonPrimitive?.long ?: 0, page = o.str("html_url"), assetUpdated = apk.str("updated_at"),
             )
         }.maxWithOrNull { a, b -> compare(a.tag, b.tag) }
     }
@@ -160,9 +190,21 @@ object Updater {
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 
-    /** Download and hand straight to the installer. */
+    /**
+     * "Baixar agora": download the APK inside the app (progress in [state]) into the
+     * internal cache, then open the Android installer via FileProvider. The user
+     * confirms in the installer; nothing installs silently. If Android hasn't allowed
+     * this app to install yet, guide to that permission screen first.
+     */
     fun install(ctx: Context, r: Release) {
         if (job?.isActive == true) return
+        if (!canInstall(ctx)) {
+            openInstallPermission(ctx)
+            state.value = State.Failed(
+                "Para atualizar pelo próprio app, permita \"Instalar apps desconhecidos\" para a Eliane na tela que abriu, volte aqui e toque em Baixar agora de novo.", r,
+            )
+            return
+        }
         val app = ctx.applicationContext
         state.value = State.Downloading(r, 0f)
         job = Graph.scope.launch {
@@ -176,24 +218,24 @@ object Updater {
                     if (r.size > 0 && apk.length() != r.size) { apk.delete(); error("The download was cut short, try again") }
                 }
                 state.value = State.Installing(r)
-                withContext(Dispatchers.IO) { commit(app, apk) }
+                openInstaller(app, apk)
             } catch (e: Exception) {
                 state.value = State.Failed(e.message ?: "Update failed", r)
             }
         }
     }
 
-    private fun commit(ctx: Context, apk: File) {
-        val pi = ctx.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-        val id = pi.createSession(params)
-        pi.openSession(id).use { s ->
-            s.openWrite("base.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out, 1 shl 16) }; s.fsync(out) }
-            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-            val p = PendingIntent.getBroadcast(ctx, id, Intent(ctx, Receiver::class.java).setPackage(ctx.packageName), flags)
-            s.commit(p.intentSender)
+    /** Open the Android installer for the downloaded APK; the user taps Install there. */
+    private fun openInstaller(ctx: Context, apk: File) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        ctx.startActivity(intent)
+        // back to Available: if the user cancels in the installer, the popup can offer it again
+        val r = (state.value as? State.Installing)?.r
+        state.value = if (r != null) State.Available(r) else State.Idle
     }
 
     /** The installer's answer: ask the user to confirm or report an error. */
