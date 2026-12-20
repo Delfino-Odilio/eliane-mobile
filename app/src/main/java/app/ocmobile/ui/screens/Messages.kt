@@ -320,16 +320,22 @@ object Speaker {
         val go = {
             val clean = text.replace(Regex("[`*#>_]"), "")
             tts?.let { app.ocmobile.data.Speech.applyVoice(it, clean) }
-            tts?.speak(clean, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "oc")
-            speaking = true
+            // sentence-sized pieces: one giant utterance gets cut off mid-reply by several TTS engines
+            val parts = app.ocmobile.data.Speech.chunks(clean)
+            parts.forEachIndexed { i, part ->
+                tts?.speak(part, if (i == 0) android.speech.tts.TextToSpeech.QUEUE_FLUSH else android.speech.tts.TextToSpeech.QUEUE_ADD,
+                    null, if (i == parts.lastIndex) "oc" else "oc-$i")
+            }
+            speaking = parts.isNotEmpty()
         }
         if (ready) go() else tts = android.speech.tts.TextToSpeech(ctx.applicationContext) { st ->
             if (st == android.speech.tts.TextToSpeech.SUCCESS) {
                 ready = true
                 tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                     override fun onStart(id: String?) {}
-                    override fun onDone(id: String?) { speaking = false }
-                    @Deprecated("api") override fun onError(id: String?) { speaking = false }
+                    override fun onDone(id: String?) { if (id == "oc") speaking = false }
+                    @Deprecated("api") override fun onError(id: String?) { if (id == "oc") speaking = false }
+                    override fun onError(id: String?, errorCode: Int) { if (id == "oc") speaking = false }
                 })
                 go()
             }
