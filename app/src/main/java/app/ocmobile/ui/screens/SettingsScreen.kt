@@ -149,6 +149,15 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             LocalServerSettingsCard(nav)
             app.ocmobile.ui.components.SectionLabel("Voz")
             SettingsGroup {
+                SettingsRow("Assistente de voz padrão", subtitle = "Chamar a Eliane pelo gesto ou botão de assistente e abrir direto na conversa por voz", icon = Ic.Mic, onClick = {
+                    // the system's assistant picker; fall back to the default-apps screen
+                    val opened = runCatching {
+                        ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS))
+                    }.isSuccess || runCatching {
+                        ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                    }.isSuccess
+                    if (!opened) Graph.chats.toasts.tryEmit("Abra Configurações do Android > Apps > Apps padrão > App assistente digital e escolha a Eliane")
+                })
             }
             app.ocmobile.ui.components.SectionLabel("Appearance")
             SettingsGroup(Modifier.riseIn(4)) {
