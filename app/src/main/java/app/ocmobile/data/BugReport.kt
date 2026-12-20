@@ -63,16 +63,15 @@ object BugReport {
 
     /**
      * Redação antes de qualquer coisa sair do aparelho: primeiro os segredos conhecidos
-     * EXATOS deste aparelho (chaves OpenRouter/ElevenLabs, token da ponte com a Muse,
-     * token do PhoneBridge, senha do servidor e senhas dos aparelhos remotos), depois os
-     * formatos conhecidos — eliane-<hex> (ponte), oc_sk_/sk-or_/sk- e afins, "Bearer <solto>",
+     * EXATOS deste aparelho (chaves OpenRouter/ElevenLabs, token do PhoneBridge, senha do
+     * servidor e senhas dos aparelhos remotos), depois os formatos conhecidos —
+     * oc_sk_/sk-or_/sk- e afins, "Bearer <solto>",
      * hex longo (token do PhoneBridge e parecidos), senha em URL e rótulos password/token/….
      */
     private fun clean(lines: List<String>): List<String> {
         val known = runCatching { Graph.prefs.knownSecrets() }.getOrDefault(emptyList())
             .sortedByDescending { it.length }
         val bearer = Regex("""(?i)\bBearer\s+\S+""")
-        val eliane = Regex("""\beliane-[0-9a-fA-F]{8,}""")
         val keyLike = Regex("""\b(oc_sk|sk-or|sk|ghp|gho|ghu|ghs|ghr|github_pat|xox[abp])[-_][A-Za-z0-9_\-]{8,}""")
         val hexLong = Regex("""\b[0-9a-fA-F]{32,}\b""")
         val urlPass = Regex("""(://[^/\s:@]+:)[^@\s/]+@""")
@@ -81,7 +80,6 @@ object BugReport {
             var s = l
             for (k in known) s = s.replace(k, "***")
             s = bearer.replace(s, "Bearer ***")
-            s = eliane.replace(s, "***")
             s = keyLike.replace(s, "***")
             s = urlPass.replace(s) { it.groupValues[1] + "***@" }
             s = secret.replace(s) { it.groupValues[1] + it.groupValues[2] + "***" }

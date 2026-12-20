@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Secrets never go to cloud backup: oc.xml holds API keys/tokens (OpenRouter, ElevenLabs,
-     Muse bridge, phone bridge, server password, device passwords) and Android cannot exclude
+     phone bridge, server password, device passwords) and Android cannot exclude
      single keys from a sharedpref file, so the whole file stays out. The vault's auth.json
      (provider sign-ins) and opencode.jsonc (may hold provider apiKeys) stay out too.
      Whitelist only: memory and rules are backed up; everything else (incl. secrets) stays out.

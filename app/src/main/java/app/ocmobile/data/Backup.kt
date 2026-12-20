@@ -53,9 +53,8 @@ object Backup {
 
     /** Settings keys that are secrets (or carry them): never exported, never restored. */
     private val SECRET_KEYS = setOf(
-        "eleven_key", "openrouter_key", "muse_token", "phone_token", "server_password",
+        "eleven_key", "openrouter_key", "phone_token", "server_password",
         "devices", // remote servers, each with its password
-        "muse_queue", // pedidos/resultados da ponte com a Muse
         // histórico e rascunhos também ficam fora do backup manual
         "openrouter_history", "brain_turns", "brain_origins",
     )

@@ -25,7 +25,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import app.ocmobile.data.Vault
-import app.ocmobile.data.MuseBridge
 
 class OcApp : Application() {
     @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -98,8 +97,6 @@ object Graph {
         Sync.start(a)
         Scheduler.load(a)
         PhoneBridge.start()
-        // ponte com a Muse do usuário: só escuta se ele deixou a conexão ligada nas Configurações
-        runCatching { MuseBridge.sync() }
         LiveNotify.start()
         // the server is up: connect the "phone" MCP to it (the config entry changes only when needed)
         scope.launch { runtime.state.collect { if (it is app.ocmobile.runtime.RuntimeState.Running) PhoneBridge.register() } }

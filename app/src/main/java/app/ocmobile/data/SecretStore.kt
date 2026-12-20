@@ -11,7 +11,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Cifra de segredos guardados nas preferências (chaves OpenRouter/ElevenLabs, tokens da
- * ponte com a Muse e do PhoneBridge, senha do servidor, senhas dos aparelhos remotos).
+ * PhoneBridge, senha do servidor, senhas dos aparelhos remotos).
  *
  * AES-GCM com chave gerada e guardada no Android Keystore: a chave nunca sai do aparelho
  * e o valor nas SharedPreferences vira "enc1:<base64(iv+cifrado)>", inútil fora daqui

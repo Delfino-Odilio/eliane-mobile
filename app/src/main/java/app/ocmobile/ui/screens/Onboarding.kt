@@ -464,7 +464,7 @@ private fun AccountStep(rt: RuntimeState, chosen: String?, onPick: (String) -> U
             AccountOption("google", chosen, ready, Ic.Globe, "Continue with Google", "Gemini's free tier", onPick = onPick)
             AccountOption("opencode", chosen, ready, Ic.Key, "OpenCode account", "Zen and Go plans", onPick = onPick)
             AccountOption("providers", chosen, true, Ic.Globe, "Outros provedores de IA", "Todas as opções de provedor e chave", onPick = onPick)
-            AccountOption("settings", chosen, true, Ic.Settings, "Voz, ElevenLabs e sua Muse", "Configurações completas: voz, ponte com a Muse e GitHub", onPick = onPick)
+            AccountOption("settings", chosen, true, Ic.Settings, "Voz e ElevenLabs", "Configurações completas: voz e GitHub", onPick = onPick)
             AccountOption("login", chosen, true, Ic.Chat, "Todas as opções de conexão", "OpenRouter, local e cada função num lugar só", onPick = onPick)
         }
         if (rt is RuntimeState.InstallFailed) {

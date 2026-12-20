@@ -623,13 +623,9 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                     dashed = incognito, floating = true,
                     onSend = {
                         val text = state.text.trim()
-                        // "pede para a Muse …" no chat: vai para a fila da Muse do usuário
-                        val muse = if (editing == null && state.attachments.isEmpty()) app.ocmobile.data.MuseBridge.command(text) else null
                         val onlinePath = editing == null && state.attachments.isEmpty() &&
                             (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))
-                        if (muse != null) {
-                            state.clear(); hub.toasts.tryEmit(muse)
-                        } else if (onlinePath && sendingNow) {
+                        if (onlinePath && sendingNow) {
                             // one online/command turn at a time: keep the draft, send nothing
                         } else {
                         val atts = state.attachments.toList()

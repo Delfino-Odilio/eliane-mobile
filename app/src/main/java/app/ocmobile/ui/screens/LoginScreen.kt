@@ -210,7 +210,6 @@ fun LoginScreen(nav: Nav) {
                 Pill("OpenRouter: chave e modelo", { nav.push(Route.OpenRouter) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Key)
                 Pill("Servidor local: estado e ligar/desligar", { nav.push(Route.Server) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Server)
                 Pill("Voz e ElevenLabs", { nav.push(Route.Settings) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Mic)
-                Pill("Conectar com a sua Muse", { nav.push(Route.Settings) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Chat)
                 Pill("GitHub", { nav.push(Route.GitHub) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.GitHub)
                 Pill("Outros provedores de IA", { nav.push(Route.Providers) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Globe)
                 Pill("Configurações completas", { nav.push(Route.Settings) }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Settings)

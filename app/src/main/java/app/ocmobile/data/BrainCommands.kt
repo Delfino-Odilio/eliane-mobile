@@ -96,8 +96,6 @@ object BrainCommands {
             • /models — lista os modelos online e locais
             • /models online <nome> — troca o modelo online
             • /models local <nome> — troca o modelo local
-            • "pede para a Muse …" — deixa um pedido para a sua Muse
-            • "o que a Muse respondeu" — lê a última resposta da sua Muse
 
             Agora quem responde: $mode.
             Dica: os botões IA local / Online / Auto acima do campo de mensagem trocam de cérebro num toque, levando o contexto da conversa.
