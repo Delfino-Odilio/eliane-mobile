@@ -117,6 +117,45 @@ fun BrainToggleButton(onNeedOnline: () -> Unit) {
 }
 
 /**
+ * Small brain button for the home screen top bar, beside the usage ring: one tap
+ * turns the online brain on and the local off (and back). Icon shows which brain
+ * is active (chip = local, globe = online); the dot shows connected/starting/off.
+ */
+@Composable
+fun BrainTopButton(nav: Nav) {
+    val c = Oc.c
+    val mode by Hybrid.modeFlow.collectAsState()
+    val rt by Graph.runtime.state.collectAsState()
+    val active = if (mode == "auto") Hybrid.chosenBrain() else mode
+    val toOnline = active != "online"
+    val dot = when {
+        active == "online" && OpenRouter.connected -> Color(0xFF3FA796)
+        active == "local" && rt is RuntimeState.Running -> Color(0xFF3FA796)
+        active == "local" && rt is RuntimeState.Starting -> Color(0xFFE0A33E)
+        else -> c.textDim.copy(alpha = 0.45f)
+    }
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(c.surface)
+            .border(1.dp, c.border, CircleShape)
+            .tap {
+                val target = if (toOnline) "online" else "local"
+                if (!Hybrid.switchBrain(target)) nav.push(Route.OpenRouter)
+                else Graph.chats.toasts.tryEmit(
+                    if (target == "online") "Cérebro online ligado — IA local desligada."
+                    else "Cérebro local ligado — online desligado."
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Ico(if (active == "online") Ic.Globe else Ic.Cpu, tint = c.accent, size = 18.dp)
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 7.dp)
+                .size(7.dp).clip(CircleShape).background(dot)
+        )
+    }
+}
+
+/**
  * "Wait for her" indicator while a reply is loading: pulsing brain dot, animated
  * typing dots and a plain "aguarde" — so the user knows she is working, not stuck.
  */

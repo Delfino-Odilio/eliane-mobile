@@ -83,6 +83,7 @@ internal fun HomeTopBar(state: app.ocmobile.ui.components.ComposerState, nav: Na
     TopBar(
         left = { Row(verticalAlignment = Alignment.CenterVertically) { app.ocmobile.ui.components.MenuBtn(onMenu); app.ocmobile.ui.components.TopModelPill(state) } },
         right = {
+            app.ocmobile.ui.components.BrainTopButton(nav)
             app.ocmobile.ui.components.UsageRing(null, nav)
             if (Oc.look.id == "cloud") app.ocmobile.ui.components.GhostCloudButton(ghost, onGhost)
             else IconBtn(Ic.Ghost, onGhost, tint = if (ghost) c.text else c.textDim)
@@ -269,8 +270,8 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             // no quick chips above the field (New project, Code, Scheduled…): the home screen stays clean.
             // A code chat shows its folder and branch here, as in the chat; a tap picks another folder.
             if (code && Graph.prefs.composerChips) Box(Modifier.padding(bottom = 6.dp)) { ComposerChips(Graph.prefs.currentDir, git = !Graph.devices.isRemote) { picker = true } }
-            if (!code && !ghost) app.ocmobile.ui.components.BrainSwitchBar(nav)
-            if (!code && !ghost) Txt("Dica: /ajuda comandos · /provedor troca de cérebro · /trocar alterna · /models modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
+            // brain toggle lives as the small button in the top bar (BrainTopButton), not a big bar here
+            if (!code && !ghost) Txt("Dica: botão de cérebro no topo troca local/online · /ajuda comandos · /models modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
             ComposerHost(
                 state = state, nav = nav, busy = sending, dashed = ghost,
                 placeholder = if (code) "Describe a task" else if (Oc.look.id.kimiLike) "Ask anything" else "Chat with OpenCode…",
