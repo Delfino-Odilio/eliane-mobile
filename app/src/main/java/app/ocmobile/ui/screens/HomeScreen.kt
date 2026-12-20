@@ -265,7 +265,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             // no quick chips above the field (New project, Code, Scheduled…): the home screen stays clean.
             // A code chat shows its folder and branch here, as in the chat; a tap picks another folder.
             if (code && Graph.prefs.composerChips) Box(Modifier.padding(bottom = 6.dp)) { ComposerChips(Graph.prefs.currentDir, git = !Graph.devices.isRemote) { picker = true } }
-            if (!code && !ghost) Txt("Dica: /ajuda lista os comandos · /trocar alterna IA local/online · /models troca o modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
+            if (!code && !ghost) Txt("Dica: /ajuda comandos · /conectar online/local · /trocar alterna · /models modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
             ComposerHost(
                 state = state, nav = nav, busy = sending, dashed = ghost,
                 placeholder = if (code) "Describe a task" else if (Oc.look.id.kimiLike) "Ask anything" else "Chat with OpenCode…",

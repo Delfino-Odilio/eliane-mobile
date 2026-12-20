@@ -51,7 +51,9 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
         while (currentCoroutineContext().isActive) {
             var opened = false
             try {
-                withContext(Dispatchers.IO) { stream { opened = true; backoff = 500L; failingSince = 0L } }
+                val openedAt = System.currentTimeMillis()
+                withContext(Dispatchers.IO) { stream { opened = true; failingSince = 0L } }
+                if (System.currentTimeMillis() - openedAt > 10_000) backoff = 500L
             } catch (e: Exception) {
                 // A timeout/close AFTER the stream opened is not an error and must not drop a
                 // running turn: reconnect quietly below. Only a stream that never opens is logged.
@@ -66,9 +68,11 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
             if (!opened && failingSince == 0L) failingSince = now
             // a slow phone's server can take long to open it after a start (#32): restarting it at 20 s cut its start off
             // again and again, so it waits 45 s (two minutes while health still answers), three minutes between restarts
+            // Only restart when health ALSO fails: restarting a server that answers health just
+            // because the stream is slow to open was itself causing the timeout/reconnect loop.
             if (local && failingSince != 0L && now - failingSince > 45_000 && now - restarted > 180_000 && runtime.state.value is RuntimeState.Running &&
                 Graph.chats.statuses.value.isEmpty() &&
-                (now - failingSince > 120_000 || runCatching { api.healthVersionOrThrow(patient = true) }.isFailure)) {
+                runCatching { api.healthVersionOrThrow(patient = true) }.isFailure) {
                 restarted = now; failingSince = 0L
                 runtime.logLine("event stream never opened: restarting the server") // i18n-ignore
                 runtime.stopServer(); delay(1500); runtime.startServer()

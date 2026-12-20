@@ -233,7 +233,8 @@ class RuntimeController(
                         val ok = runCatching { kotlinx.coroutines.withTimeout(12_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess
                         // a server deep in a reply answers health slowly on a modest phone: never kill it
                         // mid-reply (that read as "the server stops by itself"); only a silent, idle one is hung
-                        bad = if (ok || Graph.chats.statuses.value.isNotEmpty()) 0 else bad + 1
+                        // an open event stream proves the server is alive even if health is slow under load
+                        bad = if (ok || Graph.chats.statuses.value.isNotEmpty() || Graph.events.connected.value) 0 else bad + 1
                         if (bad >= 4) { logLine("Server stopped answering — restarting"); kill(p); break } // i18n-ignore
                     }
                 }
@@ -289,7 +290,7 @@ class RuntimeController(
      * the watchdog's next minute.
      */
     fun checkNow() {
-        if (userStopped || state.value !is RuntimeState.Running) return
+        if (userStopped || state.value !is RuntimeState.Running || Graph.events.connected.value) return
         val p = process ?: return startServer()
         Graph.scope.launch(Dispatchers.IO) {
             // a server deep in a reply can be slow to answer: give it time, and never cut a reply that is
@@ -299,7 +300,7 @@ class RuntimeController(
                 if (Graph.chats.statuses.value.isNotEmpty()) return@launch
                 if (i < 2) delay(2_000)
             }
-            if (process === p && p.isAlive) { logLine("Server did not answer after the app came back, restarting"); kill(p) } // i18n-ignore
+            if (process === p && p.isAlive && !Graph.events.connected.value) { logLine("Server did not answer after the app came back, restarting"); kill(p) } // i18n-ignore
         }
     }
 

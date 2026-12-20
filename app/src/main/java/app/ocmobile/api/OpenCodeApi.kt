@@ -41,7 +41,7 @@ class OpenCodeApi(private val prefs: Prefs) {
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 32 })
-        .connectTimeout(5, TimeUnit.SECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
@@ -52,9 +52,17 @@ class OpenCodeApi(private val prefs: Prefs) {
      * event stream is normal; a truly dead server is caught by the health watchdog and by the
      * reconnect loop when the socket itself closes.
      */
+    // NOTE: newBuilder() inherits connect/write timeouts from [http] — the old stream client kept
+    // the 5 s connect timeout, so opening /global/event while the proot server was busy starting
+    // or deep in a turn still died with SocketTimeoutException "timeout" even after the read
+    // timeout was removed. No pingInterval either: this is plain HTTP/1.1 SSE, and an HTTP/2 ping
+    // a busy server doesn't ack in time would kill a healthy stream.
     val streamHttp: OkHttpClient = http.newBuilder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(0, TimeUnit.MILLISECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS).callTimeout(0, TimeUnit.MILLISECONDS)
-        .pingInterval(20, TimeUnit.SECONDS).build()
+        .pingInterval(0, TimeUnit.MILLISECONDS)
+        .retryOnConnectionFailure(true).build()
 
     fun request(path: String, query: Map<String, String?> = emptyMap()): Request.Builder {
         val url = (baseUrl + path).toHttpUrl().newBuilder().apply {
@@ -101,7 +109,7 @@ class OpenCodeApi(private val prefs: Prefs) {
     private val healthHttp by lazy { http.newBuilder().callTimeout(2, TimeUnit.SECONDS).build() }
 
     /** A server that is busy (or a slow phone) answers in seconds, not in two: the watchdogs wait that long before calling it hung. */
-    private val patientHealthHttp by lazy { http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build() }
+    private val patientHealthHttp by lazy { http.newBuilder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS).build() }
 
     suspend fun healthVersionOrThrow(patient: Boolean = false): String? = (if (patient) patientHealthHttp else healthHttp).newCall(request("/global/health").build()).await().use { r ->
         val text = withContext(Dispatchers.IO) { r.body.string() }
