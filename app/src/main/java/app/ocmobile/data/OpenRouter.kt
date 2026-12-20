@@ -95,7 +95,7 @@ object OpenRouter {
      * the new user message. [onDelta] receives the reply text so far as it arrives.
      * Returns the full reply; throws with a pt-BR message on failure.
      */
-    suspend fun chat(history: List<Pair<String, String>>, onDelta: (String) -> Unit = {}, system: String = hiddenPrompt()): String = withContext(Dispatchers.IO) {
+    suspend fun chat(history: List<Pair<String, String>>, system: String = hiddenPrompt(), onDelta: (String) -> Unit = {}): String = withContext(Dispatchers.IO) {
         val key = Graph.prefs.openRouterKey.trim()
         if (key.isBlank()) throw IllegalStateException("Conecte sua chave da OpenRouter primeiro (Configurações → OpenRouter).")
         val messages = JSONArray()
