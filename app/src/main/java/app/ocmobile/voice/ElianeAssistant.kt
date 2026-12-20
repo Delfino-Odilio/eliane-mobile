@@ -228,6 +228,6 @@ class ElianeRecognitionService : RecognitionService() {
         }
         override fun onResults(results: Bundle?) { if (live()) runCatching { callback?.results(results ?: Bundle()) } }
         override fun onPartialResults(partialResults: Bundle?) { if (live()) runCatching { callback?.partialResults(partialResults ?: Bundle()) } }
-        override fun onEvent(eventType: Int, params: Bundle?) { if (live()) runCatching { callback?.event(eventType, params ?: Bundle()) } }
+        override fun onEvent(eventType: Int, params: Bundle?) { /* RecognitionService.Callback has no event(); nothing to relay */ }
     }
 }
