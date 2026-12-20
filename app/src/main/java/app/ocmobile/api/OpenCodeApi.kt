@@ -45,8 +45,16 @@ class OpenCodeApi(private val prefs: Prefs) {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    /** SSE client: the server sends a heartbeat every 10 s, so 30 s of silence means a dropped connection and we reconnect. */
-    val streamHttp: OkHttpClient = http.newBuilder().readTimeout(30, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build()
+    /**
+     * SSE client: NO read timeout. A busy local server can go well past 30 s without a heartbeat
+     * while a turn runs, and the old 30 s read timeout killed the stream mid-turn with
+     * "event stream: SocketTimeoutException timeout", forcing a reconnect/reload. Silence on an
+     * event stream is normal; a truly dead server is caught by the health watchdog and by the
+     * reconnect loop when the socket itself closes.
+     */
+    val streamHttp: OkHttpClient = http.newBuilder()
+        .readTimeout(0, TimeUnit.MILLISECONDS).callTimeout(0, TimeUnit.MILLISECONDS)
+        .pingInterval(20, TimeUnit.SECONDS).build()
 
     fun request(path: String, query: Map<String, String?> = emptyMap()): Request.Builder {
         val url = (baseUrl + path).toHttpUrl().newBuilder().apply {

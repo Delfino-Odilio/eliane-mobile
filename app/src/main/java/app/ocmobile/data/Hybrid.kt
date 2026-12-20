@@ -108,6 +108,8 @@ object Hybrid {
         sessionId: String? = null,
         onDelta: (String, String) -> Unit = { _, _ -> },
     ): Reply {
+        // /models, /trocar, /online, /local…: the app itself answers, in chat and voice alike
+        BrainCommands.handle(text)?.let { onDelta(it.text, it.source); return it.copy(sessionId = sessionId) }
         val online = OpenRouter.connected
         val device = isDeviceTask(text)
         val localRunning = Graph.runtime.state.value is RuntimeState.Running

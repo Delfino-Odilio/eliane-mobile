@@ -24,6 +24,8 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
 
     val events = MutableSharedFlow<Event>(extraBufferCapacity = 1024)
     val connected = MutableStateFlow(false)
+    /** Clear status for the UI/log: "conectado", "reconectando…", "servidor local parado". */
+    val status = MutableStateFlow("servidor local parado")
     /** Grows on every (re)connect: subscribers must reload their state. */
     val generation = MutableStateFlow(0)
 
@@ -33,7 +35,8 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
             combine(runtime.state, Graph.devices.activeId) { s, d -> if (d.isNotEmpty()) "remote:$d" else if (s is RuntimeState.Running) "local" else "" }
                 .distinctUntilChanged()
                 .collectLatest { target ->
-                    if (target.isNotEmpty()) connectLoop(local = target == "local") else connected.value = false
+                    if (target.isNotEmpty()) connectLoop(local = target == "local")
+                    else { connected.value = false; status.value = "servidor local parado" }
                 }
         }
     }
@@ -46,17 +49,24 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
         var failingSince = 0L
         var restarted = 0L
         while (currentCoroutineContext().isActive) {
+            var opened = false
             try {
-                withContext(Dispatchers.IO) { stream { backoff = 500L; failingSince = 0L } }
+                withContext(Dispatchers.IO) { stream { opened = true; backoff = 500L; failingSince = 0L } }
             } catch (e: Exception) {
-                if (e !is kotlinx.coroutines.CancellationException) runtime.logLine("event stream: ${e.javaClass.simpleName} ${e.message ?: ""}") // i18n-ignore
+                // A timeout/close AFTER the stream opened is not an error and must not drop a
+                // running turn: reconnect quietly below. Only a stream that never opens is logged.
+                if (e !is kotlinx.coroutines.CancellationException && !opened &&
+                    e !is java.net.SocketTimeoutException) {
+                    runtime.logLine("event stream: ${e.javaClass.simpleName} ${e.message ?: ""}") // i18n-ignore
+                }
             }
             connected.value = false
+            status.value = "reconectando…"
             val now = System.currentTimeMillis()
-            if (failingSince == 0L) failingSince = now
+            if (!opened && failingSince == 0L) failingSince = now
             // a slow phone's server can take long to open it after a start (#32): restarting it at 20 s cut its start off
             // again and again, so it waits 45 s (two minutes while health still answers), three minutes between restarts
-            if (local && now - failingSince > 45_000 && now - restarted > 180_000 && runtime.state.value is RuntimeState.Running &&
+            if (local && failingSince != 0L && now - failingSince > 45_000 && now - restarted > 180_000 && runtime.state.value is RuntimeState.Running &&
                 Graph.chats.statuses.value.isEmpty() &&
                 (now - failingSince > 120_000 || runCatching { api.healthVersionOrThrow(patient = true) }.isFailure)) {
                 restarted = now; failingSince = 0L
@@ -76,6 +86,7 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
                 if (!r.isSuccessful) { runtime.logLine("event stream: HTTP ${r.code}"); return } // i18n-ignore
                 onOpen()
                 connected.value = true
+                status.value = "conectado"
                 generation.value++
                 val src = r.body.source()
                 val data = StringBuilder()

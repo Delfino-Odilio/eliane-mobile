@@ -276,7 +276,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     // OpenRouter connected: she answers HERE in the current chat, no new screen.
                     // Online is the main brain, local server stopped. Device/offline task:
                     // online sends the request to the local brain, which takes over.
-                    if (!code && !ghost && atts.isEmpty() && app.ocmobile.data.OpenRouter.connected) {
+                    if (!code && !ghost && atts.isEmpty() && (app.ocmobile.data.OpenRouter.connected || app.ocmobile.data.BrainCommands.isCommand(text))) {
                         state.clear(); sending = true; unifiedStreaming = ""; unifiedSource = ""
                         val history = unified.map { it.first to it.second }
                         unified.add(Triple("user", text, "")); saveUnified()
