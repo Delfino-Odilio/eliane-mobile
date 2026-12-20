@@ -73,6 +73,28 @@ object Speech {
         tts.setSpeechRate(1f)
     }
 
+    /**
+     * Split a long reply into sentence-sized pieces for TTS: one giant utterance (the old code sent up to
+     * 2500 chars at once) is truncated or cut off mid-way by several engines — the voice "stopped by itself".
+     * Queue the pieces with QUEUE_ADD and only treat the last one's callback as "finished".
+     */
+    fun chunks(text: String, max: Int = 350): List<String> {
+        val clean = text.replace(Regex("\\s+"), " ").trim()
+        if (clean.length <= max) return listOf(clean).filter { it.isNotBlank() }
+        val out = mutableListOf<String>()
+        var rest = clean
+        while (rest.length > max) {
+            val window = rest.take(max)
+            var cut = window.lastIndexOfAny(charArrayOf('.', '!', '?', ';', ':'))
+            if (cut < max / 3) cut = window.lastIndexOf(' ')
+            if (cut <= 0) cut = max - 1
+            out += rest.take(cut + 1).trim()
+            rest = rest.drop(cut + 1).trim()
+        }
+        if (rest.isNotBlank()) out += rest
+        return out.filter { it.isNotBlank() }
+    }
+
     /** Installed voices for a language, the best first: higher quality, then on the phone before online. */
     fun voicesFor(tts: android.speech.tts.TextToSpeech, loc: Locale): List<android.speech.tts.Voice> =
         runCatching { tts.voices }.getOrNull().orEmpty()
