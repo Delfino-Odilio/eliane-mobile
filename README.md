@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="docs/readme/banner.webp" width="100%" alt="Eliane, OpenCode no seu celular">
-</p>
-
-<p align="center">
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Dosguinho/eliane-mobile?include_prereleases&style=flat-square&label=release&labelColor=141413&color=4a7dfb" alt="Release mais recente"></a>
   <a href="../../releases"><img src="https://img.shields.io/github/downloads/Dosguinho/eliane-mobile/total?style=flat-square&label=downloads&labelColor=141413&color=3fb98b" alt="Downloads"></a>
   <a href="../../stargazers"><img src="https://img.shields.io/github/stars/Dosguinho/eliane-mobile?style=flat-square&label=stars&labelColor=141413&color=e0a33a" alt="Stars"></a>
