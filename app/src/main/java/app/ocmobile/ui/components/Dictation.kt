@@ -63,6 +63,11 @@ class Dictation(private val ctx: Context) {
     var startedAt by mutableLongStateOf(0L)
         private set
     private var rec: SpeechRecognizer? = null
+    /** True between startListening and its result/error: starting again in between is what
+     *  produced ERROR_CLIENT/BUSY loops when a delayed restart raced a live session. */
+    private var listening = false
+    /** The next error is ours (cancel on language switch/stop), not a failure: ignore it. */
+    private var suppressError = false
     private var lastPush = 0L
     /** When the last level came in, for the bars to glide between steps. */
     var pushedAt = 0L
@@ -73,8 +78,9 @@ class Dictation(private val ctx: Context) {
     fun start() {
         if (active) return
         if (!SpeechRecognizer.isRecognitionAvailable(ctx)) { Graph.chats.toasts.tryEmit("No speech recognizer on this device"); return }
-        done = ""; partial = ""; active = true; startedAt = System.currentTimeMillis()
+        done = ""; partial = ""; active = true; startedAt = System.currentTimeMillis(); retried = 0; listening = false; suppressError = false
         for (i in levels.indices) levels[i] = 0f
+        rec?.let { runCatching { it.cancel(); it.destroy() } }
         rec = SpeechRecognizer.createSpeechRecognizer(ctx).also { it.setRecognitionListener(listener) }
         listen()
     }
@@ -82,7 +88,12 @@ class Dictation(private val ctx: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private var restart: Runnable? = null
 
-    private fun listen() { if (active) runCatching { rec?.startListening(Speech.recognizerIntent()) } }
+    private fun listen() {
+        if (!active || listening) return
+        listening = true
+        val ok = runCatching { rec?.startListening(Speech.recognizerIntent()) }.isSuccess
+        if (!ok) { listening = false; listenDelayed(500) }
+    }
 
     /** Restart after a pause: restarting instantly made the recognizer trip over itself (ERROR_CLIENT/BUSY
      *  in a tight loop — voice stopping, CPU spinning, app slow). */
@@ -95,6 +106,7 @@ class Dictation(private val ctx: Context) {
     fun switchLang() {
         Graph.prefs.speechLang = if (Speech.tag().startsWith("en")) Speech.auto().takeIf { !it.startsWith("en") } ?: "ru-RU" else "en-US"
         if (partial.isNotBlank()) { done = listOf(done, partial).filter { it.isNotBlank() }.joinToString(" "); partial = "" }
+        suppressError = true; listening = false
         runCatching { rec?.cancel() }
         listenDelayed(300)
     }
@@ -103,7 +115,7 @@ class Dictation(private val ctx: Context) {
     fun finish(): String { val t = text; stop(); return t }
 
     fun stop() {
-        active = false
+        active = false; listening = false; suppressError = true
         restart?.let { handler.removeCallbacks(it) }; restart = null
         rec?.let { runCatching { it.cancel(); it.destroy() } }
         rec = null
@@ -126,6 +138,8 @@ class Dictation(private val ctx: Context) {
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
         override fun onError(error: Int) {
+            listening = false
+            if (suppressError) { suppressError = false; return }
             if (!active) return
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> listenDelayed()
@@ -133,13 +147,15 @@ class Dictation(private val ctx: Context) {
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { Graph.chats.toasts.tryEmit("Microphone access is needed"); stop() }
                 // the recognizer tripping over its own restart: start again once, quietly
                 SpeechRecognizer.ERROR_CLIENT -> if (retried++ < 3) listenDelayed(500) else stop()
+                // a dropped connection is usually momentary: retry a few times before giving up
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, 11 ->
-                    { Graph.chats.toasts.tryEmit("Dictation needs the internet right now"); stop() }
+                    if (retried++ < 3) listenDelayed(900) else { Graph.chats.toasts.tryEmit("Dictation needs the internet right now"); stop() }
                 12, 13 -> { Graph.chats.toasts.tryEmit("Dictation in this language isn't available on this phone"); stop() }
                 else -> { Graph.chats.toasts.tryEmit("Dictation stopped. Try again"); stop() }
             }
         }
         override fun onResults(results: Bundle?) {
+            listening = false; suppressError = false
             retried = 0
             val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (t.isNotBlank()) done = listOf(done, t).filter { it.isNotBlank() }.joinToString(" ")
