@@ -28,9 +28,12 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
         run: |
-          test -f eliane-mobile.zip || { echo "eliane-mobile.zip nao encontrado na raiz"; exit 1; }
-          unzip -oq eliane-mobile.zip
-          rm -f eliane-mobile.zip
+          if [ -f eliane-mobile.zip ]; then
+            unzip -oq eliane-mobile.zip
+            rm -f eliane-mobile.zip
+          else
+            echo "Sem zip: projeto ja extraido, seguindo para o build"
+          fi
           if [ -f Eliane_1-original.apk ]; then mv Eliane_1-original.apk /tmp/; fi
           chmod +x gradlew tools/connect-qr.sh tools/lite-build.sh || true
           mkdir -p ~/.android .github/signing
@@ -61,9 +64,23 @@ jobs:
 
       - name: Build do APK
         run: |
-          ./gradlew --no-daemon :app:assembleRelease
+          set +e
+          ./gradlew --no-daemon :app:assembleRelease > build.log 2>&1
+          CODE=$?
+          if [ $CODE -ne 0 ]; then
+            grep -E "^e: |error:|FAILED|What went wrong" -A2 build.log | head -80 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -60 build.log
+            exit $CODE
+          fi
+          tail -20 build.log
           cp app/build/outputs/apk/release/app-release.apk main.apk
-          ./gradlew --no-daemon :app:assembleRelease -Pabi=armeabi-v7a
+          ./gradlew --no-daemon :app:assembleRelease -Pabi=armeabi-v7a > build-armv7.log 2>&1
+          CODE=$?
+          if [ $CODE -ne 0 ]; then
+            grep -E "^e: |error:|FAILED|What went wrong" -A2 build-armv7.log | head -80 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -60 build-armv7.log
+            exit $CODE
+          fi
           cp app/build/outputs/apk/release/app-release.apk armv7.apk
 
       - name: Publicar release
