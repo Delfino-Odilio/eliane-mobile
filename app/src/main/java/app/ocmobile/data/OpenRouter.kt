@@ -181,13 +181,13 @@ object OpenRouter {
         } catch (e: java.io.InterruptedIOException) {
             // a cancelled call (the user stopped) also lands here: that is cancellation,
             // not a timeout, and must not surface as an error message
-            if (!currentCoroutineContext().isActive || call.isCanceled)
+            if (!currentCoroutineContext().isActive || call.isCanceled())
                 throw CancellationException("OpenRouter request cancelled").apply { initCause(e) }
             // OkHttp's whole-call timeout (or a socket read timeout) lands here
             throw IllegalStateException("A OpenRouter demorou demais para responder. Tente de novo ou escolha outro modelo.")
         } catch (e: java.io.IOException) {
             // cancelling the call cuts the socket: same cancellation, not a failure
-            if (!currentCoroutineContext().isActive || call.isCanceled)
+            if (!currentCoroutineContext().isActive || call.isCanceled())
                 throw CancellationException("OpenRouter request cancelled").apply { initCause(e) }
             throw e
         }
