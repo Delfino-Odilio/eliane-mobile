@@ -577,7 +577,51 @@ private fun VoicePickerDialog(onLanguage: () -> Unit, onDismiss: () -> Unit) {
                     tts?.let { it.voice = v; it.setPitch(1f); it.speak(sample, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "try") }
                 })
             }
+            ElevenLabsSection()
         }
+    }
+}
+
+/** ElevenLabs female voice: the user's own API key (kept only on this phone), on/off, voice choice.
+ *  Without a key, internet or credits she falls back to the Android voice above. */
+@Composable
+private fun ElevenLabsSection() {
+    val c = Oc.c
+    val prefs = Graph.prefs
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var on by remember { mutableStateOf(prefs.elevenOn) }
+    var key by remember { mutableStateOf(prefs.elevenKey) }
+    var voices by remember { mutableStateOf<List<app.ocmobile.data.ElevenLabs.Voice>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    Txt("Voz ElevenLabs (feminina)", Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp), size = 17.sp)
+    Txt("Cole sua chave da ElevenLabs: ela fala com voz feminina natural em português. Precisa de internet e consome créditos da sua conta; sem chave ou sem internet, usa a voz do Android. A chave fica só neste celular.",
+        Modifier.padding(horizontal = 24.dp, vertical = 6.dp), size = 14.sp, color = c.textDim, lineHeight = 20.sp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Txt("Usar ElevenLabs", size = 16.sp, color = c.text)
+            Txt(app.ocmobile.data.ElevenLabs.voiceName, size = 14.sp, color = c.textDim)
+        }
+        OcSwitch(on) { on = it; prefs.elevenOn = it }
+    }
+    Box(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
+        OcTextField(key, { key = it; prefs.elevenKey = it.trim() }, placeholder = "Chave API da ElevenLabs (sk_…)", password = true, mono = true)
+    }
+    SettingsRow("Carregar vozes da minha conta", subtitle = if (loading) "Carregando…" else "Lista as vozes femininas para escolher", icon = Ic.Waveform, onClick = {
+        if (!loading) {
+            loading = true; note = ""
+            scope.launch {
+                voices = app.ocmobile.data.ElevenLabs.voices()
+                loading = false
+                note = if (voices.isEmpty()) "Não consegui carregar: confira a chave e a internet. A voz padrão feminina continua valendo." else ""
+            }
+        }
+    })
+    if (note.isNotBlank()) Txt(note, Modifier.padding(horizontal = 24.dp, vertical = 6.dp), size = 14.sp, color = c.textDim, lineHeight = 20.sp)
+    voices.filter { it.gender.equals("female", true) }.ifEmpty { voices }.take(12).forEach { v ->
+        ChoiceRow(v.name, app.ocmobile.data.ElevenLabs.voiceId == v.id,
+            subtitle = listOf(v.gender, v.language).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { null },
+            onClick = { prefs.elevenVoiceId = v.id; prefs.elevenVoiceName = v.name; prefs.elevenOn = true; on = true })
     }
 }
 

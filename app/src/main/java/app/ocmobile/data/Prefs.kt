@@ -246,6 +246,11 @@ class Prefs(ctx: Context) {
     var speechLang by str("speech_lang", "")
     /** The reading voice by its engine name; empty picks the most natural one for the language. */
     var ttsVoice by str("tts_voice", "")
+    /** ElevenLabs voice: the user's own API key (only on this phone), on/off and the chosen female voice. */
+    var elevenOn by bool("eleven_on", true)
+    var elevenKey by str("eleven_key", "")
+    var elevenVoiceId by str("eleven_voice_id", "")
+    var elevenVoiceName by str("eleven_voice_name", "")
     var avatarPath by str("avatar_path", "")
 
     // Server

@@ -317,7 +317,23 @@ object Speaker {
     private var gen = 0
 
     fun toggle(ctx: android.content.Context, text: String) {
-        if (speaking) { gen++; tts?.stop(); speaking = false; return }
+        if (speaking) { gen++; app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); speaking = false; return }
+        // ElevenLabs female voice when configured; failure falls back to the Android TTS below
+        if (app.ocmobile.data.ElevenLabs.enabled) {
+            val clean = text.replace(Regex("[`*#>_]"), "")
+            val parts = app.ocmobile.data.Speech.chunks(clean)
+            if (parts.isEmpty()) return
+            speaking = true; val g = ++gen
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                val spoke = runCatching { app.ocmobile.data.ElevenLabs.speak(ctx, parts) }.getOrDefault(false)
+                if (gen == g) { speaking = false; if (!spoke) toggleAndroid(ctx, text) }
+            }
+            return
+        }
+        toggleAndroid(ctx, text)
+    }
+
+    private fun toggleAndroid(ctx: android.content.Context, text: String) {
         if (tts != null && !ready) return // engine still starting: a second tap used to spawn a second TTS
         val go = {
             val clean = text.replace(Regex("[`*#>_]"), "")
