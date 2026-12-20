@@ -383,58 +383,6 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Eliane as the phone's voice assistant: pick her in Android Settings →
-             Default apps → Digital assistant app; the assistant gesture/button then
-             opens the voice conversation, already listening. -->
-        <activity
-            android:name=".assistant.AssistantActivity"
-            android:exported="true"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:excludeFromRecents="true"
-            android:configChanges="orientation|screenSize|keyboardHidden|keyboard|navigation|uiMode|smallestScreenSize|screenLayout|locale|layoutDirection"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter android:label="Eliane">
-                <action android:name="android.intent.action.ASSIST" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter android:label="Eliane">
-                <action android:name="android.intent.action.VOICE_COMMAND" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
-
-        <service
-            android:name=".assistant.ElianeVoiceInteractionService"
-            android:exported="true"
-            android:permission="android.permission.BIND_VOICE_INTERACTION">
-            <meta-data
-                android:name="android.voice_interaction"
-                android:resource="@xml/voice_interaction_service" />
-            <intent-filter>
-                <action android:name="android.service.voice.VoiceInteractionService" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".assistant.ElianeVoiceInteractionSessionService"
-            android:exported="true"
-            android:permission="android.permission.BIND_VOICE_INTERACTION" />
-
-        <service
-            android:name=".assistant.ElianeRecognitionService"
-            android:exported="true"
-            android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE"
-            android:label="Eliane">
-            <intent-filter>
-                <action android:name="android.speech.RecognitionService" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <meta-data
-                android:name="android.speech"
-                android:resource="@xml/recognition_service" />
-        </service>
-
         <receiver android:name=".data.Scheduler$Receiver" android:exported="false" />
         <receiver android:name=".data.Updater$Receiver" android:exported="false" />
         <receiver android:name=".data.LiveNotify$Action" android:exported="false" />
