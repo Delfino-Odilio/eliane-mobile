@@ -63,7 +63,7 @@ object BrainCommands {
             • /provedor — troca para o outro provedor conectado (contexto vai junto) · /provedor online|local|auto|status
             • /trocar — alterna IA local ↔ provedor online
             • /online — só o provedor online · OpenRouter
-            • /local — só a IA local, no aparelho (se demorar +15s, o online assume)
+            • /local — só a IA local, no aparelho, um cérebro por vez
             • /auto — automático: um cérebro por vez, online se conectado, senão local
             • /models — lista os modelos online e locais
             • /models online <nome> — troca o modelo online

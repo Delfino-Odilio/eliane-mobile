@@ -124,7 +124,7 @@ fun Onboarding() {
             "settings" -> Graph.chats.openRequest.value = "route:settings"
             "server" -> Graph.chats.openRequest.value = "route:server"
             "github-screen" -> Graph.chats.openRequest.value = "route:github-screen"
-            "local" -> { Graph.prefs.aiMode = "local" }
+            "local" -> { app.ocmobile.data.Hybrid.switchBrain("local") }
         }
     }
     val ready = !local || rt is RuntimeState.Running || account in listOf("openrouter", "login", "providers", "settings", "local")

@@ -698,7 +698,9 @@ private fun ServerBanner(rt: RuntimeState) {
         }
     }
     // For a remote device the local server's state doesn't matter; what matters is whether we can reach it.
-    val show = !online || (if (remoteId.isNotEmpty()) !connected else rt is RuntimeState.Starting || rt is RuntimeState.Crashed || rt is RuntimeState.Stopped || lost)
+    // online brain chosen: the local server is off on purpose — no "server stopped" banner
+    val localBrain = app.ocmobile.data.Hybrid.chosenBrain() == "local"
+    val show = !online || (if (remoteId.isNotEmpty()) !connected else localBrain && (rt is RuntimeState.Starting || rt is RuntimeState.Crashed || rt is RuntimeState.Stopped || lost))
     Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 60.dp), contentAlignment = Alignment.TopCenter) {
         // drops in from under the top bar and goes back up there
         AnimatedVisibility(

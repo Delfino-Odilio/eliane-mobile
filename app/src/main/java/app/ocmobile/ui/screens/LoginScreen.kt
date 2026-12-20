@@ -185,9 +185,9 @@ fun LoginScreen(nav: Nav) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Txt("Servidor local — cérebro no aparelho (OpenCode)", size = 19.sp, weight = FontWeight.Medium, raw = true)
-                Txt("Roda no próprio celular, sem chave de API: é ele que executa atividades no dispositivo e offline. Com a OpenRouter conectada, os dois correm juntos nessas tarefas e só a resposta mais rápida aparece. No Android 14+ o sistema pode encerrar o servidor sozinho.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
+                Txt("Roda no próprio celular, sem chave de API: é ele que executa atividades no dispositivo e offline. Um cérebro por vez: troque entre local e online no botão de cérebro do chat. No Android 14+ o sistema pode encerrar o servidor sozinho.", size = 14.sp, color = c.textDim, lineHeight = 20.sp, raw = true)
                 Pill("Usar servidor local", {
-                    Graph.prefs.aiMode = "local"
+                    app.ocmobile.data.Hybrid.switchBrain("local")
                     leave()
                 }, modifier = Modifier.fillMaxWidth(), filled = false, icon = Ic.Key)
             }

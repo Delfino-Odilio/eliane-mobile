@@ -61,7 +61,7 @@ fun BrainSwitchBar(nav: Nav) {
 @Composable
 fun BrainToggleButton(onNeedOnline: () -> Unit) {
     val c = Oc.c
-    var mode by remember { mutableStateOf(Graph.prefs.brainMode) }
+    val mode by Hybrid.modeFlow.collectAsState()
     val rt by Graph.runtime.state.collectAsState()
     val localOn = rt is RuntimeState.Running
     val localStarting = rt is RuntimeState.Starting
@@ -72,7 +72,6 @@ fun BrainToggleButton(onNeedOnline: () -> Unit) {
     fun toggle() {
         val target = if (toOnline) "online" else "local"
         if (!Hybrid.switchBrain(target)) { onNeedOnline(); return }
-        mode = target
         Graph.chats.toasts.tryEmit(
             if (target == "online")
                 "Cérebro online ligado · OpenRouter — IA local desligada. Contexto levado junto."

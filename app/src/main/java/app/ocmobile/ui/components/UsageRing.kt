@@ -495,7 +495,7 @@ private fun ChatStats(ctx: ContextInfo?) {
 @Composable
 private fun BrainSection(nav: Nav, onDismiss: () -> Unit) {
     val c = Oc.c
-    var mode by remember { mutableStateOf(Graph.prefs.brainMode) }
+    val mode by app.ocmobile.data.Hybrid.modeFlow.collectAsState()
     val rt by Graph.runtime.state.collectAsState()
     val localOn = rt is app.ocmobile.runtime.RuntimeState.Running
     val localStatus = when (rt) {
@@ -508,7 +508,6 @@ private fun BrainSection(nav: Nav, onDismiss: () -> Unit) {
     }
     val onlineOn = app.ocmobile.data.OpenRouter.connected
     fun pick(m: String) {
-        mode = m
         // exclusive: online on turns the local server off, local on turns online off
         app.ocmobile.data.Hybrid.switchBrain(m)
     }

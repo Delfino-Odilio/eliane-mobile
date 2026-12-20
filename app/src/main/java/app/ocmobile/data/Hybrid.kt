@@ -8,6 +8,8 @@ import app.ocmobile.api.TimeInfo
 import app.ocmobile.api.str
 import app.ocmobile.runtime.RuntimeState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -32,6 +34,10 @@ import org.json.JSONObject
 object Hybrid {
     val onlineLabel: String get() = "Cérebro online · OpenRouter (${OpenRouter.modelName})"
     const val localLabel = "Cérebro local · no aparelho"
+
+    /** Live brain mode for the UI: button/ring follow switches made by command too. */
+    private val _mode = MutableStateFlow(Graph.prefs.brainMode)
+    val modeFlow: StateFlow<String> = _mode
 
     data class Reply(val text: String, val source: String, val sessionId: String? = null)
 
@@ -150,6 +156,7 @@ object Hybrid {
         if (target != "local" && target != "online" && target != "auto") return false
         val effective = if (target == "auto") (if (OpenRouter.connected) "online" else "local") else target
         Graph.prefs.brainMode = target
+        _mode.value = target
         // same brain again: still reconcile server state idempotently (a settings toggle
         // may have stopped/started it behind our back) — start/stop below are no-ops
         // when already in the desired state, so this can never churn or loop.
