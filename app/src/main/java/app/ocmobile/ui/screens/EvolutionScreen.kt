@@ -96,8 +96,8 @@ fun EvolutionScreen(nav: Nav) {
 
     fun open(conv: Conversation) { Conversations.handoff.value = conv.id; nav.root(Route.Home) }
 
-    Column(Modifier.fillMaxSize().screenBackdrop().navigationBarsPadding()) {
-        TopBar("Evolução da Eliane", left = { IconBtn(Ic.Back) { nav.back() } })
+    Column(Modifier.fillMaxSize().screenBackdrop("EvolutionScreen1").navigationBarsPadding()) {
+        TopBar("Evolução da Eliane", left = { IconBtn(Ic.Back, onClick = { nav.pop() }) })
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
             message?.let { Txt(it, Modifier.padding(horizontal = 20.dp, vertical = 8.dp), size = 14.sp, color = c.accent, raw = true) }
 
