@@ -30,6 +30,8 @@ class Devices(private val prefs: Prefs) {
     val isRemote get() = active() != null
 
     fun add(name: String, url: String, password: String): Device {
+        // aparelho público por HTTP nem é guardado: a senha iria sem criptografia
+        HttpGuard.requireSafe(normalize(url))
         val d = Device(java.util.UUID.randomUUID().toString().take(8), name.trim().ifBlank { host(url) }, normalize(url), password)
         save(list.value + d)
         return d

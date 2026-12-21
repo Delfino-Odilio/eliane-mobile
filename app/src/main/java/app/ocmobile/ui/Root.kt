@@ -661,7 +661,7 @@ private fun ConnectPrompt(nav: Nav) {
         "Connect to ${o.name.ifBlank { "this computer" }}?",
         onDismiss = { if (!busy) app.ocmobile.data.ConnectLink.pending = null },
         confirmText = if (busy) "Connecting…" else "Connect",
-        onConfirm = {
+        onConfirm = if (!app.ocmobile.data.HttpGuard.isSafe(o.url)) null else ({
             if (busy) return@OcDialog
             busy = true; error = null
             scope.launch {
@@ -675,11 +675,12 @@ private fun ConnectPrompt(nav: Nav) {
                     error = e.message?.takeIf { it.isNotBlank() } ?: "Can't reach the computer"
                 } finally { busy = false }
             }
-        },
+        }),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt("OpenCode on it will work from this phone: chats, code and files.", size = 15.sp, color = c.textDim, lineHeight = 21.sp)
             Txt(o.url, size = 13.sp, family = Oc.mono, color = c.textDim)
+            app.ocmobile.data.HttpGuard.warning(o.url)?.let { Txt(it, size = 14.sp, color = c.danger, lineHeight = 20.sp, raw = true) }
             error?.let { Txt(it, size = 14.sp, color = c.danger) }
         }
     }

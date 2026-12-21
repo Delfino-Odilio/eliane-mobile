@@ -87,6 +87,8 @@ object Sync {
 
     /** One computer: null when it isn't there, otherwise how many chats moved. */
     private suspend fun syncWith(d: Device): Int? {
+        // sincronizar manda senha, conversas e memória: só rede local/privada ou HTTPS
+        if (!HttpGuard.isSafe(d.url)) { status = "${d.name}: ${HttpGuard.BLOCKED_MESSAGE}"; return null }
         val url = okhttp3.HttpUrl.Builder().scheme(if (d.url.startsWith("https://")) "https" else "http").host(d.url.toHttpHost()).port(d.url.toPort() + 1).build().toString().trimEnd('/')
         val info = runCatching { JsonObjectOf(get("$url/sync/info", d.password)) }.getOrNull() ?: return null
         val theirChats = (info["chats"] as? JsonPrimitive)?.content ?: return null
@@ -144,6 +146,7 @@ object Sync {
     }
 
     private fun syncMemory(url: String, password: String) {
+        HttpGuard.requireSafe(url)
         val mine = ByteArrayOutputStream().also { MemoryIO.zip(Memory.dir(), it) }.toByteArray()
         val req = Request.Builder().url("$url/sync/memory").header("Authorization", Credentials.basic("opencode", password))
             .post(mine.toRequestBody("application/zip".toMediaType())).build()
@@ -172,16 +175,20 @@ object Sync {
 
     private val JSON = "application/json".toMediaType()
 
-    private fun get(url: String, password: String): String =
-        http.newCall(Request.Builder().url(url).header("Authorization", Credentials.basic("opencode", password)).build()).execute().use {
+    private fun get(url: String, password: String): String {
+        HttpGuard.requireSafe(url)
+        return http.newCall(Request.Builder().url(url).header("Authorization", Credentials.basic("opencode", password)).build()).execute().use {
             if (!it.isSuccessful) error("HTTP ${it.code}")
             it.body.string()
         }
+    }
 
-    private fun post(url: String, password: String, body: okhttp3.RequestBody) =
+    private fun post(url: String, password: String, body: okhttp3.RequestBody) {
+        HttpGuard.requireSafe(url)
         http.newCall(Request.Builder().url(url).header("Authorization", Credentials.basic("opencode", password)).post(body).build()).execute().use {
             if (!it.isSuccessful) error("HTTP ${it.code}: ${it.body.string().take(200)}")
         }
+    }
 
     private fun JsonObjectOf(text: String) = app.ocmobile.api.OcJson.parseToJsonElement(text) as JsonObject
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")

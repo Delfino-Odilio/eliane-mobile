@@ -290,6 +290,9 @@ private fun AddDeviceSheet(onDismiss: () -> Unit) {
             OcTextField(name, { name = it }, placeholder = "Name (e.g. Laptop)")
             OcTextField(url, { url = it }, placeholder = "Address, e.g. 192.168.0.5:4096")
             OcTextField(pass, { pass = it }, placeholder = "Server password", password = true)
+            if (url.isNotBlank()) app.ocmobile.data.HttpGuard.warning(app.ocmobile.data.Devices.normalize(url))?.let {
+                Txt(it, size = 14.sp, color = c.danger, lineHeight = 20.sp, raw = true)
+            }
             error?.let { Txt(it, size = 15.sp, color = c.danger) }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 if (busy) Spinner(28.dp) else SmallButton("Connect", {

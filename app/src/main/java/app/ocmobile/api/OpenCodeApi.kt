@@ -1,6 +1,7 @@
 package app.ocmobile.api
 
 import app.ocmobile.Graph
+import app.ocmobile.data.HttpGuard
 import app.ocmobile.data.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -93,6 +94,8 @@ class OpenCodeApi(private val prefs: Prefs) {
     }
 
     fun request(path: String, query: Map<String, String?> = emptyMap()): Request.Builder {
+        // senha Basic e conversa nunca saem por HTTP para endereço público (HttpGuard)
+        HttpGuard.requireSafe(baseUrl)
         val url = (baseUrl + path).toHttpUrl().newBuilder().apply {
             query.forEach { (k, v) -> if (v != null) addQueryParameter(k, v) }
         }.build()
@@ -149,7 +152,9 @@ class OpenCodeApi(private val prefs: Prefs) {
     }
 
     /** Checks another server before switching to it: does it answer and does the password fit. null means fine, otherwise the reason. */
-    suspend fun reachable(url: String, password: String): String? = try {
+    suspend fun reachable(url: String, password: String): String? {
+        if (!HttpGuard.isSafe(url)) return HttpGuard.BLOCKED_MESSAGE
+        return try {
         val req = Request.Builder().url("$url/global/health").header("Authorization", Credentials.basic("opencode", password)).build()
         healthHttp.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).callTimeout(10, TimeUnit.SECONDS).build().newCall(req).await().use { r ->
             when {
@@ -158,7 +163,8 @@ class OpenCodeApi(private val prefs: Prefs) {
                 else -> null
             }
         }
-    } catch (e: Exception) { "Not reachable. Is it on, on the same network, and is `opencode serve` running?" }
+        } catch (e: Exception) { "Not reachable. Is it on, on the same network, and is `opencode serve` running?" }
+    }
 
     suspend fun healthVersion(): String? = try {
         (call("GET", "/global/health") as? JsonObject)?.takeIf { it.bool("healthy") == true }?.str("version")
@@ -166,6 +172,7 @@ class OpenCodeApi(private val prefs: Prefs) {
 
     /** Checks a remote server's address and password before saving; returns the OpenCode version or throws with the reason. */
     suspend fun probe(url: String, password: String): String {
+        HttpGuard.requireSafe(url)
         val req = Request.Builder().url(url.trimEnd('/') + "/global/health").header("Authorization", Credentials.basic("opencode", password)).build()
         return http.newCall(req).await().use { r ->
             val text = withContext(Dispatchers.IO) { r.body.string() }

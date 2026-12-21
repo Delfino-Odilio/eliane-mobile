@@ -63,6 +63,8 @@ object CustomProviders {
 
     /** Asks the server which models it has (GET /models); an empty list when it doesn't say. */
     suspend fun fetchModels(kind: Kind, base: String, key: String): List<Model> = withContext(Dispatchers.IO) {
+        // a chave iria no cabeçalho: HTTP público bloqueado antes de conectar
+        HttpGuard.requireSafe(base)
         val c = java.net.URL("$base/models").openConnection() as java.net.HttpURLConnection
         c.connectTimeout = 8000; c.readTimeout = 15000
         if (key.isNotBlank()) {
@@ -89,6 +91,8 @@ object CustomProviders {
 
     /** Writes the provider to the global config and makes it visible right away. */
     suspend fun save(id: String, name: String, kind: Kind, base: String, key: String, models: List<Model>, priced: Boolean = false) {
+        // provedor público por HTTP nem é guardado: chave e conversa iriam em claro
+        HttpGuard.requireSafe(base)
         val disabled = disabledList().filter { it != id }
         Graph.api.patchGlobalConfig(buildJsonObject {
             putJsonArray("disabled_providers") { disabled.forEach { add(JsonPrimitive(it)) } }
@@ -203,8 +207,21 @@ object CustomProviders {
                 } } } }
             }
         }
-        if (patch.isEmpty()) return
-        Graph.api.patchGlobalConfig(buildJsonObject { put("provider", patch) })
+        // provedor customizado guardado antes do HttpGuard com HTTP público: desliga,
+        // senão o servidor local continuaria mandando chave e conversa em claro
+        val off = disabledList(cfg)
+        val unsafe = prov.mapNotNull { (id, v) ->
+            val opts = (v as? JsonObject)?.get("options") as? JsonObject ?: return@mapNotNull null
+            if (opts[MARK] == null || id in off) return@mapNotNull null
+            val base = (opts["baseURL"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+            if (HttpGuard.isSafe(base)) null else id
+        }
+        if (patch.isEmpty() && unsafe.isEmpty()) return
+        Graph.api.patchGlobalConfig(buildJsonObject {
+            if (patch.isNotEmpty()) put("provider", patch)
+            if (unsafe.isNotEmpty()) putJsonArray("disabled_providers") { (off + unsafe).distinct().forEach { add(JsonPrimitive(it)) } }
+        })
+        if (unsafe.isNotEmpty()) Graph.chats.toasts.tryEmit("Provedor com HTTP público desativado por segurança: " + unsafe.joinToString(", ") + ". Reconfigure com HTTPS ou rede local.")
         // the reload cuts off a reply in progress ("All fibers interrupted without error"), and this runs as the
         // server comes up, right when a chat may be resuming: wait until every chat is idle, up to ten minutes,
         // else the patch is read on the next server start
@@ -224,6 +241,7 @@ object CustomProviders {
      * own servers keep the key in the config, built-in providers in OpenCode's sign-ins.
      */
     suspend fun edit(id: String, base: String, key: String) {
+        if (base.isNotBlank()) HttpGuard.requireSafe(base.trim().trimEnd('/').let { if (it.startsWith("http")) it else "http://$it" })
         val custom = isCustom(id, runCatching { Graph.api.config() }.getOrNull())
         if (base.isNotBlank() || custom && key.isNotBlank()) Graph.api.patchGlobalConfig(buildJsonObject {
             putJsonObject("provider") { putJsonObject(id) { putJsonObject("options") {

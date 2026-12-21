@@ -74,6 +74,9 @@ fun CustomProviderSheet(pollinations: Boolean, onDone: () -> Unit) {
                 Txt(kind.hint, size = 14.sp, color = c.textDim)
                 OcTextField(name, { name = it }, placeholder = "Name, e.g. Home server")
                 OcTextField(url, { url = it; looked = false }, placeholder = if (kind == Kind.Ollama) "192.168.1.20:11434" else "https://my-server.example/v1", mono = true)
+                if (url.isNotBlank()) app.ocmobile.data.HttpGuard.warning(base)?.let {
+                    Txt(it, size = 14.sp, color = c.danger, lineHeight = 20.sp, raw = true)
+                }
             }
             OcTextField(key, { key = it; looked = false }, placeholder = if (pollinations) "sk_…" else "API key (leave empty if none)", password = true, mono = true)
             Pill(if (busy) "Asking the server…" else "Find models", {

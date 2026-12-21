@@ -149,6 +149,9 @@ fun ProvidersScreen(nav: Nav) {
                 if (!oauth) {
                     Txt("Address (base URL). Empty uses the provider's own.", size = 15.sp, color = c.textDim, lineHeight = 21.sp)
                     OcTextField(url, { url = it }, placeholder = "https://…/v1", mono = true)
+                    if (url.isNotBlank()) app.ocmobile.data.HttpGuard.warning(url.trim().let { if (it.startsWith("http")) it else "http://$it" })?.let {
+                        Txt(it, size = 14.sp, color = Oc.c.danger, lineHeight = 20.sp, raw = true)
+                    }
                     Txt("New API key. Empty keeps the current one.", size = 15.sp, color = c.textDim, lineHeight = 21.sp)
                     OcTextField(key, { key = it }, placeholder = "Paste key", password = true, mono = true)
                 }
