@@ -159,7 +159,7 @@ fun ConsoleLoginScreen(method: String, nav: Nav) {
     // choose | web | browser | paste | saving | done | error
     // saveable: the sign-in page or the browser can make Android recreate the activity, and it must come back to the same step
     var stage by rememberSaveable { mutableStateOf(if (method.isBlank()) "choose" else if (method == "google") "browser" else "web") }
-    var via by rememberSaveable { mutableStateOf(method.ifBlank { "github" }) }
+    var via by rememberSaveable { mutableStateOf(method.takeIf { it in setOf("github", "google", "email") } ?: "github") }
     var webStage by rememberSaveable { mutableStateOf("login") }   // login | console | keys
     // seen: the first-launch sign-in offer must not come back on top of this screen
     LaunchedEffect(Unit) { Graph.prefs.loginSeen = true }

@@ -42,14 +42,20 @@ object Backup {
         "root/.config/opencode/integrations/*/settings.json",
         // logs e .env nunca vão no backup manual: log de integração pode conter o que a
         // integração imprimiu (inclusive segredos dela) e .env é onde segredo mora
-        "*/logs", "*/integration.log", "*/.env", "*/.env.*")
+        "*/logs", "*/integration.log", "*/.env", "*/.env.*",
+        "root/.aws", "root/.config/gcloud", "root/.docker/config.json", "root/.npmrc", "root/.pypirc",
+        "root/.kube", "root/.cargo/credentials.toml", "root/.config/opencode/opencode.json",
+        "*/.envrc", "*/credentials.json", "*/service-account*.json", "*/*.pem", "*/*.key",)
 
     /** Na restauração, um arquivo plantado não entra: mesmos logs/.env e credenciais fora. */
     private val RESTORE_EXCLUDE = listOf(
         "root/.local/share/opencode/auth.json", "root/.config/opencode/opencode.jsonc", "root/.config/gh/hosts.yml",
         "root/.git-credentials", "root/.netrc", "root/.ssh",
         "root/.config/opencode/integrations/*/settings.json",
-        "*/logs", "*/integration.log", "*/.env", "*/.env.*")
+        "*/logs", "*/integration.log", "*/.env", "*/.env.*",
+        "root/.aws", "root/.config/gcloud", "root/.docker/config.json", "root/.npmrc", "root/.pypirc",
+        "root/.kube", "root/.cargo/credentials.toml", "root/.config/opencode/opencode.json",
+        "*/.envrc", "*/credentials.json", "*/service-account*.json", "*/*.pem", "*/*.key",)
 
     /** Settings keys that are secrets (or carry them): never exported, never restored. */
     private val SECRET_KEYS = setOf(
@@ -60,7 +66,10 @@ object Backup {
     )
 
     /** Chave fora do backup: segredo/histórico conhecido ou rascunho de chat (draft_<id>). */
-    private fun excludedKey(k: String): Boolean = k in SECRET_KEYS || k.startsWith("draft_")
+    // a planted backup must not reconfigure the agent to act without asking
+    private val UNSAFE_KEYS = setOf("permission_mode", "phone_tools", "scheduled", "custom_instructions",
+        "instruction_sets", "team_always", "mega_actions", "mega_consent", "sync_home")
+    private fun excludedKey(k: String): Boolean = k in SECRET_KEYS || k in UNSAFE_KEYS || k.startsWith("draft_")
 
     sealed interface State {
         data object Idle : State

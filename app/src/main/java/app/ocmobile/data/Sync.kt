@@ -87,7 +87,7 @@ object Sync {
 
     /** One computer: null when it isn't there, otherwise how many chats moved. */
     private suspend fun syncWith(d: Device): Int? {
-        val url = okhttp3.HttpUrl.Builder().scheme("http").host(d.url.toHttpHost()).port(d.url.toPort() + 1).build().toString().trimEnd('/')
+        val url = okhttp3.HttpUrl.Builder().scheme(if (d.url.startsWith("https://")) "https" else "http").host(d.url.toHttpHost()).port(d.url.toPort() + 1).build().toString().trimEnd('/')
         val info = runCatching { JsonObjectOf(get("$url/sync/info", d.password)) }.getOrNull() ?: return null
         val theirChats = (info["chats"] as? JsonPrimitive)?.content ?: return null
         val here = "http://127.0.0.1:${prefs.serverPort}" to prefs.serverPassword

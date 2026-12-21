@@ -63,6 +63,19 @@ class AssistantActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // The voice agent has tools (files, phone, credits): never over the lock screen.
+        // Locked phone: ask Android to dismiss the keyguard first, open only after unlock.
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        if (km?.isKeyguardLocked == true) {
+            km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { showVoice() }
+                override fun onDismissError() { finish() }
+                override fun onDismissCancelled() { finish() }
+            })
+        } else showVoice()
+    }
+
+    private fun showVoice() {
         setContent {
             OcTheme {
                 VoiceMode(sessionId = null, forceCloud = true) { finish() }

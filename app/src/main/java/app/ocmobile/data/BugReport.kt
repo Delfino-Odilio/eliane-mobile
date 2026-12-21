@@ -71,7 +71,7 @@ object BugReport {
     private fun clean(lines: List<String>): List<String> {
         val known = runCatching { Graph.prefs.knownSecrets() }.getOrDefault(emptyList())
             .sortedByDescending { it.length }
-        val bearer = Regex("""(?i)\bBearer\s+\S+""")
+        val bearer = Regex("""(?i)\b(Bearer|Basic)\s+\S+""")
         val keyLike = Regex("""\b(oc_sk|sk-or|sk|ghp|gho|ghu|ghs|ghr|github_pat|xox[abp])[-_][A-Za-z0-9_\-]{8,}""")
         val hexLong = Regex("""\b[0-9a-fA-F]{32,}\b""")
         val urlPass = Regex("""(://[^/\s:@]+:)[^@\s/]+@""")
@@ -79,7 +79,7 @@ object BugReport {
         return lines.map { l ->
             var s = l
             for (k in known) s = s.replace(k, "***")
-            s = bearer.replace(s, "Bearer ***")
+            s = bearer.replace(s) { it.groupValues[1] + " ***" }
             s = keyLike.replace(s, "***")
             s = urlPass.replace(s) { it.groupValues[1] + "***@" }
             s = secret.replace(s) { it.groupValues[1] + it.groupValues[2] + "***" }
@@ -89,7 +89,7 @@ object BugReport {
 
     fun open(ctx: Context, title: String, what: String, withLog: Boolean) {
         var b = body(what, withLog)
-        fun url() = "https://github.com/$REPO/issues/new?title=" + Uri.encode(title.ifBlank { "Bug: " }) + "&body=" + Uri.encode(b)
+        fun url() = "https://github.com/$REPO/issues/new?title=" + Uri.encode(clean(listOf(title.ifBlank { "Bug: " })).first()) + "&body=" + Uri.encode(b)
         // if it doesn't fit, trim the log from the top first, then drop it entirely
         while (url().length > MAX_URL && b.contains("**Server log")) {
             val lines = b.lines().toMutableList()

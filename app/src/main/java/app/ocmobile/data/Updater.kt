@@ -40,7 +40,7 @@ object Updater {
     const val REPO = "Delfino-Odilio/eliane-mobile"
     private const val EVERY_MS = 60 * 60 * 1000L
 
-    data class Release(val tag: String, val name: String, val notes: String, val apkUrl: String, val size: Long, val page: String, val assetUpdated: String = "") {
+    data class Release(val tag: String, val name: String, val notes: String, val apkUrl: String, val size: Long, val page: String, val assetUpdated: String = "", val digest: String = "") {
         /** Identity of this exact APK build: the workflow may overwrite the asset under the same tag. */
         val key: String get() = "$tag|${assetUpdated.ifBlank { apkUrl }}"
     }
@@ -126,11 +126,12 @@ object Updater {
             if (o["draft"]?.jsonPrimitive?.boolean == true) return@mapNotNull null
             // the main APK only: never a "-armv7" one. 32-bit phones update by hand (their build is zipped in releases)
             if (android.os.Build.SUPPORTED_64_BIT_ABIS.isEmpty()) return@mapNotNull null
+            // exact asset name only: another .apk in the release must never be offered as the update
             val apk = (o["assets"] as? JsonArray)?.map { it.jsonObject }
-                ?.firstOrNull { val n = it.str("name"); n.endsWith(".apk") && !n.contains("-armv7") } ?: return@mapNotNull null
+                ?.firstOrNull { it.str("name") == "eliane-mobile-${o.str("tag_name")}.apk" } ?: return@mapNotNull null
             Release(
                 tag = o.str("tag_name"), name = o.str("name").ifBlank { o.str("tag_name") }, notes = o.str("body"),
-                apkUrl = apk.str("browser_download_url"), size = apk["size"]?.jsonPrimitive?.long ?: 0, page = o.str("html_url"), assetUpdated = apk.str("updated_at"),
+                apkUrl = apk.str("browser_download_url"), size = apk["size"]?.jsonPrimitive?.long ?: 0, page = o.str("html_url"), assetUpdated = apk.str("updated_at"), digest = apk.str("digest").removePrefix("sha256:"),
             )
         }.maxWithOrNull { a, b -> compare(a.tag, b.tag) }
     }
@@ -219,10 +220,13 @@ object Updater {
                     // returns an existing file without downloading, so a stale same-tag APK (the
                     // workflow overwrites the asset) would be reinstalled instead of the new build
                     File(app.cacheDir, "updates").listFiles()?.forEach { it.delete() }
-                    Downloader.fetch(r.apkUrl, apk, null) { done, total ->
+                    // only our own repo's release asset, over https, with the API's sha256 when present
+                    require(r.apkUrl.startsWith("https://github.com/$REPO/releases/download/")) { "Update address refused" }
+                    Downloader.fetch(r.apkUrl, apk, r.digest.ifBlank { null }) { done, total ->
                         state.value = State.Downloading(r, if (total > 0) done.toFloat() / total else 0f)
                     }
                     if (r.size > 0 && apk.length() != r.size) { apk.delete(); error("The download was cut short, try again") }
+                    verifyApk(app, apk)
                 }
                 state.value = State.Installing(r)
                 openInstaller(app, apk)
@@ -230,6 +234,22 @@ object Updater {
                 state.value = State.Failed(e.message ?: "Update failed", r)
             }
         }
+    }
+
+    /** Refuse anything that is not this app signed by the same certificate as the installed copy. */
+    private fun verifyApk(ctx: Context, apk: File) {
+        val pm = ctx.packageManager
+        @Suppress("DEPRECATION")
+        val flags = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        val archive = pm.getPackageArchiveInfo(apk.path, flags) ?: error("Update file is not a valid APK")
+        require(archive.packageName == ctx.packageName) { "Update is for another app" }
+        fun certs(info: android.content.pm.PackageInfo): Set<String> =
+            (info.signingInfo?.apkContentsSigners ?: emptyArray()).map {
+                java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
+                    .joinToString("") { b -> "%02x".format(b) }
+            }.toSet()
+        val installed = pm.getPackageInfo(ctx.packageName, flags)
+        require(certs(archive).isNotEmpty() && certs(archive) == certs(installed)) { "Update signature does not match" }
     }
 
     /** Open the Android installer for the downloaded APK; the user taps Install there. */

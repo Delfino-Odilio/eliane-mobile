@@ -134,6 +134,7 @@ object PhoneBridge {
         val (method, rawPath) = lines.first().split(" ").let { (it.getOrNull(0) ?: "") to (it.getOrNull(1) ?: "/") }
         val headers = lines.drop(1).mapNotNull { l -> l.indexOf(':').takeIf { it > 0 }?.let { l.substring(0, it).trim().lowercase() to l.substring(it + 1).trim() } }.toMap()
         val len = headers["content-length"]?.toIntOrNull() ?: 0
+        if (len < 0 || len > 16 * 1024 * 1024) return respond(sock.getOutputStream(), 413, "text/plain", "too large".toByteArray())
         val body = ByteArray(len).also { var off = 0; while (off < len) { val n = inp.read(it, off, len - off); if (n < 0) break; off += n } }
         val out = sock.getOutputStream()
         val path = rawPath.substringBefore('?')

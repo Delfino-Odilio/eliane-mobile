@@ -37,7 +37,12 @@ object ShareInbox {
                 runCatching {
                     val name = Attachments.describe(app, u).name.replace('/', '_')
                     val f = File(dir, "${System.currentTimeMillis()}-$name")
-                    ctx.contentResolver.openInputStream(u)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } }
+                    ctx.contentResolver.openInputStream(u)!!.use { inp ->
+                        f.outputStream().use { out ->
+                            val buf = ByteArray(64 * 1024); var total = 0L
+                            while (true) { val n = inp.read(buf); if (n < 0) break; total += n; if (total > 50L * 1024 * 1024) { f.delete(); error("shared file too large") }; out.write(buf, 0, n) }
+                        }
+                    }
                     FileProvider.getUriForFile(app, app.packageName + ".files", f)
                 }.getOrNull()
             }

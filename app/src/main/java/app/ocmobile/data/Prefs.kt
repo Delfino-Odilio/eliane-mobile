@@ -233,7 +233,7 @@ class Prefs(ctx: Context) {
     /** Save on its own (true) or only when asked to "remember". */
     var memoryAuto by bool("memory_auto", true)
     /** Sync chats and memory with paired computers on the same network; when it last worked; per-device chat times seen then. */
-    var syncHome by bool("sync_home", true)
+    var syncHome by bool("sync_home", false)
     var syncLast by lng("sync_last", 0L)
     var syncLedger by str("sync_ledger", "{}")
     /** ask | auto | off: offer facts as "Remember this?" cards, save them on its own, or only when asked. */

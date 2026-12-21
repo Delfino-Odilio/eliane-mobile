@@ -26,7 +26,9 @@ class MainActivity : ComponentActivity() {
     private fun handle(i: android.content.Intent?) {
         // eliane://connect?… — a QR code from a computer, opened by the camera or as a link
         if (i?.action == android.content.Intent.ACTION_VIEW) i.dataString?.let { app.ocmobile.data.ConnectLink.offer(it) }
-        i?.getStringExtra("session")?.let { Graph.chats.openRequest.value = it }
+        // only a chat id may come from outside (notifications): "route:..." is internal navigation,
+        // an exported intent must never reach settings/backup/connect/preview screens
+        i?.getStringExtra("session")?.takeIf { !it.startsWith("route:") }?.let { Graph.chats.openRequest.value = it }
         if (i?.action == android.content.Intent.ACTION_SEND || i?.action == android.content.Intent.ACTION_SEND_MULTIPLE) {
             app.ocmobile.data.ShareInbox.take(this, i)
             Graph.chats.openRequest.value = "route:home"
