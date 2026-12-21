@@ -189,6 +189,10 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     var askStartedAt by remember { mutableStateOf(0L) }
     var speakStartedAt by remember { mutableStateOf(0L) }
     var prefetchGen by remember { mutableStateOf(-1) }
+    // local prefetch guard: candidate chunk + previous streamed text, so synthesis only
+    // starts once the same first chunk survived a second emission with prefix growth
+    var prefetchCandidate by remember { mutableStateOf("") }
+    var prefetchPrev by remember { mutableStateOf("") }
     // in the cloud look the voice is the cloud's: a little higher
     // cloudLook is visual/pitch only: the assistant respects the chosen brain (one at a time), it does not force online
     val cloud = Oc.look.id == "cloud" || cloudLook
@@ -316,6 +320,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
         talk = Talk.Thinking; caption = text; brainLabel = ""
         askStartedAt = System.currentTimeMillis(); brainMs = -1L; voiceMs = -1L
         val myGen = ++askGen
+        prefetchCandidate = ""; prefetchPrev = ""
         askJob = scope.launch {
             try {
                 // online/command turns of this voice session live in directHistory until a
@@ -327,16 +332,27 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                     if (myGen == askGen && talk == Talk.Thinking) {
                         caption = soFar; brainLabel = source
                         if (brainMs < 0 && soFar.isNotBlank()) brainMs = System.currentTimeMillis() - askStartedAt
-                        // synthesize the stable first chunk while the rest still streams:
-                        // first audio then starts without waiting for synthesis. Online only:
-                        // its text only grows, so the chunk cannot be revised under us.
-                        if (source == app.ocmobile.data.Hybrid.onlineLabel && prefetchGen != myGen &&
-                            app.ocmobile.data.ElevenLabs.enabled) {
+                        // Synthesize the stable first chunk while the rest still streams:
+                        // first audio then starts without waiting for synthesis. Online text
+                        // only grows, so it prefetches at once. Local text can be revised
+                        // between tool steps, so it must prove stability first: the same
+                        // first chunk in two emissions, with the text only growing (prefix
+                        // preserved). A chunk that still differs at the end simply misses
+                        // the cache and is synthesized normally — never spoken revised,
+                        // never duplicated; cancelling the wait cancels the prefetch.
+                        if (prefetchGen != myGen && app.ocmobile.data.ElevenLabs.enabled) {
                             Speech.firstStableChunk(soFar)?.let { chunk ->
-                                prefetchGen = myGen
-                                scope.launch { runCatching { app.ocmobile.data.ElevenLabs.prefetch(chunk) } }
+                                val stable = source == app.ocmobile.data.Hybrid.onlineLabel ||
+                                    (chunk == prefetchCandidate && soFar.startsWith(prefetchPrev) && soFar.length > prefetchPrev.length)
+                                if (stable) {
+                                    prefetchGen = myGen
+                                    scope.launch { runCatching { app.ocmobile.data.ElevenLabs.prefetch(chunk) } }
+                                } else {
+                                    prefetchCandidate = chunk
+                                }
                             }
                         }
+                        prefetchPrev = soFar
                     }
                 }
                 // cancelled while waiting (tap/close): the late reply must not speak or listen
@@ -622,7 +638,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
             holder.gen++
             holder.rec?.let { runCatching { it.cancel() }; runCatching { it.destroy() } }
             holder.rec = null
-            app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); tts?.shutdown()
+            app.ocmobile.data.ElevenLabs.cancelPrefetch(); app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); tts?.shutdown()
         }
     }
 
@@ -700,7 +716,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                         Talk.Speaking -> { speechGen++; pendingSpeech = null; heldSpeech = null; app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); talk = Talk.Idle; listenSoon() } // interrupt, like in Claude
                         Talk.Idle -> { recErrors = 0; clientErrors = 0; noMatchErrors = 0; permAsked = false; lastError = ""; if (holder.rec == null) { holder.tried.clear(); holder.langOverride = null; holder.langRetried = false; recreateRecognizer() }; listen() }
                         Talk.Listening -> runCatching { holder.rec?.stopListening() }
-                        Talk.Thinking -> { askGen++; askJob?.cancel(); askJob = null; session?.let { id -> scope.launch { runCatching { Graph.chats.stop(id) } } }; talk = Talk.Idle; caption = ""; listenSoon() } // tap cancels the wait AND aborts the local agent
+                        Talk.Thinking -> { askGen++; askJob?.cancel(); askJob = null; app.ocmobile.data.ElevenLabs.cancelPrefetch(); session?.let { id -> scope.launch { runCatching { Graph.chats.stop(id) } } }; talk = Talk.Idle; caption = ""; listenSoon() } // tap cancels the wait AND aborts the local agent
                     }
                 })
                 Spacer(Modifier.height(28.dp))

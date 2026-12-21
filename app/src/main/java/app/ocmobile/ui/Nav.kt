@@ -48,6 +48,7 @@ sealed interface Route {
     data object MegaSettings : Route
     data object Layout : Route
     data object Storage : Route
+    data object SafFiles : Route
     data object Terminal : Route
     /** The local Ubuntu's files, from [path] (a path inside Ubuntu). */
     data class Files(val path: String) : Route
@@ -129,6 +130,7 @@ object NavMemory {
         Route.Integrations,
         Route.Layout,
         Route.Storage,
+        Route.SafFiles,
         Route.Terminal,
         ).associateBy { it.toString() }
     }

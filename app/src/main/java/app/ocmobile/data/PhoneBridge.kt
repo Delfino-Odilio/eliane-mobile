@@ -213,7 +213,7 @@ object PhoneBridge {
                 put("protocolVersion", params["protocolVersion"] ?: JsonPrimitive("2025-03-26"))
                 putJsonObject("capabilities") { putJsonObject("tools") { put("listChanged", false) } }
                 putJsonObject("serverInfo") { put("name", "opencode-mobile-phone"); put("version", "1.0") }
-                put("instructions", "Tools that act on the user's Android phone, which also runs this OpenCode server. Use them when the user asks for something on the phone itself: notifications, the clipboard, photos, saving files to Downloads, opening links or previewing a site.")
+                put("instructions", "Tools that act on the user's Android phone, which also runs this OpenCode server. Use them when the user asks for something on the phone itself: notifications, the clipboard, photos, saving files to Downloads, opening links, previewing a site, or working in the one folder the user authorized via SAF (saf_* tools, relative paths only).")
             })
             "ping" -> rpcResult(id, JsonObject(emptyMap()))
             "tools/list" -> rpcResult(id, buildJsonObject {
@@ -286,6 +286,52 @@ object PhoneBridge {
                 val url = if (t.startsWith("http")) t.replace("://localhost", "://127.0.0.1").replace("://0.0.0.0", "://127.0.0.1") else previewUrl(t)
                 Graph.chats.openRequest.value = "route:preview:$url"
                 "The preview is open in the app."
+            },
+            Tool("saf_list", "Authorized folder: list", "List the user-authorized SAF folder (relative path, empty = root). This is the ONLY phone folder you can see; never ask for absolute paths or other folders.",
+                schema(emptyList(), "path" to ("string" to "Relative folder path inside the authorized folder"))) { a ->
+                val rel = a.s("path").orEmpty()
+                val entries = SafFiles.list(rel)
+                if (entries.isEmpty()) "(empty folder)" else entries.joinToString("\n") {
+                    (if (it.isDir) "[folder] " else "[file] ") + it.relPath + if (it.isDir) "" else " (${it.size} bytes)"
+                }
+            },
+            Tool("saf_read", "Authorized folder: read", "Read a text file inside the user-authorized SAF folder by relative path (512 KB max, text types only).",
+                schema(listOf("path"), "path" to ("string" to "Relative file path"))) { a ->
+                SafFiles.readText(a.s("path") ?: error("path is required"))
+            },
+            Tool("saf_create", "Authorized folder: create", "Create a NEW text file inside the authorized SAF folder. Never overwrites: if it exists, use saf_edit (user confirms).",
+                schema(listOf("path", "content"), "path" to ("string" to "Relative file path"), "content" to ("string" to "Text content"))) { a ->
+                SafFiles.createText(a.s("path") ?: error("path is required"), a.s("content").orEmpty())
+            },
+            Tool("saf_mkdir", "Authorized folder: new folder", "Create a folder inside the authorized SAF folder.",
+                schema(listOf("path"), "path" to ("string" to "Relative folder path"))) { a ->
+                SafFiles.createDir(a.s("path") ?: error("path is required"))
+            },
+            Tool("saf_copy", "Authorized folder: copy", "Copy a file inside the authorized SAF folder. Never overwrites the destination.",
+                schema(listOf("path", "dest"), "path" to ("string" to "Relative source path"), "dest" to ("string" to "Relative destination path"))) { a ->
+                SafFiles.copy(a.s("path") ?: error("path is required"), a.s("dest") ?: error("dest is required"))
+            },
+            Tool("saf_edit", "Authorized folder: edit (confirm)", "Request overwriting a text file in the authorized SAF folder. Does NOT write yet: the user must confirm in Settings -> Arquivos autorizados. Tell the user it is waiting for confirmation.",
+                schema(listOf("path", "content"), "path" to ("string" to "Relative file path"), "content" to ("string" to "New full text content"))) { a ->
+                val p = SafFiles.queuePending("edit", a.s("path") ?: error("path is required"), content = a.s("content").orEmpty())
+                "Waiting for user confirmation in the app (Settings -> Arquivos autorizados): ${p.describe()}. Nothing was changed yet."
+            },
+            Tool("saf_move", "Authorized folder: move (confirm)", "Request moving a file/folder inside the authorized SAF folder. Does NOT move yet: the user must confirm in the app.",
+                schema(listOf("path", "dest"), "path" to ("string" to "Relative source path"), "dest" to ("string" to "Relative destination path"))) { a ->
+                val p = SafFiles.queuePending("move", a.s("path") ?: error("path is required"), dest = a.s("dest") ?: error("dest is required"))
+                "Waiting for user confirmation in the app (Settings -> Arquivos autorizados): ${p.describe()}. Nothing was changed yet."
+            },
+            Tool("saf_rename", "Authorized folder: rename (confirm)", "Request renaming inside the authorized SAF folder. Does NOT rename yet: the user must confirm in the app.",
+                schema(listOf("path", "name"), "path" to ("string" to "Relative path"), "name" to ("string" to "New name only, no folders"))) { a ->
+                val name = a.s("name") ?: error("name is required")
+                require(SafFiles.validName(name)) { "Invalid name." }
+                val p = SafFiles.queuePending("rename", a.s("path") ?: error("path is required"), dest = name)
+                "Waiting for user confirmation in the app (Settings -> Arquivos autorizados): ${p.describe()}. Nothing was changed yet."
+            },
+            Tool("saf_delete", "Authorized folder: delete (confirm)", "Request deleting a file/folder inside the authorized SAF folder. Does NOT delete yet: the user must confirm in the app.",
+                schema(listOf("path"), "path" to ("string" to "Relative path"))) { a ->
+                val p = SafFiles.queuePending("delete", a.s("path") ?: error("path is required"))
+                "Waiting for user confirmation in the app (Settings -> Arquivos autorizados): ${p.describe()}. Nothing was changed yet."
             },
             Tool("share", "Share", "Open Android's share sheet with text so the user can send it to any app (Telegram, mail…).",
                 schema(listOf("text"), "text" to ("string" to "Text to share"))) { a ->

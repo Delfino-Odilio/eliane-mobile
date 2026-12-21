@@ -71,6 +71,17 @@ object ElevenLabs {
         if (prefetching?.second === deferred) prefetching = null
     }
 
+    /**
+     * Cancela um prefetch ainda não consumido (usuário interrompeu a espera): a síntese
+     * para de gastar crédito e o áudio em cache não toca depois. Não mexe numa fala em curso.
+     */
+    fun cancelPrefetch() {
+        prefetched = null
+        prefetching?.second?.complete(null)
+        prefetching = null
+        cancelCalls(-1)
+    }
+
     /** Last failure in plain words (HTTP status/detail, playback), shown in the voice diagnostic. Never the key. */
     @Volatile var lastError: String = ""
         private set

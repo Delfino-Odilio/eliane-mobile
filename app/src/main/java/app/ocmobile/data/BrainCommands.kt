@@ -39,7 +39,7 @@ object BrainCommands {
     fun isCommand(text: String): Boolean {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
-            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo")
+            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos")
         return VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) || VOICE_SWITCH.matches(t) ||
             VOICE_SWAP_PROVIDER.matches(t) || VOICE_LIST_MODELS.matches(t) || VOICE_MODEL_SWITCH.matches(t)
     }
@@ -51,6 +51,7 @@ object BrainCommands {
         val cmd = t.substringBefore(' ')
         val arg = t.substringAfter(' ', "").trim()
         return when {
+            cmd == "/arquivos" -> arquivos(text.trim().substringAfter(' ', "").trim())
             cmd in setOf("/ajuda", "/help", "/comandos") || VOICE_AJUDA.matches(t) -> ajuda()
             cmd in setOf("/models", "/modelos", "/modelo") -> models(arg)
             VOICE_LIST_MODELS.matches(t) -> models("")
@@ -60,6 +61,48 @@ object BrainCommands {
             cmd == "/conectar" || VOICE_CONNECT.matches(t) -> conectar(t, arg)
             else -> trocar(t, arg)
         }
+    }
+
+
+    /**
+     * /arquivos: a pasta autorizada via SAF, só com a IA local escolhida — o conteúdo
+     * de arquivo nunca vai para o provedor online por este caminho. Listar/ler aqui;
+     * criar/editar/mover/excluir pela tela ou pelas ferramentas saf_* da IA local
+     * (destrutivas aguardam confirmação em Configurações → Arquivos autorizados).
+     */
+    private suspend fun arquivos(arg: String): Hybrid.Reply {
+        if (Hybrid.chosenBrain() != "local") return Hybrid.Reply(
+            "A pasta autorizada é da IA local, para o conteúdo dos seus arquivos não ir para o provedor online. " +
+                "Troque para a local no botão de cérebro ou diga /provedor, e peça de novo.",
+            Hybrid.onlineLabel,
+        )
+        val sub = arg.substringBefore(' ').lowercase()
+        val rest = arg.substringAfter(' ', "").trim()
+        val text = runCatching {
+            when {
+                arg.isBlank() || sub in setOf("status", "ajuda") ->
+                    if (!SafFiles.authorized())
+                        "Nenhuma pasta autorizada ainda. Escolha uma em Configurações → Arquivos autorizados — só ela fica visível para a IA local."
+                    else "Pasta autorizada: ${SafFiles.rootName() ?: "(pasta)"}\n" +
+                        "• /arquivos listar [pasta] — lista o conteúdo\n" +
+                        "• /arquivos ler <arquivo> — lê um arquivo de texto\n" +
+                        "Criar, editar, copiar, mover e excluir: peça à IA local ou use a tela em Configurações → Arquivos autorizados. " +
+                        "Editar, mover, renomear e excluir pedem sua confirmação lá."
+                sub in setOf("listar", "lista", "ls") -> {
+                    val entries = SafFiles.list(rest)
+                    if (entries.isEmpty()) "Pasta vazia: ${rest.ifBlank { "(raiz autorizada)" }}"
+                    else entries.joinToString("\n") { (if (it.isDir) "📁 " else "📄 ") + it.relPath }
+                }
+                sub in setOf("ler", "le", "cat") -> {
+                    require(rest.isNotBlank()) { "Use /arquivos ler <arquivo>." }
+                    val content = SafFiles.readText(rest)
+                    if (content.length > 12_000) content.take(12_000) + "\n… (cortado aqui no chat; o arquivo inteiro está na tela de arquivos)"
+                    else content.ifBlank { "(arquivo vazio)" }
+                }
+                else -> "Não entendi. Use /arquivos, /arquivos listar [pasta] ou /arquivos ler <arquivo>."
+            }
+        }.getOrElse { it.message ?: "Algo deu errado nos arquivos." }
+        return Hybrid.Reply(text, Hybrid.localLabel)
     }
 
     private fun currentLabel(): String =
@@ -96,6 +139,7 @@ object BrainCommands {
             • /models — lista os modelos online e locais
             • /models online <nome> — troca o modelo online
             • /models local <nome> — troca o modelo local
+            • /arquivos — pasta autorizada (SAF) · /arquivos listar [pasta] · /arquivos ler <arquivo>
 
             Agora quem responde: $mode.
             Dica: os botões IA local / Online / Auto acima do campo de mensagem trocam de cérebro num toque, levando o contexto da conversa.

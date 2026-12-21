@@ -65,6 +65,8 @@ object Backup {
         "devices", // remote servers, each with its password
         // histórico e rascunhos também ficam fora do backup manual
         "openrouter_history", "brain_turns", "brain_origins",
+        // autorização SAF é deste aparelho; pendente pode conter conteúdo de arquivo
+        "saf_tree_uri", "saf_pending", "saf_audit",
     )
 
     /** Chave fora do backup: segredo/histórico conhecido ou rascunho de chat (draft_<id>). */

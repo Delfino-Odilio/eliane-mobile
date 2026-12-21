@@ -175,6 +175,10 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             // ElevenLabs e GitHub também direto aqui: antes a ElevenLabs só vivia dentro do
             // diálogo de voz (inalcançável) e o cartão do GitHub nunca era chamado
             ElevenLabsSection()
+            app.ocmobile.ui.components.SectionLabel("Arquivos autorizados")
+            SettingsGroup {
+                SettingsRow("Pasta autorizada (SAF)", subtitle = "Uma pasta escolhida por você, visível para a IA local; excluir/editar pede confirmação", icon = Ic.Folder, chevron = true, onClick = { nav.push(Route.SafFiles) })
+            }
             app.ocmobile.ui.components.SectionLabel("GitHub")
             GitHubSettingsCard(nav)
             app.ocmobile.ui.components.SectionLabel("Appearance")

@@ -298,6 +298,10 @@ class Prefs(ctx: Context) {
     /** Online-brain turns per local session, JSON {sessionId:[{role,content,source,ts}]}, so
      *  switching brains keeps the whole conversation (context + bubbles survive a reload). */
     var brainTurns by str("brain_turns", "")
+    /** Pasta autorizada via SAF (tree URI), ações destrutivas pendentes e auditoria sem conteúdo. */
+    var safTreeUri by str("saf_tree_uri", "")
+    var safPending by str("saf_pending", "")
+    var safAudit by str("saf_audit", "")
 
 
     // Server
