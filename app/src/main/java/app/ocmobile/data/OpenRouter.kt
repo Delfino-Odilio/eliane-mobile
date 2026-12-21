@@ -146,7 +146,7 @@ object OpenRouter {
         val messages = JSONArray()
         val lastUser = history.lastOrNull { it.first == "user" }?.second.orEmpty()
         messages.put(JSONObject().put("role", "system").put("content",
-            system + Personalities.instruction() + SmartMemory.contextFor(lastUser)))
+            system + Personalities.instruction() + SmartMemory.contextFor(lastUser) + Centers.knowledgeContext(lastUser)))
         trimHistory(history).forEach { (role, content) ->
             messages.put(JSONObject().put("role", role).put("content", content))
         }

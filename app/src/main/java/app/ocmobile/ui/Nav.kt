@@ -50,6 +50,7 @@ sealed interface Route {
     data object Storage : Route
     data object SafFiles : Route
     data object Evolution : Route
+    data object Centers : Route
     data object Terminal : Route
     /** The local Ubuntu's files, from [path] (a path inside Ubuntu). */
     data class Files(val path: String) : Route

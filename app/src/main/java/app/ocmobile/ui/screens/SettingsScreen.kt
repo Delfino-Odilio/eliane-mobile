@@ -181,6 +181,7 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             }
             app.ocmobile.ui.components.SectionLabel("Evolução")
             SettingsGroup {
+                SettingsRow("Plugins, lembretes, tarefas e diagnóstico", subtitle = "Central da Eliane: integrações, automações, conhecimento e estado", chevron = true, onClick = { nav.push(Route.Centers) })
                 SettingsRow("Conversas, memória e personalidade", subtitle = "Pesquisar, renomear, fixar, arquivar, memória inteligente, backup e atualização", chevron = true, onClick = { nav.push(Route.Evolution) })
             }
             app.ocmobile.ui.components.SectionLabel("GitHub")

@@ -39,7 +39,8 @@ object BrainCommands {
     fun isCommand(text: String): Boolean {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
-            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos")
+            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins")
+        if (t.startsWith("me lembre") || t.startsWith("lembre-me") || t.startsWith("avise-me")) return true
         return VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) || VOICE_SWITCH.matches(t) ||
             VOICE_SWAP_PROVIDER.matches(t) || VOICE_LIST_MODELS.matches(t) || VOICE_MODEL_SWITCH.matches(t)
     }
@@ -51,6 +52,11 @@ object BrainCommands {
         val cmd = t.substringBefore(' ')
         val arg = t.substringAfter(' ', "").trim()
         return when {
+            cmd == "/lembrete" || cmd == "/lembretes" || t.startsWith("me lembre") || t.startsWith("avise-me") -> lembrete(text)
+            cmd == "/tarefa" || cmd == "/tarefas" -> tarefa(text.trim().substringAfter(' ', "").trim())
+            cmd == "/plugins" -> Hybrid.Reply("Central de Plugins em Configurações → Plugins, lembretes, tarefas e diagnóstico. Ativos: " +
+                Plugins.catalog.filter { it.real && Plugins.enabled(it.id) }.joinToString(", ") { it.name } +
+                ". Google/Telegram/WhatsApp aguardam OAuth/API oficial da sua conta — nada fingido como conectado.", Hybrid.onlineLabel)
             cmd == "/arquivos" -> arquivos(text.trim().substringAfter(' ', "").trim())
             cmd in setOf("/ajuda", "/help", "/comandos") || VOICE_AJUDA.matches(t) -> ajuda()
             cmd in setOf("/models", "/modelos", "/modelo") -> models(arg)
@@ -121,6 +127,23 @@ object BrainCommands {
     }
 
     /** /ajuda: every command, answered by the app itself in chat and voice alike. */
+    private fun lembrete(text: String): Hybrid.Reply {
+        val parsed = Centers.parseReminder(text) ?: return Hybrid.Reply(
+            "Diga assim: me lembre amanhã às 8 de estudar, ou daqui a 2 horas de beber água.", Hybrid.onlineLabel)
+        val (what, at) = parsed
+        Centers.addReminder(Graph.app, what, at, Centers.repeatOf(text))
+        val whenTxt = java.text.SimpleDateFormat("dd/MM 'às' HH:mm", java.util.Locale("pt", "BR")).format(java.util.Date(at))
+        return Hybrid.Reply("Lembrete criado: $what — $whenTxt. Ele avisa mesmo com o app fechado.", Hybrid.onlineLabel)
+    }
+    private fun tarefa(arg: String): Hybrid.Reply {
+        if (arg.isBlank() || arg == "listar") {
+            val open = Centers.tasks().filter { !it.done }
+            return Hybrid.Reply(if (open.isEmpty()) "Nenhuma tarefa aberta." else
+                "Tarefas abertas:\n" + open.joinToString("\n") { "• " + it.text }, Hybrid.onlineLabel)
+        }
+        Centers.addTask(arg)
+        return Hybrid.Reply("Tarefa criada: $arg", Hybrid.onlineLabel)
+    }
     private fun ajuda(): Hybrid.Reply {
         val mode = when (Graph.prefs.brainMode) {
             "local" -> "IA local"

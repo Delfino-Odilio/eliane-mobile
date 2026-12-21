@@ -605,6 +605,7 @@ private fun RouteContent(r: Route, nav: Nav, open: () -> Unit) {
         Route.Storage -> app.ocmobile.ui.screens.StorageScreen(nav)
         Route.SafFiles -> app.ocmobile.ui.screens.SafFilesScreen(nav)
         Route.Evolution -> app.ocmobile.ui.screens.EvolutionScreen(nav)
+        Route.Centers -> app.ocmobile.ui.screens.CentersScreen(nav)
         Route.Terminal -> app.ocmobile.ui.screens.TerminalScreen(nav)
         is Route.Files -> app.ocmobile.ui.screens.FilesScreen(r.path, nav)
         Route.Appearance -> AppearanceScreen(nav)

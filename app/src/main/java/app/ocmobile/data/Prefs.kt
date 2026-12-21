@@ -293,6 +293,13 @@ class Prefs(ctx: Context) {
     var elianePersonality by str("eliane_personality", "normal") // normal|objetiva|profissional|professora|criativa|tecnica
     var elianeMemoryOn by bool("eliane_memory_on", true)
     var elianeMemories by str("eliane_memories", "")            // JSON [{id,text,created}] user-authorized only
+    var elianePluginsOff by str("eliane_plugins_off", "")
+    var elianeReminders by str("eliane_reminders", "")
+    var elianeTasks by str("eliane_tasks", "")
+    var elianeAutomations by str("eliane_automations", "")
+    var elianeKnowledge by str("eliane_knowledge", "")
+    var elianeCustomPersona by str("eliane_custom_persona", "") // "nome|instruções" do usuário
+    var elianeMode by str("eliane_mode", "")                    // modo especializado opcional
     var syncState by str("sync_state", "sem-backend")           // honest sync layer state, never simulated success
     /** Hybrid brains: on a device/offline task the local brain and OpenRouter race; fastest visible reply wins. */
     var hybridRace by bool("hybrid_race", true)

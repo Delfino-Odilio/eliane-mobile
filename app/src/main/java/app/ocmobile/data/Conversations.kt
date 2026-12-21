@@ -24,6 +24,8 @@ data class Conversation(
     val localSessionId: String? = null,
     val pinned: Boolean = false,
     val archived: Boolean = false,
+    val folder: String = "",
+    val trashed: Boolean = false,
 )
 
 /**
@@ -103,13 +105,19 @@ object Conversations {
     }
 
     /** Rename/pin/archive in place: the id and history never change. */
-    @Synchronized fun update(id: String, title: String? = null, pinned: Boolean? = null, archived: Boolean? = null) {
+    @Synchronized fun update(id: String, title: String? = null, pinned: Boolean? = null, archived: Boolean? = null, folder: String? = null, trashed: Boolean? = null) {
         ensureLoaded()
         list.value = dedupe(list.value.map { c -> if (c.id != id) c else c.copy(
             title = title?.trim()?.take(80)?.ifBlank { c.title } ?: c.title,
-            pinned = pinned ?: c.pinned, archived = archived ?: c.archived) })
+            pinned = pinned ?: c.pinned, archived = archived ?: c.archived, folder = folder?.trim()?.take(40) ?: c.folder, trashed = trashed ?: c.trashed) })
         persist()
     }
+
+    /** Permanent delete — only from trash, caller confirms. */
+    @Synchronized fun deleteForever(id: String) { ensureLoaded(); list.value = list.value.filter { !(it.id == id && it.trashed) }; persist() }
+    /** Export one/many conversations as readable text (user action only). */
+    fun exportText(all: List<Conversation>): String = all.joinToString("\n\n---\n\n") { c ->
+        "# " + c.title + "\n" + c.turns.joinToString("\n") { t -> (if (t.role == "user") "Você: " else "Eliane: ") + t.content } }
 
     /** Replace the whole store (backup restore, already validated + confirmed by the user). */
     @Synchronized fun replaceAll(all: List<Conversation>) { ensureLoaded(); list.value = dedupe(all); persist() }
@@ -204,6 +212,8 @@ object Conversations {
             localSessionId = a.localSessionId ?: b.localSessionId,
             pinned = a.pinned || b.pinned,
             archived = a.archived && b.archived,
+            folder = a.folder.ifBlank { b.folder },
+            trashed = a.trashed && b.trashed,
         )
     }
 
@@ -216,7 +226,7 @@ object Conversations {
             }
             arr.put(
                 JSONObject().put("id", c.id).put("title", c.title).put("created", c.created)
-                    .put("updated", c.updated).put("local", c.localSessionId ?: "").put("pinned", c.pinned).put("archived", c.archived).put("turns", turns)
+                    .put("updated", c.updated).put("local", c.localSessionId ?: "").put("pinned", c.pinned).put("archived", c.archived).put("folder", c.folder).put("trashed", c.trashed).put("turns", turns)
             )
         }
         return arr.toString()
@@ -242,7 +252,7 @@ object Conversations {
                     Conversation(
                         id = id, title = o.optString("title").ifBlank { "Nova conversa" },
                         created = o.optLong("created"), updated = o.optLong("updated"),
-                        turns = turns, localSessionId = o.optString("local").ifBlank { null }, pinned = o.optBoolean("pinned"), archived = o.optBoolean("archived"),
+                        turns = turns, localSessionId = o.optString("local").ifBlank { null }, pinned = o.optBoolean("pinned"), archived = o.optBoolean("archived"), folder = o.optString("folder"), trashed = o.optBoolean("trashed"),
                     )
                 )
             }

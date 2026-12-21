@@ -20,6 +20,25 @@ object Personalities {
         "criativa" -> " Estilo: traga ideias e sugestões criativas junto da resposta."
         "tecnica" -> " Estilo: explicações técnicas detalhadas e especializadas, com precisão."
         else -> ""
+    } + customInstruction() + modeInstruction()
+    fun customInstruction(): String {
+        val raw = Graph.prefs.elianeCustomPersona; if (!raw.contains("|")) return ""
+        val (name, ins) = raw.split("|", limit = 2)
+        return if (ins.isBlank()) "" else " Personalidade personalizada " + name.take(40) + ": " + ins.take(400)
+    }
+    val modes = listOf("" to "Nenhum", "estudante" to "Estudante", "programador" to "Programador",
+        "pesquisador" to "Pesquisador", "assistente" to "Assistente pessoal", "organizador" to "Organizador",
+        "professor" to "Professor", "escritor" to "Escritor", "analista" to "Analista de documentos")
+    fun modeInstruction(): String = when (Graph.prefs.elianeMode) {
+        "estudante" -> " Modo estudante: ensine e revise com exercícios."
+        "programador" -> " Modo programador: código correto, explicado e testável."
+        "pesquisador" -> " Modo pesquisador: fontes, comparação e cautela."
+        "assistente" -> " Modo assistente pessoal: organize prazos e próximos passos."
+        "organizador" -> " Modo organizador: listas, prioridades e categorias."
+        "professor" -> " Modo professor: didática passo a passo."
+        "escritor" -> " Modo escritor: escrita cuidada e criativa."
+        "analista" -> " Modo analista: resuma documentos com referências aos trechos."
+        else -> ""
     }
 }
 
