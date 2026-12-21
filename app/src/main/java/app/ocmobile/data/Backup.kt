@@ -37,7 +37,8 @@ object Backup {
     private const val TMP = "/tmp/ocmobile-backup.tgz"
     /** Heavy and recoverable things are left out, and so are credential files (secrets). */
     private val EXCLUDE = listOf("root/.cache", "root/.npm", "root/.bun/install/cache", "root/.local/share/opencode/log", "root/.local/share/opencode/bin", "root/.local/share/opencode/snapshot", "root/outbox/opencode-backup-*", "*/node_modules",
-        "root/.local/share/opencode/auth.json", "root/.config/opencode/opencode.jsonc", "root/.config/gh/hosts.yml",
+        "root/.local/share/opencode/auth.json", "root/.local/share/opencode/auth.json.enc",
+        "root/.config/opencode/opencode.jsonc", "root/.config/opencode/opencode.jsonc.enc", "root/.config/gh/hosts.yml",
         "root/.git-credentials", "root/.netrc", "root/.ssh",
         "root/.config/opencode/integrations/*/settings.json",
         // logs e .env nunca vão no backup manual: log de integração pode conter o que a
@@ -49,7 +50,8 @@ object Backup {
 
     /** Na restauração, um arquivo plantado não entra: mesmos logs/.env e credenciais fora. */
     private val RESTORE_EXCLUDE = listOf(
-        "root/.local/share/opencode/auth.json", "root/.config/opencode/opencode.jsonc", "root/.config/gh/hosts.yml",
+        "root/.local/share/opencode/auth.json", "root/.local/share/opencode/auth.json.enc",
+        "root/.config/opencode/opencode.jsonc", "root/.config/opencode/opencode.jsonc.enc", "root/.config/gh/hosts.yml",
         "root/.git-credentials", "root/.netrc", "root/.ssh",
         "root/.config/opencode/integrations/*/settings.json",
         "*/logs", "*/integration.log", "*/.env", "*/.env.*",
