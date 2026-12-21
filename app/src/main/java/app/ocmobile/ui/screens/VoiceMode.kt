@@ -123,18 +123,20 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf(sessionId) }
+    var caption by remember { mutableStateOf("") }
     // A voice conversation always owns a chat session, even before the first phrase.
     // Create it on entry so online and local brains both have a persistent session ID.
     var sessionReady by remember { mutableStateOf(sessionId != null) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(sessionId) {
         if (session == null) {
+            sessionReady = false
             runCatching {
                 Graph.chats.createSession(CHAT_DIR.also {
                     if (!Graph.devices.isRemote) Graph.paths.host(it).mkdirs()
                 }).id
             }.onSuccess { id -> session = id; sessionReady = true }
                 .onFailure { error ->
-                    caption = error.message ?: "Não consegui criar uma conversa. Tente novamente."
+                    caption = "Não consegui criar uma conversa: " + (error.message ?: "erro desconhecido")
                     sessionReady = false
                 }
         }
@@ -143,7 +145,6 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     var muted by remember { mutableStateOf(false) }
     var resting by remember { mutableStateOf(false) }
     var speaker by remember { mutableStateOf(true) }
-    var caption by remember { mutableStateOf("") }
     var brainLabel by remember { mutableStateOf("") }
     var level by remember { mutableFloatStateOf(0f) }
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
