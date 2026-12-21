@@ -150,7 +150,7 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             app.ocmobile.ui.components.SectionLabel("Voz")
             SettingsGroup {
                 SettingsRow("Voz de leitura e ElevenLabs", subtitle = "Voz do Android, idioma e a chave da ElevenLabs", icon = Ic.Volume, onClick = { dialog = "ttsVoice" })
-                SettingsRow("Assistente de voz padrão", subtitle = "Chamar a Eliane pelo gesto ou botão de assistente e abrir direto na conversa por voz", icon = Ic.Mic, onClick = {
+                SettingsRow("Assistente de voz padrão", subtitle = "Gesto ou botão de assistente abre direto na conversa por voz; diga “Eliane” ou “Liane” para chamar — o microfone nunca fica ligado em segundo plano", icon = Ic.Mic, onClick = {
                     // Ask for the assistant role itself first (Android 10+): the system dialog
                     // offers Eliane directly, now that she declares a VoiceInteractionService.
                     // Already the assistant, or no role manager: the voice-input/default-apps

@@ -414,13 +414,13 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                 // "Eliane, pode descansar": stop and rest until the name is heard again (same rules as index.html)
                 if (ElianeCommands.parar(t)) {
                     speechGen++; pendingSpeech = null; heldSpeech = null
-                    tts?.stop(); app.ocmobile.data.ElevenLabs.stop(); talk = Talk.Idle; resting = true; caption = "Tudo bem. Diga “Eliane” para me chamar."
+                    tts?.stop(); app.ocmobile.data.ElevenLabs.stop(); talk = Talk.Idle; resting = true; caption = "Tudo bem. Diga “Eliane” ou “Liane” para me chamar — só escuto com esta tela aberta."
                     scope.launch { delay(200); if (live() && talk == Talk.Idle) listen() }
                     return
                 }
                 val called = ElianeCommands.chamada(t)
                 if (resting && !called) {
-                    caption = "Diga “Eliane” para me chamar."
+                    caption = "Diga “Eliane” ou “Liane” para me chamar."
                     scope.launch { delay(150); if (live()) listen() }
                     return
                 }
@@ -436,7 +436,14 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
             }
             override fun onPartialResults(partial: Bundle?) {
                 if (!live() || talk != Talk.Listening) return
-                partial?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { if (it.isNotBlank()) caption = it }
+                partial?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let {
+                    if (it.isNotBlank()) caption = it
+                    // wake word ("Eliane"/"Liane") heard while resting: wake now, the
+                    // final result still delivers whatever was asked after the name.
+                    // This only runs with the voice screen in the foreground — ON_STOP
+                    // cancels the mic, so there is no background listening, ever.
+                    if (resting && ElianeCommands.chamada(it)) resting = false
+                }
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
@@ -565,7 +572,7 @@ fun VoiceMode(sessionId: String?, forceCloud: Boolean = false, onClose: (String?
                 AnimatedContent(talk, label = "talk", transitionSpec = { fadeIn(tween(Mo.SMALL, easing = Mo.Out)) togetherWith fadeOut(tween(Mo.TAP, easing = Mo.Out)) }) { t ->
                     Txt(
                         when (t) {
-                            Talk.Idle -> if (resting) "Diga “Eliane” para chamar" else if (session == null) "Let's talk" + Graph.prefs.userName.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty() else "Tap to talk"
+                            Talk.Idle -> if (resting) "Diga “Eliane” ou “Liane”" else if (session == null) "Let's talk" + Graph.prefs.userName.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty() else "Tap to talk"
                             Talk.Listening -> "Listening…"
                             Talk.Thinking -> "Pensando… aguarde"
                             Talk.Speaking -> "Tap to interrupt"
