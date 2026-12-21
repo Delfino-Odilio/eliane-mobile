@@ -34,7 +34,13 @@ import app.ocmobile.ui.theme.Oc
  */
 @Composable
 fun UpdateHost() {
-    LaunchedEffect(Unit) { Updater.autoCheck() }
+    // on launch, and while the app stays open: autoCheck itself gates to once an hour
+    LaunchedEffect(Unit) {
+        while (true) {
+            Updater.autoCheck()
+            kotlinx.coroutines.delay(5 * 60 * 1000L)
+        }
+    }
     NewVersionPopup()
     WhatsNewHost()
     OcNotice()

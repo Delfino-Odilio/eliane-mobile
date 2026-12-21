@@ -3,7 +3,9 @@ package app.ocmobile.data
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -26,6 +28,7 @@ import kotlinx.serialization.json.long
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
@@ -40,7 +43,7 @@ object Updater {
     const val REPO = "Delfino-Odilio/eliane-mobile"
     private const val EVERY_MS = 60 * 60 * 1000L
 
-    data class Release(val tag: String, val name: String, val notes: String, val apkUrl: String, val size: Long, val page: String, val assetUpdated: String = "", val digest: String = "") {
+    data class Release(val tag: String, val name: String, val notes: String, val apkUrl: String, val size: Long, val page: String, val assetUpdated: String = "", val sha256: String = "") {
         /** Identity of this exact APK build: the workflow may overwrite the asset under the same tag. */
         val key: String get() = "$tag|${assetUpdated.ifBlank { apkUrl }}"
     }
@@ -69,9 +72,12 @@ object Updater {
     fun isNewer(r: Release): Boolean {
         val cmp = compare(r.tag, current)
         if (cmp > 0) return true
-        // the asset-date check below is only for the SAME tag (asset overwritten in place):
-        // an older tag whose asset was re-uploaded recently is a downgrade, never an update
-        if (cmp < 0) return false
+        // Same base version (0.0.4) with an older-looking tag: the workflow overwrites the
+        // APK under tag v0.0.4-beta-2 while the app inside already says beta-3+, so the tag
+        // alone would hide every new build. A fresh asset on the same base is that new build;
+        // a truly older base re-uploaded is a downgrade, never an update. The downloaded
+        // APK's versionCode is verified before installing, so this cannot downgrade.
+        if (!sameBase(r.tag, current)) return false
         val assetAt = runCatching { java.time.Instant.parse(r.assetUpdated).toEpochMilli() }.getOrNull() ?: return false
         val installedAt = runCatching {
             Graph.app.packageManager.getPackageInfo(Graph.app.packageName, 0).lastUpdateTime
@@ -107,7 +113,7 @@ object Updater {
                     Graph.prefs.updateCheckedAt = System.currentTimeMillis()
                     if (r != null && isNewer(r)) State.Available(r) else State.UpToDate
                 },
-                onFailure = { State.Failed(friendly(it)) },
+                onFailure = { Graph.prefs.updateCheckedAt = System.currentTimeMillis(); State.Failed(friendly(it)) },
             )
         }
     }
@@ -124,14 +130,21 @@ object Updater {
         return Json.parseToJsonElement(body).jsonArray.mapNotNull { e ->
             val o = e.jsonObject
             if (o["draft"]?.jsonPrimitive?.boolean == true) return@mapNotNull null
+            // a stable install never gets offered a prerelease; a beta install (current
+            // version says alpha/beta/rc) follows the beta line, which is where releases live
+            val pre = o["prerelease"]?.jsonPrimitive?.boolean == true
+            val onBeta = Regex("alpha|beta|rc", RegexOption.IGNORE_CASE).containsMatchIn(current)
+            if (pre && !onBeta) return@mapNotNull null
             // the main APK only: never a "-armv7" one. 32-bit phones update by hand (their build is zipped in releases)
             if (android.os.Build.SUPPORTED_64_BIT_ABIS.isEmpty()) return@mapNotNull null
-            // exact asset name only: another .apk in the release must never be offered as the update
-            val apk = (o["assets"] as? JsonArray)?.map { it.jsonObject }
-                ?.firstOrNull { it.str("name") == "eliane-mobile-${o.str("tag_name")}.apk" } ?: return@mapNotNull null
+            val assets = (o["assets"] as? JsonArray)?.map { it.jsonObject }.orEmpty()
+            val apk = assets.firstOrNull { it.str("name") == "eliane-mobile-${o.str("tag_name")}.apk" }
+                ?: assets.firstOrNull { val n = it.str("name"); n.endsWith(".apk") && !n.contains("-armv7") }
+                ?: return@mapNotNull null
             Release(
                 tag = o.str("tag_name"), name = o.str("name").ifBlank { o.str("tag_name") }, notes = o.str("body"),
-                apkUrl = apk.str("browser_download_url"), size = apk["size"]?.jsonPrimitive?.long ?: 0, page = o.str("html_url"), assetUpdated = apk.str("updated_at"), digest = apk.str("digest").removePrefix("sha256:"),
+                apkUrl = apk.str("browser_download_url"), size = apk["size"]?.jsonPrimitive?.long ?: 0, page = o.str("html_url"), assetUpdated = apk.str("updated_at"),
+                sha256 = apk.str("digest").removePrefix("sha256:").lowercase().takeIf { it.matches(Regex("[0-9a-f]{64}")) }.orEmpty(),
             )
         }.maxWithOrNull { a, b -> compare(a.tag, b.tag) }
     }
@@ -188,6 +201,19 @@ object Updater {
         return 0
     }
 
+    /** Same x.y.z base, ignoring alpha/beta/rc stage: "v0.0.4-beta-2" ~ "0.0.4 beta-3". */
+    fun sameBase(a: String, b: String): Boolean {
+        fun base(v: String) = Regex("""(\d+)\.(\d+)(?:\.(\d+))?""").find(v)?.let {
+            listOf(it.groupValues[1].toInt(), it.groupValues[2].toInt(), it.groupValues[3].toIntOrNull() ?: 0)
+        }
+        val ba = base(a); val bb = base(b)
+        return ba != null && ba == bb
+    }
+
+    /** Only this repo's own release assets over HTTPS — never an arbitrary URL from a payload. */
+    fun trustedUrl(url: String): Boolean =
+        url.startsWith("https://github.com/$REPO/releases/download/") && url.endsWith(".apk")
+
     /** Whether APKs can be installed: Android asks for "Install unknown apps" permission once. */
     fun canInstall(ctx: Context) = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
 
@@ -210,6 +236,10 @@ object Updater {
             )
             return
         }
+        if (!trustedUrl(r.apkUrl)) {
+            state.value = State.Failed("Endereço de download fora do repositório oficial da Eliane; atualização recusada.", r)
+            return
+        }
         val app = ctx.applicationContext
         state.value = State.Downloading(r, 0f)
         job = Graph.scope.launch {
@@ -220,13 +250,11 @@ object Updater {
                     // returns an existing file without downloading, so a stale same-tag APK (the
                     // workflow overwrites the asset) would be reinstalled instead of the new build
                     File(app.cacheDir, "updates").listFiles()?.forEach { it.delete() }
-                    // only our own repo's release asset, over https, with the API's sha256 when present
-                    require(r.apkUrl.startsWith("https://github.com/$REPO/releases/download/")) { "Update address refused" }
-                    Downloader.fetch(r.apkUrl, apk, r.digest.ifBlank { null }) { done, total ->
+                    Downloader.fetch(r.apkUrl, apk, r.sha256.ifBlank { null }) { done, total ->
                         state.value = State.Downloading(r, if (total > 0) done.toFloat() / total else 0f)
                     }
                     if (r.size > 0 && apk.length() != r.size) { apk.delete(); error("The download was cut short, try again") }
-                    verifyApk(app, apk)
+                    verifyApk(app, apk)?.let { apk.delete(); error(it) }
                 }
                 state.value = State.Installing(r)
                 openInstaller(app, apk)
@@ -236,20 +264,33 @@ object Updater {
         }
     }
 
-    /** Refuse anything that is not this app signed by the same certificate as the installed copy. */
-    private fun verifyApk(ctx: Context, apk: File) {
+    /**
+     * Before the installer ever sees it: same package, versionCode not lower than the
+     * installed one (no downgrade), and signed by the same certificate as the installed
+     * app. Returns the refusal reason in pt-BR, or null when the APK is ours to offer.
+     */
+    @Suppress("DEPRECATION")
+    private fun verifyApk(ctx: Context, apk: File): String? {
         val pm = ctx.packageManager
-        @Suppress("DEPRECATION")
-        val flags = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
-        val archive = pm.getPackageArchiveInfo(apk.path, flags) ?: error("Update file is not a valid APK")
-        require(archive.packageName == ctx.packageName) { "Update is for another app" }
-        fun certs(info: android.content.pm.PackageInfo): Set<String> =
-            (info.signingInfo?.apkContentsSigners ?: emptyArray()).map {
-                java.security.MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
-                    .joinToString("") { b -> "%02x".format(b) }
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val cand = runCatching { pm.getPackageArchiveInfo(apk.path, flags) }.getOrNull()
+            ?: return "O arquivo baixado não é um APK válido; atualização recusada."
+        if (cand.packageName != ctx.packageName) return "O APK baixado é de outro aplicativo; atualização recusada."
+        val mine = runCatching { pm.getPackageInfo(ctx.packageName, flags) }.getOrNull()
+            ?: return "Não deu para conferir a assinatura instalada; atualização recusada."
+        fun code(info: PackageInfo) = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        if (code(cand) < code(mine)) return "A versão baixada é mais antiga que a instalada; atualização recusada."
+        fun signers(info: PackageInfo): Set<String> {
+            val certs = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+                else info.signatures?.toList().orEmpty()
+            return certs.map { sig ->
+                MessageDigest.getInstance("SHA-256").digest(sig.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
             }.toSet()
-        val installed = pm.getPackageInfo(ctx.packageName, flags)
-        require(certs(archive).isNotEmpty() && certs(archive) == certs(installed)) { "Update signature does not match" }
+        }
+        val a = signers(cand); val b = signers(mine)
+        if (a.isEmpty() || b.isEmpty() || a != b) return "A assinatura do APK baixado não confere com a da Eliane instalada; atualização recusada."
+        return null
     }
 
     /** Open the Android installer for the downloaded APK; the user taps Install there. */
