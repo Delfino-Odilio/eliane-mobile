@@ -122,25 +122,36 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
 
     // send animation: the text from the input "flies" to the bubble's place in the chat, the rest fades
     var flightText by remember { mutableStateOf<String?>(null) }
-    // Unified Eliane chat on this very screen: with OpenRouter connected she answers here,
-    // no new screen. Each entry is (role, content, brain label); persisted with its origin.
-    val unified = remember { mutableStateListOf<Triple<String, String, String>>().also { list ->
-        runCatching {
-            val arr = org.json.JSONArray(Graph.prefs.openRouterHistory.ifBlank { "[]" })
-            for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { o ->
-                val role = o.optString("role"); val content = o.optString("content")
-                if (role.isNotBlank() && content.isNotBlank()) list.add(Triple(role, content, o.optString("source")))
-            }
-        }
-    } }
+    // Unified Eliane chat on this very screen, ChatGPT-style: the app always opens on a
+    // NEW empty chat; each conversation has its own id/history saved separately and old
+    // ones are only opened from the history, never automatically. Each entry is
+    // (role, content, brain label); persisted with its origin in its own conversation.
+    val unified = remember { mutableStateListOf<Triple<String, String, String>>() }
+    var activeConvId by remember { mutableStateOf<String?>(null) }
+    var activeLocalSession by remember { mutableStateOf<String?>(null) }
     var unifiedStreaming by remember { mutableStateOf("") }
     var unifiedSource by remember { mutableStateOf("") }
-    fun saveUnified() {
-        val arr = org.json.JSONArray()
-        unified.takeLast(60).forEach { (role, content, source) ->
-            arr.put(org.json.JSONObject().put("role", role).put("content", content).put("source", source))
+    fun newChat() {
+        activeConvId = null; activeLocalSession = null
+        unified.clear(); unifiedStreaming = ""; unifiedSource = ""
+        state.clear()
+    }
+    fun openConversation(id: String) {
+        val conv = app.ocmobile.data.Conversations.get(id) ?: return
+        activeConvId = conv.id; activeLocalSession = conv.localSessionId
+        unified.clear()
+        conv.turns.forEach { unified.add(Triple(it.role, it.content, it.source)) }
+        unifiedStreaming = ""; unifiedSource = ""
+    }
+    // the drawer asks for a new chat ("") or a saved conversation by id
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        app.ocmobile.data.Conversations.ensureLoaded()
+        app.ocmobile.data.Conversations.handoff.collect { id ->
+            if (id != null) {
+                if (id.isBlank()) newChat() else openConversation(id)
+                app.ocmobile.data.Conversations.handoff.value = null
+            }
         }
-        Graph.prefs.openRouterHistory = arr.toString()
     }
     var composerRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val prog = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -176,8 +187,8 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Txt("Eliane · um cérebro por vez", Modifier.weight(1f), size = 14.sp, color = c.textDim, raw = true)
-                    Box(Modifier.clip(CircleShape).clickable { unified.clear(); saveUnified() }.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        Txt("Limpar", size = 14.sp, color = c.textDim, raw = true)
+                    Box(Modifier.clip(CircleShape).clickable { if (!sending) newChat() }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Txt("Novo chat", size = 14.sp, color = c.textDim, raw = true)
                     }
                 }
                 LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -290,18 +301,33 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     } else if (onlinePath) {
                         state.clear(); sending = true; unifiedStreaming = ""; unifiedSource = ""
                         val history = unified.map { it.first to it.second }
-                        unified.add(Triple("user", text, "")); saveUnified()
+                        // the conversation exists (and is saved) before the first message goes:
+                        // a failure or a closed app never loses it, and it never mixes with another
+                        val isNewConv = activeConvId == null
+                        val convId = activeConvId ?: app.ocmobile.data.Conversations.create(text).id
+                            .also { activeConvId = it }
+                        if (!isNewConv)
+                            app.ocmobile.data.Conversations.append(convId, app.ocmobile.data.ConvTurn("user", text))
+                        unified.add(Triple("user", text, ""))
                         sendJob = scope.launch {
                             try {
-                                val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history) { soFar, source ->
+                                val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history, sessionId = activeLocalSession) { soFar, source ->
                                     unifiedStreaming = soFar; unifiedSource = source
                                 }
-                                unified.add(Triple("assistant", reply.text, reply.source)); saveUnified()
+                                reply.sessionId?.let { activeLocalSession = it }
+                                unified.add(Triple("assistant", reply.text, reply.source))
+                                app.ocmobile.data.Conversations.append(
+                                    convId, app.ocmobile.data.ConvTurn("assistant", reply.text, reply.source),
+                                    localSessionId = reply.sessionId,
+                                )
                             } catch (e: CancellationException) {
                                 // Stop: the partial reply goes (finally clears it), the user's
-                                // bubble stays, no error toast
+                                // bubble stays saved, no error toast
                                 throw e
                             } catch (e: Exception) {
+                                // error: the typed text comes back to the field for a retry
+                                // (the saved user turn is not duplicated on resend)
+                                if (state.text.isBlank()) state.text = text
                                 Graph.chats.toasts.tryEmit(e.message ?: "Não consegui responder. Tente de novo.")
                             } finally { sending = false; unifiedStreaming = ""; unifiedSource = ""; sendJob = null }
                         }
@@ -346,7 +372,14 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             if (Oc.desktop) DesktopChips(code, dirName, onProject = { picker = true }, onMemory = { nav.push(Route.Memory) })
         }
     }
-    if (voiceHome) VoiceMode(null) { sid -> voiceHome = false; sid?.let { nav.openChatInstant(it) } }
+    if (voiceHome) VoiceMode(activeLocalSession, conversationId = activeConvId) { sid ->
+        voiceHome = false
+        when {
+            sid == null -> Unit
+            app.ocmobile.data.Conversations.isConversationId(sid) -> openConversation(sid)
+            else -> nav.openChatInstant(sid)
+        }
+    }
     flightText?.let { text ->
         // bubble position and size: from the input to the top right corner, where it will be in the chat
         val bubbleMaxW = screenW * 0.88f

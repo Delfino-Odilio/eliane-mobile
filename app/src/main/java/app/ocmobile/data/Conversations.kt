@@ -1,0 +1,181 @@
+package app.ocmobile.data
+
+import app.ocmobile.Graph
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** One turn of an Eliane conversation (text or voice, online or local brain). */
+data class ConvTurn(val role: String, val content: String, val source: String = "")
+
+/**
+ * One independent Eliane conversation, ChatGPT-style: its own id, title and history.
+ * [localSessionId] is the OpenCode session the local brain created for this conversation,
+ * so reopening it (or switching brains) continues the same local session instead of
+ * starting a new one per message.
+ */
+data class Conversation(
+    val id: String,
+    val title: String,
+    val created: Long,
+    val updated: Long,
+    val turns: List<ConvTurn>,
+    val localSessionId: String? = null,
+)
+
+/**
+ * The Eliane conversation store. Conversations live in prefs as JSON and survive closing
+ * the app; the home screen always starts on a NEW empty chat and old conversations are
+ * only opened from the history — never automatically. The old single unified history
+ * (openrouter_history) is migrated once into one saved conversation, not deleted.
+ */
+object Conversations {
+    /** All saved conversations, newest first. Empty until [ensureLoaded]. */
+    val list = MutableStateFlow<List<Conversation>>(emptyList())
+
+    /** A conversation the drawer asked the home screen to open; "" means a new empty chat. */
+    val handoff = MutableStateFlow<String?>(null)
+
+    private var loaded = false
+
+    fun isConversationId(id: String?) = id != null && id.startsWith("conv-")
+
+    @Synchronized
+    fun ensureLoaded() {
+        if (loaded) return
+        loaded = true
+        val saved = decode(Graph.prefs.elianeConversations)
+        if (saved.isNotEmpty()) {
+            list.value = saved.sortedByDescending { it.updated }
+            return
+        }
+        // one-time migration: the old single home history becomes one saved conversation
+        val legacy = decodeLegacy(Graph.prefs.openRouterHistory)
+        if (legacy.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            val conv = Conversation(
+                id = newId(), title = titleFor(legacy.firstOrNull { it.role == "user" }?.content.orEmpty()),
+                created = now, updated = now, turns = legacy.takeLast(200),
+            )
+            list.value = listOf(conv)
+            persist()
+            Graph.prefs.openRouterHistory = ""
+        }
+    }
+
+    fun get(id: String): Conversation? {
+        ensureLoaded()
+        return list.value.firstOrNull { it.id == id }
+    }
+
+    /** Creates and saves a conversation whose first turn is the user's message. */
+    @Synchronized
+    fun create(firstUserText: String): Conversation {
+        ensureLoaded()
+        val now = System.currentTimeMillis()
+        val conv = Conversation(
+            id = newId(), title = titleFor(firstUserText), created = now, updated = now,
+            turns = listOf(ConvTurn("user", firstUserText)),
+        )
+        list.value = listOf(conv) + list.value
+        persist()
+        return conv
+    }
+
+    /**
+     * Appends a turn and saves immediately, so a failure, a closed app or a dead battery
+     * never loses what was already said. An identical turn right after itself (a retry
+     * after an error) is not duplicated.
+     */
+    @Synchronized
+    fun append(id: String, turn: ConvTurn, localSessionId: String? = null) {
+        ensureLoaded()
+        list.value = appendTurn(list.value, id, turn, localSessionId, System.currentTimeMillis())
+        persist()
+    }
+
+    private fun persist() {
+        Graph.prefs.elianeConversations = encode(list.value)
+    }
+
+    fun newId(): String = "conv-" + UUID.randomUUID().toString()
+
+    /** First words of the first user message, like ChatGPT titles. */
+    fun titleFor(text: String): String {
+        val clean = text.trim().replace(Regex("\\s+"), " ")
+        if (clean.isBlank()) return "Nova conversa"
+        return if (clean.length <= 42) clean else clean.take(42).trimEnd() + "…"
+    }
+
+    /** Pure append: returns the new list, newest first, without duplicating a retry. */
+    fun appendTurn(
+        all: List<Conversation>, id: String, turn: ConvTurn,
+        localSessionId: String? = null, now: Long = 0L,
+    ): List<Conversation> {
+        val conv = all.firstOrNull { it.id == id } ?: return all
+        val last = conv.turns.lastOrNull()
+        val duplicate = last != null && last.role == turn.role && last.content == turn.content
+        val updated = conv.copy(
+            turns = if (duplicate) conv.turns else (conv.turns + turn).takeLast(200),
+            updated = if (now > 0) now else conv.updated,
+            localSessionId = localSessionId ?: conv.localSessionId,
+        )
+        return (listOf(updated) + all.filter { it.id != id }).sortedByDescending { it.updated }
+    }
+
+    fun encode(all: List<Conversation>): String {
+        val arr = JSONArray()
+        all.forEach { c ->
+            val turns = JSONArray()
+            c.turns.forEach { t ->
+                turns.put(JSONObject().put("role", t.role).put("content", t.content).put("source", t.source))
+            }
+            arr.put(
+                JSONObject().put("id", c.id).put("title", c.title).put("created", c.created)
+                    .put("updated", c.updated).put("local", c.localSessionId ?: "").put("turns", turns)
+            )
+        }
+        return arr.toString()
+    }
+
+    fun decode(raw: String): List<Conversation> = runCatching {
+        val arr = JSONArray(raw.ifBlank { "[]" })
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                if (id.isBlank()) continue
+                val turnsArr = o.optJSONArray("turns") ?: JSONArray()
+                val turns = buildList {
+                    for (j in 0 until turnsArr.length()) {
+                        val t = turnsArr.optJSONObject(j) ?: continue
+                        val role = t.optString("role"); val content = t.optString("content")
+                        if (role.isNotBlank() && content.isNotBlank())
+                            add(ConvTurn(role, content, t.optString("source")))
+                    }
+                }
+                add(
+                    Conversation(
+                        id = id, title = o.optString("title").ifBlank { "Nova conversa" },
+                        created = o.optLong("created"), updated = o.optLong("updated"),
+                        turns = turns, localSessionId = o.optString("local").ifBlank { null },
+                    )
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    /** The pre-conversations home history: [{role, content, source}]. */
+    fun decodeLegacy(raw: String): List<ConvTurn> = runCatching {
+        val arr = JSONArray(raw.ifBlank { "[]" })
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val role = o.optString("role"); val content = o.optString("content")
+                if (role.isNotBlank() && content.isNotBlank())
+                    add(ConvTurn(role, content, o.optString("source")))
+            }
+        }
+    }.getOrDefault(emptyList())
+}

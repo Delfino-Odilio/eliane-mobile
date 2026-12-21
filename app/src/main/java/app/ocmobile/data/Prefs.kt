@@ -288,6 +288,8 @@ class Prefs(ctx: Context) {
     var openRouterModelName by str("openrouter_model_name", "Modelos gratuitos (automático)")
     /** The unified chat's history as JSON [{role, content, source}], so it survives closing the app. */
     var openRouterHistory by str("openrouter_history", "")
+    /** Eliane conversations as JSON [{id,title,created,updated,local,turns}], newest first. */
+    var elianeConversations by str("eliane_conversations", "")
     /** Hybrid brains: on a device/offline task the local brain and OpenRouter race; fastest visible reply wins. */
     var hybridRace by bool("hybrid_race", true)
     /** Brain picked in the chat's top button: "auto" (two brains), "local" (phone first, online

@@ -514,7 +514,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                                 onDismiss = { menu = false },
                                 items = listOfNotNull(
                                     // asked for by people: a fresh chat in one tap, set apart at the top
-                                    MenuItem("New chat", Ic.Plus, group = QUICK) { nav.root(app.ocmobile.ui.Route.Home) },
+                                    MenuItem("New chat", Ic.Plus, group = QUICK) { app.ocmobile.data.Conversations.handoff.value = ""; nav.root(app.ocmobile.ui.Route.Home) },
                                     MenuItem("Rename", Ic.Edit, group = QUICK) { rename = true },
                                     MenuItem(if (id in pinned) "Unpin" else "Pin", Ic.Pin, group = QUICK) { Graph.prefs.togglePin(id) },
                                     if (!Graph.prefs.memoryEnabled) null else Graph.prefs.memoryOn(id).let { on ->

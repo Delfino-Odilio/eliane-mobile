@@ -117,7 +117,7 @@ private class RecHolder {
  * was live. Nothing listens or speaks while the screen is not in the foreground.
  */
 @Composable
-fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?) -> Unit) {
+fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, conversationId: String? = null, onClose: (String?) -> Unit) {
     val c = Oc.c
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
@@ -311,6 +311,18 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     // Eliane's hidden prompt and the local server stays stopped; device/offline task: both
     // brains race, fastest visible reply wins, the other is cancelled. One reply, labelled.
     val directHistory = remember { mutableListOf<Pair<String, String>>() }
+    // Eliane conversation this voice chat belongs to: continuing the open one when the
+    // home screen passes it, otherwise a new independent one created with the first
+    // phrase (saved before sending, so the voice chat lands in the history). A voice
+    // chat opened from a local chat screen (sessionId set, no conversation) stays in
+    // that chat's own history, as before.
+    var convId by remember { mutableStateOf(conversationId) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        app.ocmobile.data.Conversations.ensureLoaded()
+        conversationId?.let { id ->
+            app.ocmobile.data.Conversations.get(id)?.turns?.forEach { directHistory.add(it.role to it.content) }
+        }
+    }
 
     /** Send a phrase and wait for the agent's reply. The job is retained so tapping while
      *  Thinking (or closing) cancels the wait instead of the reply landing later anyway. */
@@ -321,6 +333,13 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
         askStartedAt = System.currentTimeMillis(); brainMs = -1L; voiceMs = -1L
         val myGen = ++askGen
         prefetchCandidate = ""; prefetchPrev = ""
+        // guarantee the conversation before the first phrase goes out: creating it is
+        // a local prefs write, it never blocks the mic or the brain
+        if (convId == null && session == null) {
+            convId = app.ocmobile.data.Conversations.create(text).id
+        } else {
+            convId?.let { app.ocmobile.data.Conversations.append(it, app.ocmobile.data.ConvTurn("user", text)) }
+        }
         askJob = scope.launch {
             try {
                 // online/command turns of this voice session live in directHistory until a
@@ -358,6 +377,12 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                 // cancelled while waiting (tap/close): the late reply must not speak or listen
                 if (disposed || myGen != askGen || !isActive) return@launch
                 reply.sessionId?.let { session = it }
+                convId?.let {
+                    app.ocmobile.data.Conversations.append(
+                        it, app.ocmobile.data.ConvTurn("assistant", reply.text, reply.source),
+                        localSessionId = reply.sessionId,
+                    )
+                }
                 if (session == null || reply.source == app.ocmobile.data.Hybrid.onlineLabel) {
                     directHistory.add("user" to text); directHistory.add("assistant" to reply.text)
                     while (directHistory.size > 40) directHistory.removeAt(0)
@@ -702,7 +727,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
         askGen++; askJob?.cancel(); askJob = null
         heldSpeech = null; resumeListening = false
         speechGen++; pendingSpeech = null; cancelMic()
-        app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); onClose(session)
+        app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); onClose(convId ?: session)
     }
 
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

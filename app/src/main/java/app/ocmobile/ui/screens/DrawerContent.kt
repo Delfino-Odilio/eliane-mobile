@@ -70,6 +70,12 @@ fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
     val rest = sessions.count { !prefs.drawerPinned || it.id !in pinnedIds }
     val recent = sessions.filter { !showPinned || it.id !in pinnedIds }.let { l -> prefs.drawerRecent.toIntOrNull()?.let { l.take(it + more) } ?: l }
     fun go(r: Route) { close(); nav.root(r) }
+    // Eliane conversations (text/voice, online/local) live beside the local sessions:
+    // "New chat" opens a fresh empty one, tapping a saved one opens exactly that history
+    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
+    fun newChat() { app.ocmobile.data.Conversations.handoff.value = ""; go(Route.Home) }
+    fun openConv(id: String) { app.ocmobile.data.Conversations.handoff.value = id; go(Route.Home) }
 
     Box(Modifier.fillMaxSize().screenBackdrop("DrawerContent1")) {
         // the last row has to clear the bottom panel and the gesture bar
@@ -86,6 +92,21 @@ fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
                 val navs = DrawerSections.shown().filter { it.key != "settings" || !Oc.look.id.kimiLike }.map { Triple(it.label, it.icon, it.route) }
                 Column(Modifier.padding(top = 8.dp)) { navs.forEach { (l, ic, r) -> NavItem(l, ic) { go(r) } } }
                 if (navs.isNotEmpty()) Box(Modifier.padding(horizontal = 20.dp, vertical = 14.dp).fillMaxWidth().height(1.dp).background(c.border))
+            }
+            if (elianeConvs.isNotEmpty()) {
+                item { Txt("Conversas da Eliane", Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp), size = 16.sp, color = c.textDim, raw = true) }
+                items(elianeConvs.take(30), key = { "c" + it.id }) { conv ->
+                    Row(
+                        Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(Oc.round(18.dp))
+                            .tap(scale = 1f) { openConv(conv.id) }
+                            .padding(horizontal = 14.dp, vertical = if (Graph.prefs.drawerCompact) 9.dp else 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Ico(Ic.Chat, tint = c.textDim, size = 22.dp)
+                        Spacer(Modifier.width(18.dp))
+                        Txt(conv.title, Modifier.weight(1f), size = 18.sp, maxLines = 1, raw = true)
+                    }
+                }
             }
             if (pinned.isNotEmpty()) {
                 item { Txt("Pinned", Modifier.padding(start = 24.dp, top = 6.dp, bottom = 6.dp), size = if (cloudLook) 13.sp else 16.sp, color = c.textDim) }
@@ -127,7 +148,7 @@ fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) { Ico(Ic.Search, tint = c.textDim, size = 22.dp); Spacer(Modifier.width(12.dp)); Txt("Search", size = 17.sp, color = c.textDim) }
                 if (prefs.drawerSearch) Spacer(Modifier.width(10.dp)) else Spacer(Modifier.weight(1f))
-                if (Oc.look.id == "cloud") app.ocmobile.ui.components.KimiCircleBtn(Ic.Edit, { go(Route.Home) }, size = 52.dp)
+                if (Oc.look.id == "cloud") app.ocmobile.ui.components.KimiCircleBtn(Ic.Edit, { newChat() }, size = 52.dp)
                 else app.ocmobile.ui.components.KimiCircleBtn(Ic.Sliders, { go(Route.Settings) }, size = 52.dp)
             } else if (Oc.look.id == "claude") {
                 // as in Claude: settings, a search field and a white new chat button
@@ -139,11 +160,11 @@ fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) { Txt("Search", size = 17.sp, color = c.textDim) }
                 Spacer(Modifier.width(10.dp))
-                Box(Modifier.size(48.dp).clip(CircleShape).background(c.text).tap { go(Route.Home) }, contentAlignment = Alignment.Center) { Ico(Ic.Edit, tint = c.bg, size = 22.dp) }
+                Box(Modifier.size(48.dp).clip(CircleShape).background(c.text).tap { newChat() }, contentAlignment = Alignment.Center) { Ico(Ic.Edit, tint = c.bg, size = 22.dp) }
             } else {
             Avatar(52.dp) { go(Route.Profile) }
             Spacer(Modifier.weight(1f))
-            Pill("New chat", { go(Route.Home) }, icon = Ic.Plus)
+            Pill("New chat", { newChat() }, icon = Ic.Plus)
             }
         }
     }
@@ -178,7 +199,7 @@ private fun DrawerHeader(go: (Route) -> Unit) {
             Txt(Graph.prefs.userName.ifBlank { "OpenCode" }, Modifier.weight(1f), size = 19.sp, weight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1)
             // eliane: settings at the top, new chat at the bottom by the search
             if (Oc.look.id == "cloud") app.ocmobile.ui.components.KimiCircleBtn(Ic.Sliders, { go(Route.Settings) }, size = 48.dp)
-            else app.ocmobile.ui.components.KimiCircleBtn(Ic.Edit, { go(Route.Home) }, size = 48.dp)
+            else app.ocmobile.ui.components.KimiCircleBtn(Ic.Edit, { newChat() }, size = 48.dp)
         }
         // Alternative Claude: just the name in serif; search and settings live at the bottom
         "claude" -> Heading("Alternative Claude", Modifier.padding(start = 24.dp, end = 16.dp, top = 18.dp, bottom = 10.dp), size = 26.sp)

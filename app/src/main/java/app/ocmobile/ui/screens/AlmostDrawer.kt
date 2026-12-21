@@ -79,6 +79,10 @@ fun AlmostDrawer(nav: Nav, shown: Boolean, close: () -> Unit) {
     val rest = sessions.count { !prefs.drawerPinned || it.id !in pinnedIds }
     val recent = sessions.filter { !prefs.drawerPinned || it.id !in pinnedIds }.let { l -> prefs.drawerRecent.toIntOrNull()?.let { l.take(it + more) } ?: l }
     fun go(r: Route) { nav.root(r); closeAfterSwap(close) }
+    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
+    fun newChat() { app.ocmobile.data.Conversations.handoff.value = ""; go(Route.Home) }
+    fun openConv(id: String) { app.ocmobile.data.Conversations.handoff.value = id; go(Route.Home) }
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // settings live in the header, so the list doesn't repeat them
     val sections = DrawerSections.shown().filter { it.key != "settings" }
@@ -102,6 +106,19 @@ fun AlmostDrawer(nav: Nav, shown: Boolean, close: () -> Unit) {
                         }
                     }
                     if (sections.isNotEmpty()) Spacer(Modifier.height(10.dp))
+                }
+                if (elianeConvs.isNotEmpty()) {
+                    item { Label("Conversas da Eliane", Modifier.rise(after, shown)) }
+                    itemsIndexed(elianeConvs.take(30), key = { _, it -> "c" + it.id }) { k, conv ->
+                        Row(
+                            Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .tap(scale = 1f) { openConv(conv.id) }
+                                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp).rise(after + 1 + k, shown),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Txt(conv.title, Modifier.weight(1f), size = 17.sp, maxLines = 1, raw = true)
+                        }
+                    }
                 }
                 if (pinned.isNotEmpty()) {
                     // folds away with its arrow, as in Claude
@@ -148,7 +165,7 @@ fun AlmostDrawer(nav: Nav, shown: Boolean, close: () -> Unit) {
         ) {
             // as in ChatGPT: a new chat on the left under the thumb, search and settings together on the right
             Row(
-                Modifier.height(56.dp).clip(CircleShape).background(c.text).tap { go(Route.Home) }.padding(start = 18.dp, end = 22.dp),
+                Modifier.height(56.dp).clip(CircleShape).background(c.text).tap { newChat() }.padding(start = 18.dp, end = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Ico(Ic.Edit, tint = c.bg, size = 21.dp)
