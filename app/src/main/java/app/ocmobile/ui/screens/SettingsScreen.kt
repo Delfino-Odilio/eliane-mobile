@@ -179,6 +179,10 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             SettingsGroup {
                 SettingsRow("Pasta autorizada (SAF)", subtitle = "Uma pasta escolhida por você, visível para a IA local; excluir/editar pede confirmação", icon = Ic.Folder, chevron = true, onClick = { nav.push(Route.SafFiles) })
             }
+            app.ocmobile.ui.components.SectionLabel("Evolução")
+            SettingsGroup {
+                SettingsRow("Conversas, memória e personalidade", subtitle = "Pesquisar, renomear, fixar, arquivar, memória inteligente, backup e atualização", chevron = true, onClick = { nav.push(Route.Evolution) })
+            }
             app.ocmobile.ui.components.SectionLabel("GitHub")
             GitHubSettingsCard(nav)
             app.ocmobile.ui.components.SectionLabel("Appearance")
