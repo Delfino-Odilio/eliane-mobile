@@ -22,6 +22,8 @@ data class Conversation(
     val updated: Long,
     val turns: List<ConvTurn>,
     val localSessionId: String? = null,
+    val pinned: Boolean = false,
+    val archived: Boolean = false,
 )
 
 /**
@@ -100,6 +102,39 @@ object Conversations {
         persist()
     }
 
+    /** Rename/pin/archive in place: the id and history never change. */
+    @Synchronized fun update(id: String, title: String? = null, pinned: Boolean? = null, archived: Boolean? = null) {
+        ensureLoaded()
+        list.value = dedupe(list.value.map { c -> if (c.id != id) c else c.copy(
+            title = title?.trim()?.take(80)?.ifBlank { c.title } ?: c.title,
+            pinned = pinned ?: c.pinned, archived = archived ?: c.archived) })
+        persist()
+    }
+
+    /** Replace the whole store (backup restore, already validated + confirmed by the user). */
+    @Synchronized fun replaceAll(all: List<Conversation>) { ensureLoaded(); list.value = dedupe(all); persist() }
+
+    data class Hit(val conv: Conversation, val snippet: String, val inTitle: Boolean)
+
+    /** Title + content search, accent-insensitive, pinned first. Pure and fast on-device. */
+    fun search(all: List<Conversation>, query: String): List<Hit> {
+        val q = fold(query.trim()); if (q.isBlank()) return emptyList()
+        return all.mapNotNull { c ->
+            val inTitle = fold(c.title).contains(q)
+            val turn = c.turns.firstOrNull { fold(it.content).contains(q) }
+            if (!inTitle && turn == null) null else Hit(c, turn?.content?.let { snippet(it, q) } ?: c.title, inTitle)
+        }.sortedWith(compareByDescending<Hit> { it.inTitle }.thenByDescending { it.conv.pinned }.thenByDescending { it.conv.updated })
+    }
+
+    fun fold(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+
+    private fun snippet(text: String, foldedQuery: String): String {
+        val at = fold(text).indexOf(foldedQuery).coerceAtLeast(0)
+        val from = (at - 40).coerceAtLeast(0); val to = (at + foldedQuery.length + 60).coerceAtMost(text.length)
+        return (if (from > 0) "…" else "") + text.substring(from, to).replace(Regex("\\s+"), " ") + (if (to < text.length) "…" else "")
+    }
+
     private fun persist() {
         Graph.prefs.elianeConversations = encode(list.value)
     }
@@ -151,7 +186,7 @@ object Conversations {
             }
             if (at < 0) out.add(conv) else out[at] = merge(out[at], conv, preferId)
         }
-        return out.sortedByDescending { it.updated }
+        return out.sortedWith(compareByDescending<Conversation> { it.pinned }.thenByDescending { it.updated })
     }
 
     private fun merge(a: Conversation, b: Conversation, preferId: String?): Conversation {
@@ -167,6 +202,8 @@ object Conversations {
             updated = maxOf(a.updated, b.updated),
             turns = turns,
             localSessionId = a.localSessionId ?: b.localSessionId,
+            pinned = a.pinned || b.pinned,
+            archived = a.archived && b.archived,
         )
     }
 
@@ -179,7 +216,7 @@ object Conversations {
             }
             arr.put(
                 JSONObject().put("id", c.id).put("title", c.title).put("created", c.created)
-                    .put("updated", c.updated).put("local", c.localSessionId ?: "").put("turns", turns)
+                    .put("updated", c.updated).put("local", c.localSessionId ?: "").put("pinned", c.pinned).put("archived", c.archived).put("turns", turns)
             )
         }
         return arr.toString()
@@ -205,7 +242,7 @@ object Conversations {
                     Conversation(
                         id = id, title = o.optString("title").ifBlank { "Nova conversa" },
                         created = o.optLong("created"), updated = o.optLong("updated"),
-                        turns = turns, localSessionId = o.optString("local").ifBlank { null },
+                        turns = turns, localSessionId = o.optString("local").ifBlank { null }, pinned = o.optBoolean("pinned"), archived = o.optBoolean("archived"),
                     )
                 )
             }

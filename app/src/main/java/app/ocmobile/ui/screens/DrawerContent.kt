@@ -96,9 +96,9 @@ fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
                 Column(Modifier.padding(top = 8.dp)) { navs.forEach { (l, ic, r) -> NavItem(l, ic) { go(r) } } }
                 if (navs.isNotEmpty()) Box(Modifier.padding(horizontal = 20.dp, vertical = 14.dp).fillMaxWidth().height(1.dp).background(c.border))
             }
-            if (elianeConvs.isNotEmpty()) {
+            if (elianeConvs.any { !it.archived }) {
                 item { Txt("Conversas da Eliane", Modifier.padding(start = 24.dp, top = 14.dp, bottom = 6.dp), size = 16.sp, color = c.textDim, raw = true) }
-                items(elianeConvs.take(30), key = { "c" + it.id }) { conv ->
+                items(elianeConvs.filter { !it.archived }.take(30), key = { "c" + it.id }) { conv ->
                     Row(
                         Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(Oc.round(18.dp))
                             .tap(scale = 1f) { openConv(conv.id) }

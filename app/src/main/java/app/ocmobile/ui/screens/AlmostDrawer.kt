@@ -108,9 +108,9 @@ fun AlmostDrawer(nav: Nav, shown: Boolean, close: () -> Unit) {
                     }
                     if (sections.isNotEmpty()) Spacer(Modifier.height(10.dp))
                 }
-                if (elianeConvs.isNotEmpty()) {
+                if (elianeConvs.any { !it.archived }) {
                     item { Label("Conversas da Eliane", Modifier.rise(after, shown)) }
-                    itemsIndexed(elianeConvs.take(30), key = { _, it -> "c" + it.id }) { k, conv ->
+                    itemsIndexed(elianeConvs.filter { !it.archived }.take(30), key = { _, it -> "c" + it.id }) { k, conv ->
                         Row(
                             Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .tap(scale = 1f) { openConv(conv.id) }
