@@ -330,8 +330,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                         // synthesize the stable first chunk while the rest still streams:
                         // first audio then starts without waiting for synthesis. Online only:
                         // its text only grows, so the chunk cannot be revised under us.
-                        if (source == app.ocmobile.data.Hybrid.onlineLabel && prefetchGen != myGen &&
-                            app.ocmobile.data.ElevenLabs.enabled) {
+                        if (prefetchGen != myGen && app.ocmobile.data.ElevenLabs.enabled) {
                             Speech.firstStableChunk(soFar)?.let { chunk ->
                                 prefetchGen = myGen
                                 scope.launch { runCatching { app.ocmobile.data.ElevenLabs.prefetch(chunk) } }
