@@ -144,7 +144,9 @@ object OpenRouter {
         val key = Graph.prefs.openRouterKey.trim()
         if (key.isBlank()) throw IllegalStateException("Conecte sua chave da OpenRouter primeiro (Configurações → OpenRouter).")
         val messages = JSONArray()
-        messages.put(JSONObject().put("role", "system").put("content", system))
+        val lastUser = history.lastOrNull { it.first == "user" }?.second.orEmpty()
+        messages.put(JSONObject().put("role", "system").put("content",
+            system + Personalities.instruction() + SmartMemory.contextFor(lastUser)))
         trimHistory(history).forEach { (role, content) ->
             messages.put(JSONObject().put("role", role).put("content", content))
         }

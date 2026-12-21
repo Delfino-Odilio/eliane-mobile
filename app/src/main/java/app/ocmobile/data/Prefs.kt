@@ -290,6 +290,10 @@ class Prefs(ctx: Context) {
     var openRouterHistory by str("openrouter_history", "")
     /** Eliane conversations as JSON [{id,title,created,updated,local,turns}], newest first. */
     var elianeConversations by str("eliane_conversations", "")
+    var elianePersonality by str("eliane_personality", "normal") // normal|objetiva|profissional|professora|criativa|tecnica
+    var elianeMemoryOn by bool("eliane_memory_on", true)
+    var elianeMemories by str("eliane_memories", "")            // JSON [{id,text,created}] user-authorized only
+    var syncState by str("sync_state", "sem-backend")           // honest sync layer state, never simulated success
     /** Hybrid brains: on a device/offline task the local brain and OpenRouter race; fastest visible reply wins. */
     var hybridRace by bool("hybrid_race", true)
     /** Brain picked in the chat's top button: "auto" (two brains), "local" (phone first, online
