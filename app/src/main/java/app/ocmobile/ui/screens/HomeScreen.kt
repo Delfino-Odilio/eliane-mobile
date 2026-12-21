@@ -83,7 +83,6 @@ internal fun HomeTopBar(state: app.ocmobile.ui.components.ComposerState, nav: Na
     TopBar(
         left = { Row(verticalAlignment = Alignment.CenterVertically) { app.ocmobile.ui.components.MenuBtn(onMenu); app.ocmobile.ui.components.TopModelPill(state) } },
         right = {
-            app.ocmobile.ui.components.BrainTopButton(nav)
             app.ocmobile.ui.components.UsageRing(null, nav)
             if (Oc.look.id == "cloud") app.ocmobile.ui.components.GhostCloudButton(ghost, onGhost)
             else IconBtn(Ic.Ghost, onGhost, tint = if (ghost) c.text else c.textDim)
