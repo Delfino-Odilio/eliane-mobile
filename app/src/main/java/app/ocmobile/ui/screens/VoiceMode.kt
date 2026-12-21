@@ -123,12 +123,37 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf(sessionId) }
+    var sessionReady by remember { mutableStateOf(sessionId != null) }
     var talk by remember { mutableStateOf(Talk.Idle) }
     var muted by remember { mutableStateOf(false) }
     var resting by remember { mutableStateOf(false) }
     var speaker by remember { mutableStateOf(true) }
     var caption by remember { mutableStateOf("") }
     var brainLabel by remember { mutableStateOf("") }
+    // A voice chat gets a real session before the microphone accepts the first phrase.
+    LaunchedEffect(sessionId) {
+        if (session == null) {
+            sessionReady = false
+            try {
+                val dir = CHAT_DIR
+                if (!Graph.devices.isRemote) {
+                    Graph.paths.host(dir).mkdirs()
+                    if (Graph.runtime.state.value !is app.ocmobile.runtime.RuntimeState.Running) {
+                        kotlinx.coroutines.withTimeoutOrNull(180_000) {
+                            Graph.runtime.state.first { it is app.ocmobile.runtime.RuntimeState.Running }
+                        } ?: throw IllegalStateException("O servidor ainda está iniciando. Tente novamente.")
+                    }
+                }
+                val created = withTimeoutOrNull(60_000) { Graph.chats.createSession(dir) }
+                    ?: throw IllegalStateException("O servidor não respondeu ao criar a conversa.")
+                session = created.id
+                sessionReady = true
+            } catch (e: Exception) {
+                caption = "Não consegui criar a conversa: " + (e.message ?: "erro desconhecido")
+                sessionReady = false
+            }
+        } else sessionReady = true
+    }
     var level by remember { mutableFloatStateOf(0f) }
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
     var permAsked by remember { mutableStateOf(false) }
@@ -689,13 +714,13 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                     ttsFailed = true; ttsState = "não iniciou"
                     caption = "O motor de voz do Android não iniciou, mas pode falar que eu ouço."
                 }
-                if (foreground && granted && talk == Talk.Idle) listen()
+                if (sessionReady && foreground && granted && talk == Talk.Idle) listen()
             }
         }
     }
-    LaunchedEffect(granted, greetingPending) {
-        if (granted && !greetingPending && foreground && talk == Talk.Idle) listen()
-        else if (!granted && foreground && !permAsked) { permAsked = true; perm.launch(Manifest.permission.RECORD_AUDIO) }
+    LaunchedEffect(granted, greetingPending, sessionReady) {
+        if (sessionReady && granted && !greetingPending && foreground && talk == Talk.Idle) listen()
+        else if (sessionReady && !granted && foreground && !permAsked) { permAsked = true; perm.launch(Manifest.permission.RECORD_AUDIO) }
     }
     fun close() {
         if (talk == Talk.Thinking) session?.let { id -> scope.launch { runCatching { Graph.chats.stop(id) } } }
