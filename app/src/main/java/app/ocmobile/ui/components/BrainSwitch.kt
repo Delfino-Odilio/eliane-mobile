@@ -48,12 +48,12 @@ import app.ocmobile.ui.theme.Oc
  * opens the connection screen instead of switching. The conversation context travels.
  */
 @Composable
-fun BrainSwitchBar(nav: Nav) {
+fun BrainSwitchBar(nav: Nav, enabled: Boolean = true) {
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BrainToggleButton(onNeedOnline = { nav.push(Route.OpenRouter) })
+        BrainToggleButton(enabled = enabled, onNeedOnline = { nav.push(Route.OpenRouter) })
     }
 }
 
