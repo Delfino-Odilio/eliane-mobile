@@ -131,6 +131,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     var brainLabel by remember { mutableStateOf("") }
     var level by remember { mutableFloatStateOf(0f) }
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) }
+    var permAsked by remember { mutableStateOf(false) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it; permAsked = false; if (!it) caption = "Preciso da permissão do microfone para conversar. Toque na tela para tentar de novo." }
 
     // explicit external recognizer, walked candidate by candidate: the system default can
@@ -170,7 +171,6 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     var awaitingActivityResult by remember { mutableStateOf(false) }
     var askJob by remember { mutableStateOf<Job?>(null) }
     var greetingPending by remember { mutableStateOf(true) }
-    var permAsked by remember { mutableStateOf(false) }
     var ttsFailed by remember { mutableStateOf(false) }
     // recognizer watchdog: last sign of life + whether speech/partial was seen
     var recAliveAt by remember { mutableStateOf(0L) }
