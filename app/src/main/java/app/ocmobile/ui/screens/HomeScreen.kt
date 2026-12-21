@@ -178,7 +178,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
         // winter: snow falls behind the greeting and settles into a drift right over the input
         var heroRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
         if (!ghost) app.ocmobile.ui.components.SnowField(Modifier.matchParentSize().graphicsLayer { alpha = 1f - prog.value * 1.6f }) { heroRect }
-        if (!code && !ghost && app.ocmobile.data.OpenRouter.connected && (unified.isNotEmpty() || sending)) {
+        if (!code && !ghost && (unified.isNotEmpty() || sending)) {
             val listState = rememberLazyListState()
             androidx.compose.runtime.LaunchedEffect(unified.size, unifiedStreaming) {
                 val last = unified.size + if (sending) 1 else 0
@@ -221,7 +221,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             }
         }
         // centered while it fits; on a short screen (large text, split screen, landscape) it scrolls instead of running under the top bar
-        if (code || ghost || !app.ocmobile.data.OpenRouter.connected || (unified.isEmpty() && !sending))
+        if (code || ghost || (unified.isEmpty() && !sending))
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val fitH = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).graphicsLayer { alpha = 1f - prog.value * 1.6f; translationY = -prog.value * 40f }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -281,8 +281,11 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             // no quick chips above the field (New project, Code, Scheduled…): the home screen stays clean.
             // A code chat shows its folder and branch here, as in the chat; a tap picks another folder.
             if (code && Graph.prefs.composerChips) Box(Modifier.padding(bottom = 6.dp)) { ComposerChips(Graph.prefs.currentDir, git = !Graph.devices.isRemote) { picker = true } }
-            // brain toggle lives as the small button in the top bar (BrainTopButton), not a big bar here
-            if (!code && !ghost) Txt("Dica: botão de cérebro no topo troca local/online · /ajuda comandos · /models modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
+            // Clear, visible brain selector on the initial Eliane chat; disabled while a reply is running.
+            if (!code && !ghost) {
+                app.ocmobile.ui.components.BrainSwitchBar(nav, enabled = !sending)
+                Txt("/ajuda comandos · /models modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
+            }
             ComposerHost(
                 state = state, nav = nav, busy = sending, dashed = ghost,
                 placeholder = if (code) "Describe a task" else if (Oc.look.id.kimiLike) "Ask anything" else "Chat with OpenCode…",
@@ -302,8 +305,10 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                             if (t == null) "[Não consegui ler ${a.name} — formato ou tamanho não suportado]"
                             else "[Arquivo anexado: ${a.name}]\n$t"
                         } else ""
-                    val onlinePath = !code && !ghost && (atts.isEmpty() || docText.isNotBlank()) &&
-                        (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))
+                    // All plain-text and readable-document turns use the same Eliane chat and Hybrid router.
+                    // This is essential when the local brain is selected and OpenRouter is disconnected.
+                    // Unsupported attachments (images/PDF) keep their existing local OpenCode path.
+                    val onlinePath = !code && !ghost && (atts.isEmpty() || docText.isNotBlank() || app.ocmobile.data.BrainCommands.isCommand(text))
                     if (onlinePath && sending) {
                         // one online/command turn at a time: keep the draft, send nothing
                     } else if (onlinePath) {
