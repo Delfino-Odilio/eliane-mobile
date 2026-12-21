@@ -45,7 +45,7 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
     }
 
     /** Connected AND a line arrived recently: the only stream state that proves life. */
-    fun streamFresh(maxMs: Long = 90_000): Boolean = connected.value && streamSilentMs() <= maxMs
+    fun streamFresh(maxMs: Long = 180_000): Boolean = connected.value && streamSilentMs() <= maxMs
 
     /** Drop the current stream so connectLoop reconnects at once; not a failure, no backoff. */
     fun recycleStream() {
@@ -70,11 +70,11 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
             // lost, and health failing means the stream is no proof of life either.
             // Only the stream is recycled here, never the server.
             while (isActive) {
-                delay(30_000)
-                if (!connected.value || streamSilentMs() <= 180_000) continue
+                delay(45_000)
+                if (!connected.value || streamSilentMs() <= 300_000) continue
                 val healthOk = runCatching { api.healthVersionOrThrow(patient = true) }.isSuccess
                 val busy = Graph.chats.statuses.value.isNotEmpty()
-                if ((busy || !healthOk) && connected.value && streamSilentMs() > 180_000) {
+                if ((busy || !healthOk) && connected.value && streamSilentMs() > 300_000) {
                     runtime.logLine("event stream silent ${streamSilentMs() / 1000}s (busy=$busy, healthOk=$healthOk) — recycling stream") // i18n-ignore
                     recycleStream()
                 }

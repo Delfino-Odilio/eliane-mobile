@@ -241,7 +241,7 @@ object Hybrid {
     ): Reply {
         if (Graph.runtime.state.value !is RuntimeState.Running && !Graph.devices.isRemote) {
             Graph.runtime.startServer()
-            withTimeoutOrNull(90_000) { Graph.runtime.state.first { it is RuntimeState.Running } }
+            withTimeoutOrNull(180_000) { Graph.runtime.state.first { it is RuntimeState.Running } }
                 ?: throw IllegalStateException("O cérebro local ainda está iniciando. Tente de novo em instantes.")
         }
         val id = sessionId ?: Graph.chats.createSession(CHAT_DIR.also {
@@ -269,8 +269,8 @@ object Hybrid {
         Graph.chats.send(ctx, id, text, emptyList(), context = contextBlock)
         var visible = false
         var lastEmitted = ""
-        var wasBusy = withTimeoutOrNull(15_000) { Graph.chats.statuses.first { it[id] != null } } != null
-        val deadline = System.currentTimeMillis() + 10 * 60_000
+        var wasBusy = withTimeoutOrNull(45_000) { Graph.chats.statuses.first { it[id] != null } } != null
+        val deadline = System.currentTimeMillis() + 15 * 60_000
         while (System.currentTimeMillis() < deadline) {
             val fresh = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
             if (!visible && fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }) {

@@ -699,7 +699,7 @@ private fun ServerBanner(rt: RuntimeState) {
     val serverSilent by androidx.compose.runtime.produceState(false, lost) {
         value = false
         while (lost && remoteId.isEmpty()) {
-            value = runCatching { kotlinx.coroutines.withTimeout(4000) { Graph.api.healthVersion() } }.getOrNull() == null
+            value = runCatching { kotlinx.coroutines.withTimeout(15_000) { Graph.api.healthVersion() } }.getOrNull() == null
             delay(4000)
         }
     }

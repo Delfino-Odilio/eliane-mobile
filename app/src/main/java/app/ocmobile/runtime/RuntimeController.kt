@@ -255,19 +255,20 @@ class RuntimeController(
                 try {
                     var version: String? = null
                     var healthErrorLogged = false
-                    val deadline = System.currentTimeMillis() + 120_000
+                    val startWaitAt = System.currentTimeMillis()
+                    val deadline = startWaitAt + 240_000
                     while (isActive && p.isAlive && desiredRunning && generation == gen && System.currentTimeMillis() < deadline && version == null) {
                         val t0 = System.currentTimeMillis()
                         // no logLine here: this polls every 250 ms while starting and each line churns the log UI
                         version = try { api.healthVersionOrThrow() } catch (e: Exception) {
-                            if (!healthErrorLogged && System.currentTimeMillis() > deadline - 90_000) {
+                            if (!healthErrorLogged && System.currentTimeMillis() - startWaitAt > 60_000) {
                                 healthErrorLogged = true
                                 logLine("health ainda nao respondeu: ${e.javaClass.simpleName} ${e.message ?: ""} (127.0.0.1:${prefs.serverPort})") // i18n-ignore
                             }
                             null
                         }
                         android.util.Log.d("ocm-health", "version=$version in ${System.currentTimeMillis() - t0}ms") // i18n-ignore
-                        if (version == null) delay(250)
+                        if (version == null) delay(500)
                     }
                     val v = version
                     if (v != null) {
@@ -281,7 +282,7 @@ class RuntimeController(
                         while (isActive && p.isAlive && desiredRunning && generation == gen) {
                             delay(15_000)
                             if (!p.isAlive || !desiredRunning || generation != gen) break
-                            val ok = runCatching { kotlinx.coroutines.withTimeout(12_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess
+                            val ok = runCatching { kotlinx.coroutines.withTimeout(30_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess
                             // Health answering OR events still arriving proves life. A busy
                             // status / an open-but-silent stream no longer veto: on a half-open
                             // stream both stay frozen forever and masked a hung server.
@@ -400,9 +401,9 @@ class RuntimeController(
             // a reply whose events are still arriving (that ended it with "All fibers
             // interrupted"); busy-but-silent no longer vetoes, the watchdog still applies.
             repeat(3) { i ->
-                if (runCatching { kotlinx.coroutines.withTimeout(12_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess) return@launch
+                if (runCatching { kotlinx.coroutines.withTimeout(30_000) { api.healthVersionOrThrow(patient = true) } }.isSuccess) return@launch
                 if (Graph.chats.statuses.value.isNotEmpty() && Graph.events.streamFresh()) return@launch
-                if (i < 2) delay(2_000)
+                if (i < 2) delay(5_000)
             }
             if (process === p && p.isAlive && desiredRunning && !Graph.events.streamFresh()) {
                 logLine("Server did not answer after the app came back, restarting") // i18n-ignore

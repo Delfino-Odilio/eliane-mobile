@@ -51,8 +51,11 @@ class OpenCodeApi(private val prefs: Prefs) {
             }
         })
         .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 32 })
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .retryOnConnectionFailure(true)
         .build()
 
     /**
@@ -68,7 +71,7 @@ class OpenCodeApi(private val prefs: Prefs) {
     // timeout was removed. No pingInterval either: this is plain HTTP/1.1 SSE, and an HTTP/2 ping
     // a busy server doesn't ack in time would kill a healthy stream.
     val streamHttp: OkHttpClient = http.newBuilder()
-        .connectTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(0, TimeUnit.MILLISECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS).callTimeout(0, TimeUnit.MILLISECONDS)
         .pingInterval(0, TimeUnit.MILLISECONDS)
@@ -130,11 +133,11 @@ class OpenCodeApi(private val prefs: Prefs) {
 
     // ---------- server ----------
 
-    /** For readiness polling: a short timeout so a stuck request doesn't delay the next try. */
-    private val healthHttp by lazy { http.newBuilder().callTimeout(2, TimeUnit.SECONDS).build() }
+    /** Readiness polling: 6 s whole-call cap (was 2 s — a busy proot missed it and read as down). */
+    private val healthHttp by lazy { http.newBuilder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).writeTimeout(5, TimeUnit.SECONDS).callTimeout(6, TimeUnit.SECONDS).build() }
 
     /** A server that is busy (or a slow phone) answers in seconds, not in two: the watchdogs wait that long before calling it hung. */
-    private val patientHealthHttp by lazy { http.newBuilder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(12, TimeUnit.SECONDS).build() }
+    private val patientHealthHttp by lazy { http.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build() }
 
     suspend fun healthVersionOrThrow(patient: Boolean = false): String? = (if (patient) patientHealthHttp else healthHttp).newCall(request("/global/health").build()).await().use { r ->
         val text = withContext(Dispatchers.IO) { r.body.string() }
@@ -148,7 +151,7 @@ class OpenCodeApi(private val prefs: Prefs) {
     /** Checks another server before switching to it: does it answer and does the password fit. null means fine, otherwise the reason. */
     suspend fun reachable(url: String, password: String): String? = try {
         val req = Request.Builder().url("$url/global/health").header("Authorization", Credentials.basic("opencode", password)).build()
-        healthHttp.newBuilder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS).build().newCall(req).await().use { r ->
+        healthHttp.newBuilder().connectTimeout(8, TimeUnit.SECONDS).readTimeout(8, TimeUnit.SECONDS).callTimeout(10, TimeUnit.SECONDS).build().newCall(req).await().use { r ->
             when {
                 r.code == 401 -> "Wrong password"
                 !r.isSuccessful -> "Server answered ${r.code}"
