@@ -47,7 +47,12 @@ object Conversations {
         loaded = true
         val saved = decode(Graph.prefs.elianeConversations)
         if (saved.isNotEmpty()) {
-            list.value = saved.sortedByDescending { it.updated }
+            // one representation per conversation: records duplicated by an older build
+            // (same id, or two conversations linked to the same OpenCode session) are
+            // merged here, turns united, nothing dropped
+            val clean = dedupe(saved)
+            list.value = clean
+            if (clean != saved.sortedByDescending { it.updated }) persist()
             return
         }
         // one-time migration: the old single home history becomes one saved conversation
@@ -121,7 +126,48 @@ object Conversations {
             updated = if (now > 0) now else conv.updated,
             localSessionId = localSessionId ?: conv.localSessionId,
         )
-        return (listOf(updated) + all.filter { it.id != id }).sortedByDescending { it.updated }
+        // if that OpenCode session already belongs to another conversation, the two
+        // records are the same conversation: merge them instead of keeping a duplicate,
+        // keeping the id that just received the turn so the open chat stays valid
+        return dedupe(listOf(updated) + all.filter { it.id != id }, preferId = id)
+    }
+
+    /** OpenCode session ids already represented by an Eliane conversation. */
+    fun linkedSessionIds(all: List<Conversation> = list.value): Set<String> =
+        all.mapNotNull { it.localSessionId?.takeIf { s -> s.isNotBlank() } }.toSet()
+
+    /**
+     * Pure dedupe: one record per conversation. Records sharing an id, or linked to the
+     * same OpenCode session, are merged — turns united in order without exact repeats,
+     * earliest title/creation kept, latest update kept. Conversations with no link, or
+     * with different links, are never merged. [preferId] wins as the surviving id.
+     */
+    fun dedupe(all: List<Conversation>, preferId: String? = null): List<Conversation> {
+        val out = mutableListOf<Conversation>()
+        for (conv in all) {
+            val at = out.indexOfFirst { kept ->
+                kept.id == conv.id ||
+                    (kept.localSessionId != null && kept.localSessionId == conv.localSessionId)
+            }
+            if (at < 0) out.add(conv) else out[at] = merge(out[at], conv, preferId)
+        }
+        return out.sortedByDescending { it.updated }
+    }
+
+    private fun merge(a: Conversation, b: Conversation, preferId: String?): Conversation {
+        val older = if (a.created <= b.created) a else b
+        val newer = if (older === a) b else a
+        // union of turns: older history first, then anything only the other record has
+        val turns = (older.turns + newer.turns.filter { t -> older.turns.none { it == t } })
+            .takeLast(200)
+        return Conversation(
+            id = when (preferId) { a.id -> a.id; b.id -> b.id; else -> older.id },
+            title = older.title.ifBlank { newer.title },
+            created = minOf(a.created, b.created),
+            updated = maxOf(a.updated, b.updated),
+            turns = turns,
+            localSessionId = a.localSessionId ?: b.localSessionId,
+        )
     }
 
     fun encode(all: List<Conversation>): String {

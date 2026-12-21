@@ -68,7 +68,10 @@ import app.ocmobile.ui.theme.rememberMotionEnabled
 fun AlmostDrawer(nav: Nav, shown: Boolean, close: () -> Unit) {
     val c = Oc.c
     val prefs = Graph.prefs
-    val sessions = Graph.chats.chatsOnly(Graph.chats.sessions.collectAsState().value)
+    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
+    val linked = app.ocmobile.data.Conversations.linkedSessionIds(elianeConvs)
+    val sessions = Graph.chats.chatsOnly(Graph.chats.sessions.collectAsState().value).filter { it.id !in linked }
     val statuses by Graph.chats.statuses.collectAsState()
     val loaded = Graph.chats.loaded.collectAsState().value
     val pinnedIds = prefs.pinnedSet()
@@ -79,8 +82,6 @@ fun AlmostDrawer(nav: Nav, shown: Boolean, close: () -> Unit) {
     val rest = sessions.count { !prefs.drawerPinned || it.id !in pinnedIds }
     val recent = sessions.filter { !prefs.drawerPinned || it.id !in pinnedIds }.let { l -> prefs.drawerRecent.toIntOrNull()?.let { l.take(it + more) } ?: l }
     fun go(r: Route) { nav.root(r); closeAfterSwap(close) }
-    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
     fun newChat() { app.ocmobile.data.Conversations.handoff.value = ""; go(Route.Home) }
     fun openConv(id: String) { app.ocmobile.data.Conversations.handoff.value = id; go(Route.Home) }
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

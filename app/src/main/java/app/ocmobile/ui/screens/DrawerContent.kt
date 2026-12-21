@@ -59,7 +59,12 @@ import java.io.File
 fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
     if (Oc.almost) return AlmostDrawer(nav, shown, close)
     val c = Oc.c
-    val sessions = Graph.chats.chatsOnly(Graph.chats.sessions.collectAsState().value)
+    // a session linked to an Eliane conversation is shown once, as that conversation;
+    // only unlinked OpenCode sessions appear in Pinned/Recents
+    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
+    val linked = app.ocmobile.data.Conversations.linkedSessionIds(elianeConvs)
+    val sessions = Graph.chats.chatsOnly(Graph.chats.sessions.collectAsState().value).filter { it.id !in linked }
     val statuses by Graph.chats.statuses.collectAsState()
     val pinnedIds = Graph.prefs.pinnedSet()
     val pinned = if (Graph.prefs.drawerPinned) sessions.filter { it.id in pinnedIds } else emptyList()
@@ -72,8 +77,6 @@ fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
     fun go(r: Route) { close(); nav.root(r) }
     // Eliane conversations (text/voice, online/local) live beside the local sessions:
     // "New chat" opens a fresh empty one, tapping a saved one opens exactly that history
-    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
     fun newChat() { app.ocmobile.data.Conversations.handoff.value = ""; go(Route.Home) }
     fun openConv(id: String) { app.ocmobile.data.Conversations.handoff.value = id; go(Route.Home) }
 

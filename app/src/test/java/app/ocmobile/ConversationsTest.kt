@@ -46,6 +46,33 @@ class ConversationsTest {
         assertEquals(listOf(a), Conversations.appendTurn(listOf(a), "conv-x", ConvTurn("user", "oi")))
     }
 
+    @Test fun sameSessionMergesIntoOneConversationWithoutLosingTurns() {
+        val a = Conversation("conv-a", "Oi", 1, 2, listOf(ConvTurn("user", "oi")), "ses_1")
+        val b = Conversation("conv-b", "Oi de novo", 3, 4, listOf(ConvTurn("user", "oi"), ConvTurn("assistant", "olá")), "ses_1")
+        val out = Conversations.dedupe(listOf(b, a))
+        assertEquals(1, out.size)
+        assertEquals("conv-a", out.first().id)
+        assertEquals(listOf("oi", "olá"), out.first().turns.map { it.content })
+        assertEquals(setOf("ses_1"), Conversations.linkedSessionIds(out))
+    }
+
+    @Test fun unlinkedAndDifferentSessionsAreNeverMerged() {
+        val a = conv("conv-a", 1, ConvTurn("user", "oi"))
+        val b = conv("conv-b", 2, ConvTurn("user", "oi"))
+        val c = Conversation("conv-c", "t", 3, 3, listOf(ConvTurn("user", "oi")), "ses_9")
+        assertEquals(3, Conversations.dedupe(listOf(a, b, c)).size)
+        assertEquals(setOf("ses_9"), Conversations.linkedSessionIds(listOf(a, b, c)))
+    }
+
+    @Test fun appendLinkingAnOwnedSessionMergesKeepingOpenId() {
+        val old = Conversation("conv-old", "Oi", 1, 2, listOf(ConvTurn("user", "oi")), "ses_1")
+        val open = conv("conv-open", 3, ConvTurn("user", "continua"))
+        val out = Conversations.appendTurn(listOf(open, old), "conv-open", ConvTurn("assistant", "claro"), localSessionId = "ses_1", now = 4)
+        assertEquals(1, out.size)
+        assertEquals("conv-open", out.first().id)
+        assertEquals(listOf("oi", "continua", "claro"), out.first().turns.map { it.content })
+    }
+
     @Test fun conversationIdsAreRecognised() {
         assertTrue(Conversations.isConversationId(Conversations.newId()))
         assertTrue(!Conversations.isConversationId("ses_123"))

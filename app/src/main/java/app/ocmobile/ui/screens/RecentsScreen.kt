@@ -74,7 +74,11 @@ fun ago(ms: Long): String {
 fun RecentsScreen(nav: Nav, onMenu: () -> Unit) {
     val c = Oc.c
     val scope = rememberCoroutineScope()
-    val sessions = Graph.chats.chatsOnly(Graph.chats.sessions.collectAsState().value)
+    // sessions linked to an Eliane conversation appear once, as that conversation
+    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
+    LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
+    val linked = app.ocmobile.data.Conversations.linkedSessionIds(elianeConvs)
+    val sessions = Graph.chats.chatsOnly(Graph.chats.sessions.collectAsState().value).filter { it.id !in linked }
     val statuses by Graph.chats.statuses.collectAsState()
     val questions by Graph.chats.questions.collectAsState()
     val perms by Graph.chats.permissions.collectAsState()
@@ -100,7 +104,7 @@ fun RecentsScreen(nav: Nav, onMenu: () -> Unit) {
     val needInput = (questions.map { it.sessionID } + perms.map { it.sessionID }).toSet()
     val all by Graph.chats.allSessions.collectAsState()
     val unseen by Graph.chats.doneUnseen.collectAsState()
-    val base = if (filter == "archived") all.values.filter { it.parentID == null && it.time.archived != null }.sortedByDescending { it.time.updated } else sessions
+    val base = if (filter == "archived") all.values.filter { it.parentID == null && it.time.archived != null && it.id !in linked }.sortedByDescending { it.time.updated } else sessions
     val projects = remember(query, sessions) {
         if (!Graph.prefs.searchProjects || query.isBlank()) emptyList()
         else knownProjects().map { it.first }.filter { app.ocmobile.data.Search.matches(it.substringAfterLast('/'), app.ocmobile.data.Search.words(query)) }
