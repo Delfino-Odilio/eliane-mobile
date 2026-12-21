@@ -123,6 +123,22 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf(sessionId) }
+    // A voice conversation always owns a chat session, even before the first phrase.
+    // Create it on entry so online and local brains both have a persistent session ID.
+    var sessionReady by remember { mutableStateOf(sessionId != null) }
+    LaunchedEffect(Unit) {
+        if (session == null) {
+            runCatching {
+                Graph.chats.createSession(CHAT_DIR.also {
+                    if (!Graph.devices.isRemote) Graph.paths.host(it).mkdirs()
+                }).id
+            }.onSuccess { id -> session = id; sessionReady = true }
+                .onFailure { error ->
+                    caption = error.message ?: "Não consegui criar uma conversa. Tente novamente."
+                    sessionReady = false
+                }
+        }
+    }
     var talk by remember { mutableStateOf(Talk.Idle) }
     var muted by remember { mutableStateOf(false) }
     var resting by remember { mutableStateOf(false) }
