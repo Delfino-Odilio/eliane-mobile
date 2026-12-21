@@ -154,10 +154,16 @@ class Dictation(private val ctx: Context) {
 
     /** Russian ↔ English on the fly: what was said so far stays, the recognizer starts over in the other one. */
     fun switchLang() {
-        Graph.prefs.speechLang = if (Speech.tag().startsWith("en")) Speech.auto().takeIf { !it.startsWith("en") } ?: "ru-RU" else "en-US"
+        // session-local override only: this used to rewrite the global speech language
+        // (VoiceMode/TTS changed too) and could land on ru-RU for a pt-BR user
+        val current = langOverride ?: Speech.tag()
+        langOverride = if (current.startsWith("en")) Speech.tag().takeIf { !it.startsWith("en") } ?: "pt-BR" else "en-US"
         if (partial.isNotBlank()) { done = listOf(done, partial).filter { it.isNotBlank() }.joinToString(" "); partial = "" }
-        langOverride = null; langRetried = false
-        suppressError = true; listening = false
+        langRetried = false
+        // no suppressError here: the generation guard already drops the cancel's
+        // callback, and the flag leaked into the new session, swallowing its first
+        // real error and leaving dictation deaf
+        listening = false
         runCatching { rec?.cancel() }
         rec?.setRecognitionListener(makeListener(++gen))
         listenDelayed(300)
@@ -202,6 +208,7 @@ class Dictation(private val ctx: Context) {
     }
 
     private var retried = 0
+    private var noMatch = 0
 
     private fun makeListener(myGen: Int) = object : RecognitionListener {
         private fun live() = myGen == gen && active && !paused
@@ -213,10 +220,15 @@ class Dictation(private val ctx: Context) {
         override fun onError(error: Int) {
             if (myGen != gen) return // replaced/cancelled session: not a failure
             listening = false
+            // words already heard must not vanish on an error
+            if (partial.isNotBlank()) { done = listOf(done, partial).filter { it.isNotBlank() }.joinToString(" "); partial = "" }
             if (suppressError) { suppressError = false; return }
             if (!active || paused) return
             when {
-                error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> listenDelayed()
+                error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+                    // budget: a candidate with no pt-BR model answers NO_MATCH forever —
+                    // advance instead of restarting the mic indefinitely
+                    if (++noMatch >= 6) { noMatch = 0; advance() } else listenDelayed(350L + noMatch * 150L)
                 error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> { Graph.chats.toasts.tryEmit("Microphone access is needed"); stop() }
                 // language unsupported here: one pt-BR retry, then the next candidate
                 error == 12 || error == 13 -> {
@@ -240,14 +252,16 @@ class Dictation(private val ctx: Context) {
         override fun onResults(results: Bundle?) {
             if (!live()) return
             listening = false; suppressError = false
-            retried = 0
+            retried = 0; noMatch = 0
             val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             if (t.isNotBlank()) done = listOf(done, t).filter { it.isNotBlank() }.joinToString(" ")
+            else if (partial.isNotBlank()) done = listOf(done, partial).filter { it.isNotBlank() }.joinToString(" ")
             partial = ""
-            listenDelayed(200)
+            if (t.isBlank() && ++noMatch >= 6) { noMatch = 0; advance() } else listenDelayed(200)
         }
         override fun onPartialResults(partialResults: Bundle?) {
             if (!live()) return
+            noMatch = 0
             partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { partial = it }
         }
         override fun onEvent(eventType: Int, params: Bundle?) {}

@@ -78,7 +78,7 @@ class AssistantActivity : ComponentActivity() {
     private fun showVoice() {
         setContent {
             OcTheme {
-                VoiceMode(sessionId = null, forceCloud = true) { finish() }
+                VoiceMode(sessionId = null, cloudLook = true) { finish() }
             }
         }
     }
@@ -92,7 +92,17 @@ class AssistantActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // already in the voice conversation (singleTop): nothing to restart
+        // re-invoked while locked with the conversation already composed: the
+        // showWhenLocked window must not expose it — hide and ask for unlock again
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        if (km?.isKeyguardLocked == true) {
+            setContent { OcTheme { } }
+            km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() { showVoice() }
+                override fun onDismissError() { finish() }
+                override fun onDismissCancelled() { finish() }
+            })
+        }
     }
 }
 

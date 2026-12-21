@@ -323,22 +323,28 @@ object Speaker {
     private var speaking = false
     private var gen = 0
 
+    /** Stop any reading (opening voice mode, testing voice): one voice at a time. */
+    fun stop() { gen++; app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); speaking = false }
+
     fun toggle(ctx: android.content.Context, text: String) {
         if (speaking) { gen++; app.ocmobile.data.ElevenLabs.stop(); tts?.stop(); speaking = false; return }
         // ElevenLabs female voice when configured; failure falls back to the Android TTS below
         if (app.ocmobile.data.ElevenLabs.enabled) {
-            val clean = text.replace(Regex("[`*#>_]"), "")
+            val clean = app.ocmobile.data.Speech.speakable(text)
             val parts = app.ocmobile.data.Speech.chunks(clean)
             if (parts.isEmpty()) return
             speaking = true; val g = ++gen
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                val spoke = runCatching { app.ocmobile.data.ElevenLabs.speak(ctx, parts) }.getOrDefault(false)
-                if (gen == g) {
+                val result = runCatching { app.ocmobile.data.ElevenLabs.speakResult(ctx, parts) }
+                    .getOrDefault(app.ocmobile.data.ElevenLabs.Result(0, parts.size, superseded = false))
+                // superseded/interrupted is not failure: no Android voice over the new one
+                if (gen == g && !result.superseded) {
                     speaking = false
-                    if (!spoke) {
+                    if (!result.spokeAll) {
                         app.ocmobile.data.ElevenLabs.lastError.takeIf { it.isNotBlank() }
                             ?.let { Graph.chats.toasts.tryEmit("$it — usando a voz do Android.") }
-                        toggleAndroid(ctx, text)
+                        val rest = app.ocmobile.data.ElevenLabs.remainingParts(parts, result.spokeParts)
+                        if (rest.isNotEmpty()) toggleAndroid(ctx, rest.joinToString(" "))
                     }
                 }
             }
@@ -350,7 +356,7 @@ object Speaker {
     private fun toggleAndroid(ctx: android.content.Context, text: String) {
         if (tts != null && !ready) return // engine still starting: a second tap used to spawn a second TTS
         val go = {
-            val clean = text.replace(Regex("[`*#>_]"), "")
+            val clean = app.ocmobile.data.Speech.speakable(text)
             tts?.let { app.ocmobile.data.Speech.applyVoice(it, clean) }
             // sentence-sized pieces: one giant utterance gets cut off mid-reply by several TTS engines
             val parts = app.ocmobile.data.Speech.chunks(clean)
@@ -362,6 +368,14 @@ object Speaker {
                 if (i == parts.lastIndex) lastQueued = ok
             }
             speaking = lastQueued
+            if (lastQueued) {
+                // watchdog: a lost done-callback must not leave speaking=true forever
+                val gg = g
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                    kotlinx.coroutines.delay(app.ocmobile.data.Speech.ttsWatchdogMs(parts.sumOf { it.length }))
+                    if (gen == gg && speaking) { tts?.stop(); speaking = false }
+                }
+            }
             if (!lastQueued) {
                 // engine refused (usually no voice data for the language): reset it so the
                 // next tap recreates it, and say why instead of staying mute

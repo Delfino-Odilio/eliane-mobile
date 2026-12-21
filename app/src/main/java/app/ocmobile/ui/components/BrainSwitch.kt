@@ -59,7 +59,7 @@ fun BrainSwitchBar(nav: Nav) {
 
 /** The brain button itself, also used on the voice screen. */
 @Composable
-fun BrainToggleButton(onNeedOnline: () -> Unit) {
+fun BrainToggleButton(enabled: Boolean = true, onNeedOnline: () -> Unit) {
     val c = Oc.c
     val mode by Hybrid.modeFlow.collectAsState()
     val rt by Graph.runtime.state.collectAsState()
@@ -70,6 +70,8 @@ fun BrainToggleButton(onNeedOnline: () -> Unit) {
     val active = if (mode == "auto") Hybrid.chosenBrain() else mode
     val toOnline = active != "online"
     fun toggle() {
+        // switching mid-answer used to stop the local server under a running reply
+        if (!enabled) { Graph.chats.toasts.tryEmit("Espere a resposta terminar para trocar de cérebro."); return }
         val target = if (toOnline) "online" else "local"
         if (!Hybrid.switchBrain(target)) { onNeedOnline(); return }
         Graph.chats.toasts.tryEmit(

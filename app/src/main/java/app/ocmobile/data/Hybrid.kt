@@ -267,6 +267,7 @@ object Hybrid {
             }
         }
         Graph.chats.send(ctx, id, text, emptyList(), context = contextBlock)
+        val sentAt = System.currentTimeMillis()
         var visible = false
         var lastEmitted = ""
         var wasBusy = withTimeoutOrNull(45_000) { Graph.chats.statuses.first { it[id] != null } } != null
@@ -282,6 +283,10 @@ object Hybrid {
             if (soFar.isNotBlank() && soFar != lastEmitted) { lastEmitted = soFar; onDelta(soFar, localLabel) }
             val busy = Graph.chats.statuses.value[id] != null
             if (busy) wasBusy = true
+            // never became busy and nothing arrived: the send died silently — fail in
+            // ~90s with a spoken error instead of Thinking for the full 15 minutes
+            if (!wasBusy && !visible && System.currentTimeMillis() - sentAt > 90_000)
+                throw IllegalStateException("O cérebro local não respondeu. Tente de novo.")
             // a completed message is not the end while the session is still busy (tool
             // steps / follow-up messages may still come): only finish once it is idle
             val done = chat.messages.drop(beforeCount).any { !it.info.isUser && it.info.time.completed != null }
@@ -295,11 +300,16 @@ object Hybrid {
         reply?.info?.errorMessage?.takeIf { it.isNotBlank() }?.let {
             throw IllegalStateException("O cérebro local falhou: ${it.lineSequence().first().trim().take(240)}")
         }
-        val answer = reply?.parts?.filter { it.type == "text" }?.joinToString("\n\n") { it.text }?.trim().orEmpty()
-        if (answer.isBlank()) throw IllegalStateException("O cérebro local não respondeu. Tente de novo.")
-        // last chunk may have landed during the settle delay above
+        // last chunk may have landed during the settle delay above; the spoken answer
+        // is every fresh message, not only the last one
         val finalText = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
             .flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text }
+        val answer = finalText.trim().ifBlank {
+            reply?.parts?.filter { it.type == "text" }?.joinToString("\n\n") { it.text }?.trim().orEmpty()
+        }
+        if (answer.isBlank()) throw IllegalStateException("O cérebro local não respondeu. Tente de novo.")
+        if (System.currentTimeMillis() >= deadline && Graph.chats.statuses.value[id] != null)
+            throw IllegalStateException("O cérebro local demorou demais e a resposta foi cortada. Tente de novo.")
         if (finalText.isNotBlank() && finalText != lastEmitted) onDelta(finalText, localLabel)
         reply?.let { recordOrigin(it.id, localLabel) }
         return Reply(answer, localLabel, id)

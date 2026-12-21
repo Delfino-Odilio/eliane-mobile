@@ -545,7 +545,11 @@ private fun VoicePickerDialog(onLanguage: () -> Unit, onDismiss: () -> Unit) {
     var tts by remember { mutableStateOf<android.speech.tts.TextToSpeech?>(null) }
     var voices by remember { mutableStateOf<List<android.speech.tts.Voice>>(emptyList()) }
     var picked by remember { mutableStateOf(prefs.ttsVoice) }
-    val sample = if (app.ocmobile.data.Speech.tag().startsWith("ru")) "Привет! Так я буду читать ответы вслух." else "Hi! This is how I'll read replies aloud."
+    val sample = when {
+        app.ocmobile.data.Speech.tag().startsWith("ru") -> "Привет! Так я буду читать ответы вслух."
+        app.ocmobile.data.Speech.tag().startsWith("pt") -> "Oi! É assim que eu vou ler as respostas em voz alta."
+        else -> "Hi! This is how I'll read replies aloud."
+    }
     androidx.compose.runtime.DisposableEffect(Unit) {
         var t: android.speech.tts.TextToSpeech? = null
         t = android.speech.tts.TextToSpeech(ctx.applicationContext) { st ->
@@ -598,20 +602,22 @@ private fun ElevenLabsSection() {
             Txt("Usar ElevenLabs", size = 16.sp, color = c.text)
             Txt(app.ocmobile.data.ElevenLabs.voiceName, size = 14.sp, color = c.textDim)
         }
-        OcSwitch(on) { on = it; prefs.elevenOn = it }
+        OcSwitch(on) { on = it; prefs.elevenOn = it; if (!it) app.ocmobile.data.ElevenLabs.stop() }
     }
     Box(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
-        OcTextField(key, { key = it; prefs.elevenKey = it.trim(); if (it.trim().length >= 20) app.ocmobile.data.ClipboardGuard.clearIfContains(Graph.app, it.trim()) }, placeholder = "Chave API da ElevenLabs (sk_…)", password = true, mono = true)
+        OcTextField(key, { key = it; prefs.elevenKey = it.trim(); voices = emptyList(); if (it.trim().length >= 20) app.ocmobile.data.ClipboardGuard.clearIfContains(Graph.app, it.trim()) }, placeholder = "Chave API da ElevenLabs (sk_…)", password = true, mono = true)
     }
     SettingsRow("Testar voz agora", subtitle = "Ela fala uma frase de teste e mostra o erro se houver", icon = Ic.Volume, onClick = {
         val ctx = Graph.app
         note = "Testando…"
         scope.launch {
             val sample = "Oi, eu sou a Eliane. Minha voz está funcionando."
-            val spoke = if (app.ocmobile.data.ElevenLabs.enabled)
-                runCatching { app.ocmobile.data.ElevenLabs.speak(ctx, listOf(sample)) }.getOrDefault(false) else false
+            Speaker.stop()
+            val result = if (app.ocmobile.data.ElevenLabs.enabled)
+                runCatching { app.ocmobile.data.ElevenLabs.speakResult(ctx, listOf(sample)) }.getOrNull() else null
             note = when {
-                spoke -> "Voz ElevenLabs funcionando (${app.ocmobile.data.ElevenLabs.voiceName})."
+                result?.superseded == true -> "Teste interrompido."
+                result?.spokeAll == true -> "Voz ElevenLabs funcionando (${app.ocmobile.data.ElevenLabs.voiceName})."
                 app.ocmobile.data.ElevenLabs.enabled -> {
                     Speaker.toggle(ctx, sample)
                     "ElevenLabs não falou: ${app.ocmobile.data.ElevenLabs.lastError.ifBlank { "erro desconhecido" }}. Testando a voz do Android…"

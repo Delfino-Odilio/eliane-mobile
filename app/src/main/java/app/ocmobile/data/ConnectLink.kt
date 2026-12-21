@@ -29,6 +29,8 @@ object ConnectLink {
     /** A link or text from a QR code; false means it isn't a connect code. */
     fun offer(raw: String): Boolean {
         val o = parse(raw) ?: return false
+        // a second link must not swap the server under an open confirmation dialog
+        if (pending != null) return false
         pending = o
         return true
     }

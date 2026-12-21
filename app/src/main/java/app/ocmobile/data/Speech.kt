@@ -186,6 +186,23 @@ object Speech {
     }
 
     /**
+     * Text as it should be spoken: code blocks and bare URLs are not read out loud,
+     * markdown is stripped but its words stay. No length cap here — callers queue
+     * [chunks] so a long reply is spoken whole instead of cut at an arbitrary limit.
+     */
+    fun speakable(text: String): String = text
+        .replace(Regex("```[\\s\\S]*?```"), " código omitido. ")
+        .replace(Regex("!\\[([^\\]]*)\\]\\([^)]*\\)"), "$1")
+        .replace(Regex("\\[([^\\]]+)\\]\\([^)]*\\)"), "$1")
+        .replace(Regex("https?://\\S+"), "link")
+        .replace(Regex("[`*#>_|]"), "")
+        .replace(Regex("\\s+"), " ").trim()
+
+    /** Generous speaking-time estimate for the TTS watchdog: slow voices, numbers and
+     *  siglas read well under 9 chars/s, so budget ~70ms/char plus startup slack. */
+    fun ttsWatchdogMs(chars: Int): Long = 12_000L + chars * 90L
+
+    /**
      * Split a long reply into sentence-sized pieces for TTS: one giant utterance (the old code sent up to
      * 2500 chars at once) is truncated or cut off mid-way by several engines — the voice "stopped by itself".
      * Queue the pieces with QUEUE_ADD and only treat the last one's callback as "finished".

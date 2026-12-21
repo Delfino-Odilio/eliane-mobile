@@ -22,7 +22,7 @@ object ShareInbox {
 
     fun take(ctx: Context, i: Intent) {
         val text = listOfNotNull(i.getStringExtra(Intent.EXTRA_SUBJECT), i.getStringExtra(Intent.EXTRA_TEXT))
-            .filter { it.isNotBlank() }.distinct().joinToString("\n")
+            .filter { it.isNotBlank() }.distinct().joinToString("\n").take(100_000)
         @Suppress("DEPRECATION")
         val streams: List<Uri> = when (i.action) {
             Intent.ACTION_SEND_MULTIPLE -> (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else i.getParcelableArrayListExtra(Intent.EXTRA_STREAM)).orEmpty()
@@ -33,6 +33,7 @@ object ShareInbox {
             val dir = File(app.cacheDir, "camera/shared").apply { mkdirs() }
             // another app could "share" file:// paths or our own provider's addresses to make us copy our private
             // files (API keys) into a message: only other apps' content:// files are taken
+            var totalBytes = 0L
             val local = streams.filter { it.scheme == "content" && it.authority != app.packageName + ".files" }.take(10).mapNotNull { u ->
                 runCatching {
                     val name = Attachments.describe(app, u).name.replace('/', '_')
@@ -40,7 +41,8 @@ object ShareInbox {
                     ctx.contentResolver.openInputStream(u)!!.use { inp ->
                         f.outputStream().use { out ->
                             val buf = ByteArray(64 * 1024); var total = 0L
-                            while (true) { val n = inp.read(buf); if (n < 0) break; total += n; if (total > 50L * 1024 * 1024) { f.delete(); error("shared file too large") }; out.write(buf, 0, n) }
+                            while (true) { val n = inp.read(buf); if (n < 0) break; total += n; if (total > 50L * 1024 * 1024 || totalBytes + total > 50L * 1024 * 1024) { f.delete(); error("shared file too large") }; out.write(buf, 0, n) }
+                            totalBytes += total
                         }
                     }
                     FileProvider.getUriForFile(app, app.packageName + ".files", f)

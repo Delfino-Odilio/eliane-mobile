@@ -47,10 +47,9 @@ object ElianeCommands {
     fun normalizar(s: String): String =
         s.lowercase().replace(Regex("[^\\p{L}\\s]"), " ").replace(Regex("\\s+"), " ").trim()
 
-    fun chamada(s: String): Boolean {
-        val x = normalizar(s)
-        return NOMES.any { n -> Regex("\\b$n\\b").containsMatchIn(x) }
-    }
+    /** Wake name only at the start (optional greeting before it): a name in the middle
+     *  of a sentence ("fala com a Eliane amanhã") is not a call. */
+    fun chamada(s: String): Boolean = CHAMADA_INICIAL.containsMatchIn(s) || normalizar(s) in NOMES
 
     fun parar(s: String): Boolean = PARAR.matches(normalizar(s))
 

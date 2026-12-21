@@ -94,8 +94,17 @@ object ElevenLabs {
         mine.forEach { runCatching { it.cancel() } }
     }
 
-    private fun synthesize(text: String, gen: Int): ByteArray? {
-        val key = Graph.prefs.elevenKey.trim()
+    /** Outcome of one reply: how many parts actually played, and whether a newer
+     *  reply/interruption superseded this one (then the caller must NOT fall back). */
+    data class Result(val spokeParts: Int, val totalParts: Int, val superseded: Boolean) {
+        val spokeAll: Boolean get() = spokeParts >= totalParts
+    }
+
+    /** Parts not yet spoken after [spokeParts] played — the Android fallback reads only these. */
+    fun remainingParts(parts: List<String>, spokeParts: Int): List<String> =
+        parts.drop(spokeParts.coerceIn(0, parts.size))
+
+    private fun synthesize(text: String, gen: Int, key: String, voice: String): ByteArray? {
         if (key.isBlank()) return null
         val body = JSONObject()
             .put("text", text)
@@ -104,9 +113,11 @@ object ElevenLabs {
             .put("voice_settings", JSONObject().put("stability", 0.5).put("similarity_boost", 0.75))
             .toString().toRequestBody("application/json".toMediaType())
         val req = Request.Builder()
-            .url("https://api.elevenlabs.io/v1/text-to-speech/$voiceId?output_format=mp3_44100_128")
+            .url("https://api.elevenlabs.io/v1/text-to-speech/${java.net.URLEncoder.encode(voice, "UTF-8")}?output_format=mp3_44100_128")
             .header("xi-api-key", key).post(body).build()
         val call = http.newCall(req)
+        // whole-call ceiling: connect+write+read worst case must not hang a reply forever
+        runCatching { call.timeout().timeout(45, TimeUnit.SECONDS) }
         register(gen, call)
         return try {
             runCatching {
@@ -139,46 +150,20 @@ object ElevenLabs {
      * Returns true if she spoke (even partly), false if nothing could be synthesized —
      * the caller then falls back to the Android TTS for the whole text.
      */
-    suspend fun speak(ctx: Context, parts: List<String>): Boolean {
-        if (!enabled || parts.isEmpty()) return false
+    suspend fun speak(ctx: Context, parts: List<String>): Boolean = speakResult(ctx, parts).spokeParts > 0
+
+    suspend fun speakResult(ctx: Context, parts: List<String>): Result {
+        if (!enabled || parts.isEmpty()) return Result(0, parts.size, superseded = false)
+        // snapshot key/voice: changing them in Settings mid-reply must not switch
+        // the voice (or account) between sentences of the same reply
+        val key = Graph.prefs.elevenKey.trim(); val voice = voiceId
         // a new reply supersedes whatever was speaking or still synthesizing
         val gen = generation.incrementAndGet()
         cancelCalls(gen - 1)
         stopPlayer()
-        var spoke = false
-        try {
-            coroutineScope {
-                var next = async(Dispatchers.IO) { synthesize(parts[0], gen) }
-                for (i in parts.indices) {
-                    val audio = runCatching { next.await() }.getOrNull()
-                    if (gen != generation.get()) return@coroutineScope
-                    if (audio == null) {
-                        // first sentence failed (no internet, bad key, no credits): let Android TTS do it all;
-                        // a later failure just ends the reply instead of repeating it in another voice
-                        return@coroutineScope
-                    }
-                    if (i + 1 < parts.size) next = async(Dispatchers.IO) { synthesize(parts[i + 1], gen) }
-                    // only count as spoken when audio really played: a player error used to
-                    // return true, so the Android fallback never ran and she stayed mute
-                    if (play(ctx, audio, gen)) spoke = true
-                    else if (!spoke) return@coroutineScope
-                    if (gen != generation.get()) return@coroutineScope
-                }
-            }
-        } finally {
-            // leaving early (failure/interruption): the prefetched next sentence must not
-            // keep downloading — and a newer reply's calls are under another generation
-            cancelCalls(gen)
-        }
-        return spoke && gen == generation.get()
-    }
-
-    private suspend fun play(ctx: Context, audio: ByteArray, gen: Int): Boolean {
-        if (gen != generation.get()) return false
-        val f = File(ctx.cacheDir, "eliane-tts-${System.nanoTime()}.mp3")
-        val written = withContext(Dispatchers.IO) { runCatching { f.writeBytes(audio) }.isSuccess }
-        if (!written) { lastError = "não consegui gravar o áudio da voz"; runCatching { f.delete() }; return false }
-        if (gen != generation.get()) { runCatching { f.delete() }; return false }
+        var spokeParts = 0
+        // one audio-focus hold for the whole reply, not per sentence (music ducked
+        // and un-ducked between phrases before)
         val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
         val focus = android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(
@@ -187,7 +172,45 @@ object ElevenLabs {
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
             ).build()
         runCatching { am?.requestAudioFocus(focus) }
+        try {
+            coroutineScope {
+                var next = async(Dispatchers.IO) { synthesize(parts[0], gen, key, voice) }
+                for (i in parts.indices) {
+                    val audio = runCatching { next.await() }.getOrNull()
+                    if (gen != generation.get()) return@coroutineScope
+                    // synthesis failed at part i: stop here and report how far she got,
+                    // so the caller reads only the remainder in the Android voice
+                    if (audio == null) return@coroutineScope
+                    if (i + 1 < parts.size) next = async(Dispatchers.IO) { synthesize(parts[i + 1], gen, key, voice) }
+                    // only count as spoken when audio really played: a player error used to
+                    // return true, so the Android fallback never ran and she stayed mute
+                    if (play(ctx, audio, gen, parts[i].length)) spokeParts = i + 1
+                    else return@coroutineScope
+                    if (gen != generation.get()) return@coroutineScope
+                }
+            }
+        } finally {
+            runCatching { am?.abandonAudioFocusRequest(focus) }
+            // leaving early (failure/interruption): the prefetched next sentence must not
+            // keep downloading — and a newer reply's calls are under another generation
+            cancelCalls(gen)
+        }
+        return Result(spokeParts, parts.size, superseded = gen != generation.get())
+    }
+
+    private suspend fun play(ctx: Context, audio: ByteArray, gen: Int, chars: Int): Boolean {
+        if (gen != generation.get()) return false
+        val f = File(ctx.cacheDir, "eliane-tts-${System.nanoTime()}.mp3")
+        val written = withContext(Dispatchers.IO) { runCatching { f.writeBytes(audio) }.isSuccess }
+        if (!written) { lastError = "não consegui gravar o áudio da voz"; runCatching { f.delete() }; return false }
+        if (gen != generation.get()) { runCatching { f.delete() }; return false }
+        val attrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build()
         return try {
+            // a player that never completes/errors must not hang the reply: generous
+            // per-part ceiling, then the caller falls back for the remainder
+            kotlinx.coroutines.withTimeoutOrNull(15_000L + chars * 200L) {
             suspendCancellableCoroutine { cont ->
                 val mp = MediaPlayer()
                 player = mp
@@ -204,7 +227,7 @@ object ElevenLabs {
                 }
                 myWake = { done(false) }
                 wake = myWake
-                mp.setAudioAttributes(focus.audioAttributes)
+                mp.setAudioAttributes(attrs)
                 mp.setOnPreparedListener {
                     // interrupted while preparing: this audio is old, it must not start now
                     if (gen != generation.get()) done(false)
@@ -216,8 +239,10 @@ object ElevenLabs {
                 runCatching { mp.setDataSource(f.absolutePath); mp.prepareAsync() }
                     .onFailure { lastError = "player de voz: ${it.javaClass.simpleName}"; done(false) }
             }
-        } finally {
-            runCatching { am?.abandonAudioFocusRequest(focus) }
+            } ?: run { lastError = "player de voz travou"; stopPlayer(); false }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            lastError = "player de voz: ${e.javaClass.simpleName}"; false
         }
     }
 
