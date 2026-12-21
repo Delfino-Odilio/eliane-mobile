@@ -8,6 +8,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -27,7 +28,39 @@ object OpenRouter {
     private const val API = "https://openrouter.ai/api/v1"
 
     private val http = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).build()
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
+        // reuse the TLS connection across turns; ping keeps a long stream provably alive
+        .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES))
+        .pingInterval(25, TimeUnit.SECONDS).build()
+
+    /** Warm DNS/TLS (and the pooled connection) when voice opens; no credits spent. */
+    suspend fun warm() {
+        if (!connected) return
+        withContext(Dispatchers.IO) {
+            runCatching {
+                http.newCall(request("/auth/key", Graph.prefs.openRouterKey.trim()).get().build()).execute().close()
+            }
+        }
+    }
+
+    /**
+     * Lean context: newest turns within a character budget, oldest dropped first.
+     * The last message (the new question) always goes, however long it is.
+     */
+    fun trimHistory(
+        history: List<Pair<String, String>>,
+        maxChars: Int = 12_000,
+        maxMessages: Int = 24,
+    ): List<Pair<String, String>> {
+        if (history.isEmpty()) return history
+        val kept = ArrayDeque<Pair<String, String>>()
+        var used = 0
+        for (turn in history.asReversed()) {
+            if (kept.isNotEmpty() && (kept.size >= maxMessages || used + turn.second.length > maxChars)) break
+            kept.addFirst(turn); used += turn.second.length
+        }
+        return kept.toList()
+    }
 
     /** Direct mode is on and a key is saved: chat/voice go to OpenRouter, not the local server. */
     val enabled: Boolean get() = Graph.prefs.aiMode == "openrouter" && connected
@@ -112,7 +145,7 @@ object OpenRouter {
         if (key.isBlank()) throw IllegalStateException("Conecte sua chave da OpenRouter primeiro (Configurações → OpenRouter).")
         val messages = JSONArray()
         messages.put(JSONObject().put("role", "system").put("content", system))
-        history.takeLast(30).forEach { (role, content) ->
+        trimHistory(history).forEach { (role, content) ->
             messages.put(JSONObject().put("role", role).put("content", content))
         }
         val payload = JSONObject()

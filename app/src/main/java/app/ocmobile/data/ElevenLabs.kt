@@ -3,12 +3,14 @@ package app.ocmobile.data
 import android.content.Context
 import android.media.MediaPlayer
 import app.ocmobile.Graph
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,7 +32,44 @@ object ElevenLabs {
     const val DEFAULT_VOICE_NAME = "Rachel (feminina)"
 
     private val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).writeTimeout(15, TimeUnit.SECONDS).build()
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).writeTimeout(15, TimeUnit.SECONDS)
+        // keep the TLS connection warm between sentences and turns of one conversation
+        .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES)).build()
+
+    /** First chunk synthesized while the reply was still streaming: (text|voice) to audio.
+     *  One entry only; a miss costs nothing, a hit removes synthesis from first-audio time. */
+    @Volatile private var prefetched: Pair<String, ByteArray>? = null
+    /** Prefetch still synthesizing when the reply finishes: speakResult awaits it
+     *  instead of cancelling and paying the synthesis twice. */
+    @Volatile private var prefetching: Pair<String, CompletableDeferred<ByteArray?>>? = null
+
+    /** Warm DNS/TLS when the voice screen opens; no key, no synthesis, no credits. */
+    suspend fun warm() = withContext(Dispatchers.IO) {
+        runCatching {
+            http.newCall(Request.Builder().url("https://api.elevenlabs.io/").head().build()).execute().close()
+        }
+        Unit
+    }
+
+    /**
+     * Synthesize [text] ahead of time (the stable first chunk of a streaming reply).
+     * Failure is silent here: the normal speak path retries and reports as before.
+     */
+    suspend fun prefetch(text: String) {
+        if (!enabled || text.isBlank()) return
+        val key = Graph.prefs.elevenKey.trim(); val voice = voiceId
+        val cacheKey = "$text|$voice"
+        if (prefetched?.first == cacheKey || prefetching?.first == cacheKey) return
+        val before = lastError
+        val deferred = CompletableDeferred<ByteArray?>()
+        prefetching = cacheKey to deferred
+        // generation -1: a new reply superseding old speech must not cancel this
+        // synthesis (stop() still does); the audio only ever plays via the cache
+        val audio = withContext(Dispatchers.IO) { synthesize(text, -1, key, voice, cacheOnly = true) }
+        if (audio != null) prefetched = cacheKey to audio else lastError = before
+        deferred.complete(audio)
+        if (prefetching?.second === deferred) prefetching = null
+    }
 
     /** Last failure in plain words (HTTP status/detail, playback), shown in the voice diagnostic. Never the key. */
     @Volatile var lastError: String = ""
@@ -104,7 +143,7 @@ object ElevenLabs {
     fun remainingParts(parts: List<String>, spokeParts: Int): List<String> =
         parts.drop(spokeParts.coerceIn(0, parts.size))
 
-    private fun synthesize(text: String, gen: Int, key: String, voice: String): ByteArray? {
+    private fun synthesize(text: String, gen: Int, key: String, voice: String, cacheOnly: Boolean = false): ByteArray? {
         if (key.isBlank()) return null
         val body = JSONObject()
             .put("text", text)
@@ -139,7 +178,7 @@ object ElevenLabs {
                 // a cancelled call is an interruption, not a connection problem to report
                 if (gen == generation.get() && !call.isCanceled())
                     lastError = "ElevenLabs sem conexão (${it.javaClass.simpleName})"
-            }.getOrNull()?.takeIf { gen == generation.get() }
+            }.getOrNull()?.takeIf { cacheOnly || gen == generation.get() }
         } finally {
             unregister(gen, call)
         }
@@ -152,7 +191,7 @@ object ElevenLabs {
      */
     suspend fun speak(ctx: Context, parts: List<String>): Boolean = speakResult(ctx, parts).spokeParts > 0
 
-    suspend fun speakResult(ctx: Context, parts: List<String>): Result {
+    suspend fun speakResult(ctx: Context, parts: List<String>, onFirstAudio: () -> Unit = {}): Result {
         if (!enabled || parts.isEmpty()) return Result(0, parts.size, superseded = false)
         // snapshot key/voice: changing them in Settings mid-reply must not switch
         // the voice (or account) between sentences of the same reply
@@ -174,7 +213,13 @@ object ElevenLabs {
         runCatching { am?.requestAudioFocus(focus) }
         try {
             coroutineScope {
-                var next = async(Dispatchers.IO) { synthesize(parts[0], gen, key, voice) }
+                val cacheKey = "${parts[0]}|$voice"
+                val cached = prefetched?.takeIf { it.first == cacheKey }?.second
+                prefetched = null
+                val inFlight = prefetching?.takeIf { it.first == cacheKey }?.second
+                var next = async(Dispatchers.IO) {
+                    cached ?: inFlight?.await() ?: synthesize(parts[0], gen, key, voice)
+                }
                 for (i in parts.indices) {
                     val audio = runCatching { next.await() }.getOrNull()
                     if (gen != generation.get()) return@coroutineScope
@@ -184,6 +229,7 @@ object ElevenLabs {
                     if (i + 1 < parts.size) next = async(Dispatchers.IO) { synthesize(parts[i + 1], gen, key, voice) }
                     // only count as spoken when audio really played: a player error used to
                     // return true, so the Android fallback never ran and she stayed mute
+                    if (i == 0) runCatching { onFirstAudio() }
                     if (play(ctx, audio, gen, parts[i].length)) spokeParts = i + 1
                     else return@coroutineScope
                     if (gen != generation.get()) return@coroutineScope

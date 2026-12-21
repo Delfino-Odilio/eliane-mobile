@@ -194,6 +194,22 @@ object Hybrid {
         return true
     }
 
+    /**
+     * Pre-warm for the voice screen, in parallel with recognizer/TTS setup: local brain
+     * chosen = start the server once now (idempotent, never a restart when already
+     * running); online chosen = warm the OpenRouter connection and never touch local.
+     * ElevenLabs TLS warms either way when its voice is on.
+     */
+    fun prewarm() {
+        if (chosenBrain() == "local") {
+            if (!Graph.devices.isRemote && Graph.runtime.state.value !is RuntimeState.Running)
+                runCatching { Graph.runtime.startServer() }
+        } else {
+            Graph.scope.launch { runCatching { OpenRouter.warm() } }
+        }
+        if (ElevenLabs.enabled) Graph.scope.launch { runCatching { ElevenLabs.warm() } }
+    }
+
     /** The single brain that will answer the next message: "local" or "online". */
     fun chosenBrain(): String = when (Graph.prefs.brainMode) {
         "local" -> "local"
@@ -291,9 +307,9 @@ object Hybrid {
             // steps / follow-up messages may still come): only finish once it is idle
             val done = chat.messages.drop(beforeCount).any { !it.info.isUser && it.info.time.completed != null }
             if (!busy && (done || wasBusy)) break
-            delay(250)
+            delay(120) // tighter poll: the reply is spoken, every 250ms was audible latency
         }
-        delay(300)
+        delay(120)
         val reply = chat.messages.drop(beforeCount).lastOrNull { !it.info.isUser }
             ?: chat.messages.lastOrNull { !it.info.isUser && it.id !in beforeIds }
         // a server/model error is a failure, never the answer text

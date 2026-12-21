@@ -177,6 +177,18 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     var recHeardSpeech by remember { mutableStateOf(false) }
     var recStuck by remember { mutableStateOf(0) }
     var askGen by remember { mutableStateOf(0) }
+    // per-stage timings for the diagnostic line (no content, only durations):
+    // connect = open -> recognizer ready, listen = mic start -> final phrase,
+    // brain = phrase sent -> first reply text, voice = reply -> first audio queued/playing
+    val openedAt = remember { System.currentTimeMillis() }
+    var connectMs by remember { mutableStateOf(-1L) }
+    var listenMs by remember { mutableStateOf(-1L) }
+    var brainMs by remember { mutableStateOf(-1L) }
+    var voiceMs by remember { mutableStateOf(-1L) }
+    var listenStartedAt by remember { mutableStateOf(0L) }
+    var askStartedAt by remember { mutableStateOf(0L) }
+    var speakStartedAt by remember { mutableStateOf(0L) }
+    var prefetchGen by remember { mutableStateOf(-1) }
     // in the cloud look the voice is the cloud's: a little higher
     // cloudLook is visual/pitch only: the assistant respects the chosen brain (one at a time), it does not force online
     val cloud = Oc.look.id == "cloud" || cloudLook
@@ -230,6 +242,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
             if (!ok) allQueued = false
         }
         val lastQueued = allQueued
+        if (lastQueued && speakStartedAt > 0) voiceMs = System.currentTimeMillis() - speakStartedAt
         // if the last piece didn't queue, its done-callback never comes: don't stay Speaking forever.
         // Say why instead of going mute: engine refusing usually means no voice data for the language.
         if (!lastQueued) {
@@ -249,6 +262,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     }
 
     fun speak(text: String) {
+        speakStartedAt = System.currentTimeMillis()
         cancelMic()
         if (!foreground) { if (speaker && text.isNotBlank()) heldSpeech = text; talk = Talk.Idle; return }
         if (!speaker || text.isBlank()) { talk = Talk.Idle; listenNext(); return }
@@ -261,7 +275,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
             talk = Talk.Speaking; ttsState = "ElevenLabs · ${app.ocmobile.data.ElevenLabs.voiceName}"
             val gen = ++speechGen
             scope.launch {
-                val result = runCatching { app.ocmobile.data.ElevenLabs.speakResult(ctx, parts) }
+                val result = runCatching { app.ocmobile.data.ElevenLabs.speakResult(ctx, parts) { if (speakStartedAt > 0) voiceMs = System.currentTimeMillis() - speakStartedAt } }
                     .getOrDefault(app.ocmobile.data.ElevenLabs.Result(0, parts.size, superseded = false))
                 if (disposed || speechGen != gen || result.superseded) return@launch
                 if (!foreground) { heldSpeech = text; talk = Talk.Idle; return@launch }
@@ -300,6 +314,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
         if (talk == Talk.Thinking || disposed) return
         cancelMic()
         talk = Talk.Thinking; caption = text; brainLabel = ""
+        askStartedAt = System.currentTimeMillis(); brainMs = -1L; voiceMs = -1L
         val myGen = ++askGen
         askJob = scope.launch {
             try {
@@ -309,7 +324,20 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                     app.ocmobile.data.Hybrid.historyOf(Graph.chats.chat(session!!)) + directHistory.toList()
                 else directHistory.toList()
                 val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history, sessionId = session) { soFar, source ->
-                    if (myGen == askGen && talk == Talk.Thinking) { caption = soFar; brainLabel = source }
+                    if (myGen == askGen && talk == Talk.Thinking) {
+                        caption = soFar; brainLabel = source
+                        if (brainMs < 0 && soFar.isNotBlank()) brainMs = System.currentTimeMillis() - askStartedAt
+                        // synthesize the stable first chunk while the rest still streams:
+                        // first audio then starts without waiting for synthesis. Online only:
+                        // its text only grows, so the chunk cannot be revised under us.
+                        if (source == app.ocmobile.data.Hybrid.onlineLabel && prefetchGen != myGen &&
+                            app.ocmobile.data.ElevenLabs.enabled) {
+                            Speech.firstStableChunk(soFar)?.let { chunk ->
+                                prefetchGen = myGen
+                                scope.launch { runCatching { app.ocmobile.data.ElevenLabs.prefetch(chunk) } }
+                            }
+                        }
+                    }
                 }
                 // cancelled while waiting (tap/close): the late reply must not speak or listen
                 if (disposed || myGen != askGen || !isActive) return@launch
@@ -393,18 +421,20 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
         if (muted) { talk = Talk.Idle; return }
         val r = holder.rec ?: run { launchRecognizerActivity(); return }
         talk = Talk.Listening; caption = ""; listening = true
+        listenStartedAt = System.currentTimeMillis()
         recAliveAt = System.currentTimeMillis(); recHeardSpeech = false
         val gen = ++holder.gen
         // watchdog: a recognizer that never calls back (dead service, route change)
-        // used to leave the screen in Listening forever. No sign of life at all in
-        // 15s = broken candidate; speech heard but no final/error in 25s = stuck
-        // session. Long speech keeps partials coming, so it is never cut.
+        // used to leave the screen in Listening forever. No sign of life at all =
+        // broken candidate, detected fast (Speech.recWatchdogMs); speech heard but
+        // no final/error = stuck session. Partials keep resetting the clock, so a
+        // long phrase is never cut.
         scope.launch {
             while (true) {
-                delay(3_000)
+                delay(1_000)
                 if (disposed || !foreground || gen != holder.gen || talk != Talk.Listening || !listening) return@launch
                 val silentFor = System.currentTimeMillis() - recAliveAt
-                val limit = if (recHeardSpeech) 25_000L else 15_000L
+                val limit = Speech.recWatchdogMs(recHeardSpeech)
                 if (silentFor > limit) {
                     lastError = "reconhecedor travou (sem resposta)"
                     listening = false
@@ -416,7 +446,12 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
         }
         fun live() = gen == holder.gen && foreground && !disposed
         r.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { if (live()) recAliveAt = System.currentTimeMillis() }
+            override fun onReadyForSpeech(params: Bundle?) {
+                if (live()) {
+                    recAliveAt = System.currentTimeMillis()
+                    if (connectMs < 0) connectMs = System.currentTimeMillis() - openedAt
+                }
+            }
             override fun onBeginningOfSpeech() { if (live()) { recAliveAt = System.currentTimeMillis(); recHeardSpeech = true } }
             override fun onRmsChanged(rmsdB: Float) { if (live() && talk == Talk.Listening) { level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f); if (rmsdB > 1f) { recAliveAt = System.currentTimeMillis(); recHeardSpeech = true } } }
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -472,6 +507,11 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                 level = 0f; recErrors = 0; clientErrors = 0; noMatchErrors = 0; recStuck = 0; listening = false
                 if (talk == Talk.Speaking || talk == Talk.Thinking) return
                 val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                if (t.isNotBlank()) {
+                    // this candidate works on this phone: start from it next time
+                    Speech.rememberGood(holder.comp)
+                    if (listenStartedAt > 0) listenMs = System.currentTimeMillis() - listenStartedAt
+                }
                 if (t.isBlank()) { scope.launch { delay(200); if (live()) listen() }; return }
                 // "Eliane, pode descansar": stop and rest until the name is heard again (same rules as index.html)
                 if (ElianeCommands.parar(t) || ElianeCommands.parar(ElianeCommands.semNome(t))) {
@@ -526,6 +566,10 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
     advanceRef = { advanceCandidate() }
 
     DisposableEffect(Unit) {
+        // parallel warm-up: recognizer already created above, TTS starts below, and the
+        // chosen brain warms now (local server once / OpenRouter+ElevenLabs TLS), so the
+        // first phrase does not pay every startup cost in series
+        app.ocmobile.data.Hybrid.prewarm()
         Speaker.stop() // a chat reading must not talk over the voice conversation
         // with ElevenLabs she doesn't wait for the Android engine to greet
         if (app.ocmobile.data.ElevenLabs.enabled && !greeted) {
@@ -663,10 +707,15 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                 AnimatedContent(talk, label = "talk", transitionSpec = { fadeIn(tween(Mo.SMALL, easing = Mo.Out)) togetherWith fadeOut(tween(Mo.TAP, easing = Mo.Out)) }) { t ->
                     Txt(
                         when (t) {
-                            Talk.Idle -> if (resting) "Diga “Eliane” ou “Liane”" else if (session == null) "Let's talk" + Graph.prefs.userName.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty() else "Tap to talk"
-                            Talk.Listening -> "Listening…"
+                            Talk.Idle -> when {
+                                greetingPending -> "Conectando…"
+                                resting -> "Diga “Eliane” ou “Liane”"
+                                session == null -> "Vamos conversar" + Graph.prefs.userName.takeIf { it.isNotBlank() }?.let { ", $it" }.orEmpty()
+                                else -> "Pronta — toque para falar"
+                            }
+                            Talk.Listening -> "Ouvindo…"
                             Talk.Thinking -> "Pensando… aguarde"
-                            Talk.Speaking -> "Tap to interrupt"
+                            Talk.Speaking -> "Falando… toque para interromper"
                         },
                         size = 24.sp, family = Oc.heading,
                     )
@@ -689,6 +738,11 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, onClose: (String?)
                         if (lastError.isNotBlank()) " · Último erro: $lastError" else "",
                     size = 11.sp, color = c.textDim, align = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 24.dp),
+                )
+                Txt(
+                    Speech.timingLabel(connectMs, listenMs, brainMs, voiceMs),
+                    size = 11.sp, color = c.textDim, align = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp), raw = true,
                 )
                 Spacer(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {

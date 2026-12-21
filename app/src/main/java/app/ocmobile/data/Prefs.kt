@@ -266,6 +266,9 @@ class Prefs(ctx: Context) {
     var userName by str("user_name", "")
     /** Language for speech recognition and read-aloud: "" means the phone's language. */
     var speechLang by str("speech_lang", "")
+    /** Recognizer component that last heard a full phrase ("ondevice" = on-device tier):
+     *  voice starts from it instead of walking candidates that already failed here. */
+    var voiceRecognizer by str("voice_recognizer", "")
     /** The reading voice by its engine name; empty picks the most natural one for the language. */
     var ttsVoice by str("tts_voice", "")
     /** ElevenLabs voice: the user's own API key (only on this phone), on/off and the chosen female voice. */

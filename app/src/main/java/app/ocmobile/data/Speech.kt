@@ -71,7 +71,9 @@ object Speech {
             if (android.os.Build.VERSION.SDK_INT >= 31 &&
                 runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx) }.getOrDefault(false)
             ) listOf(null) else emptyList()
-        return preferred + onDevice + rest
+        // start from the recognizer that already worked on this phone: walking dead
+        // candidates on every voice open was pure connection delay
+        return rememberedFirst(preferred + onDevice + rest, { componentKey(it) }, Graph.prefs.voiceRecognizer)
     }
 
     /**
@@ -93,6 +95,41 @@ object Speech {
             if (rec != null) return rec to candidate
         }
         return null
+    }
+
+    /** Stable key for a candidate, persisted when it hears a full phrase. */
+    fun componentKey(component: ComponentName?): String = component?.flattenToString() ?: "ondevice"
+
+    /** [remembered] first, the rest in their original order; unknown remembered = unchanged. */
+    fun <T> rememberedFirst(items: List<T>, key: (T) -> String, remembered: String): List<T> {
+        if (remembered.isBlank()) return items
+        val hit = items.firstOrNull { key(it) == remembered } ?: return items
+        return listOf(hit) + items.filter { it !== hit }
+    }
+
+    /** This candidate heard a full phrase: start from it next time. */
+    fun rememberGood(component: ComponentName?) { Graph.prefs.voiceRecognizer = componentKey(component) }
+
+    /** Recognizer watchdog: no sign of life at all is a dead candidate (detect fast,
+     *  one same-candidate retry, then advance); speech heard gets longer, and partials
+     *  keep resetting the clock, so a long phrase is never cut. */
+    fun recWatchdogMs(heardSpeech: Boolean): Long = if (heardSpeech) 20_000L else 8_000L
+
+    /**
+     * First TTS chunk that is already final while a reply still streams: only once the
+     * speakable text passes one chunk, so the first piece cannot grow anymore. Used to
+     * prefetch ElevenLabs synthesis during streaming; null = nothing safe yet.
+     */
+    fun firstStableChunk(streamed: String): String? {
+        val clean = speakable(streamed)
+        if (clean.length <= 380) return null
+        return chunks(clean).firstOrNull()
+    }
+
+    /** Per-stage voice timings for the diagnostic line; -1 = stage not measured yet. */
+    fun timingLabel(connectMs: Long, listenMs: Long, brainMs: Long, voiceMs: Long): String {
+        fun f(ms: Long) = if (ms < 0) "—" else if (ms < 1000) "${ms}ms" else "%.1fs".format(Locale.US, ms / 1000.0)
+        return "Tempos: conectar ${f(connectMs)} · ouvir ${f(listenMs)} · IA ${f(brainMs)} · voz ${f(voiceMs)}"
     }
 
     /** First external candidate, for callers that only need a component. Never our own package. */
@@ -138,8 +175,8 @@ object Speech {
         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
         // don't cut the phrase at the first short pause (default endpointing is eager and
         // chopped sentences mid-way); recognizers that ignore these extras keep their defaults
-        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
-        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L)
+        .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
         .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 500L)
         .apply {
             // the on-device tier only has downloaded language data: ask it to stay offline
