@@ -294,7 +294,15 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     // OpenRouter connected: she answers HERE in the current chat, no new screen.
                     // Online is the main brain, local server stopped. Device/offline task:
                     // online sends the request to the local brain, which takes over.
-                    val onlinePath = !code && !ghost && atts.isEmpty() &&
+                    // documents the app can read (TXT/CSV/DOCX/XLSX) go as extracted text to
+                    // whichever brain is chosen; images/PDF keep the existing local path
+                    val docText = if (atts.isNotEmpty() && atts.all { app.ocmobile.data.DocExtract.canExtract(it.name) })
+                        atts.joinToString("\n\n") { a ->
+                            val t = app.ocmobile.data.DocExtract.extract(ctx, a.uri, a.name)
+                            if (t == null) "[Não consegui ler ${a.name} — formato ou tamanho não suportado]"
+                            else "[Arquivo anexado: ${a.name}]\n$t"
+                        } else ""
+                    val onlinePath = !code && !ghost && (atts.isEmpty() || docText.isNotBlank()) &&
                         (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))
                     if (onlinePath && sending) {
                         // one online/command turn at a time: keep the draft, send nothing
@@ -311,7 +319,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                         unified.add(Triple("user", text, ""))
                         sendJob = scope.launch {
                             try {
-                                val reply = app.ocmobile.data.Hybrid.ask(ctx, text, history, sessionId = activeLocalSession) { soFar, source ->
+                                val reply = app.ocmobile.data.Hybrid.ask(ctx, if (docText.isBlank()) text else text + "\n\n" + docText, history, sessionId = activeLocalSession) { soFar, source ->
                                     unifiedStreaming = soFar; unifiedSource = source
                                 }
                                 reply.sessionId?.let { activeLocalSession = it }
