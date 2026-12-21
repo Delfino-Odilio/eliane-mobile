@@ -85,7 +85,7 @@ fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
         // a new grouping starts the list from the top, so its first heading isn't scrolled away
         androidx.compose.runtime.key(prefs.group()) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 112.dp + navBar)) {
-            if (prefs.drawerHeader) item { DrawerHeader { go(it) } }
+            if (prefs.drawerHeader) item { DrawerHeader({ go(it) }, { newChat() }) }
             item {
                 // the same sections in every look: a look changes how the app looks, never what it can do
                 // the sections, in the order and with the ones picked in Settings → Side menu
@@ -182,7 +182,7 @@ fun Avatar(size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
 
 /** Drawer header: each look has its own. */
 @Composable
-private fun DrawerHeader(go: (Route) -> Unit) {
+private fun DrawerHeader(go: (Route) -> Unit, newChat: () -> Unit) {
     val c = Oc.c
     when (Oc.look.id) {
         // ChatGPT: a search bar at the top
