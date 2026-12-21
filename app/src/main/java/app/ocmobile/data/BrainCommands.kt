@@ -103,6 +103,62 @@ object BrainCommands {
         return Hybrid.Reply(text, if (Graph.prefs.brainMode == "local") Hybrid.localLabel else Hybrid.onlineLabel)
     }
 
+
+    private fun modeText(): String = when (Graph.prefs.brainMode) {
+        "local" -> "IA local"
+        "online" -> "provedor online"
+        else -> "automático"
+    }
+
+    private fun localStatusText(): String = when {
+        Graph.devices.isRemote -> "computador remoto"
+        Graph.runtime.state.value is RuntimeState.Running && Graph.events.connected.value -> "conectada (servidor rodando)"
+        Graph.runtime.state.value is RuntimeState.Running -> "servidor rodando, reconectando…"
+        else -> "desconectada (servidor parado)"
+    }
+
+    private fun onlineStatusText(): String =
+        if (OpenRouter.connected) "conectado · ${OpenRouter.modelName}" else "não conectado (Configurações → OpenRouter)"
+
+    /**
+     * /provedor as a pretty text box, in the same spirit as /ajuda: what each brain
+     * does, who is connected, how to switch, and the origin label under replies.
+     * Plain text on purpose — it renders identically in chat, home and voice.
+     */
+    private fun provedorBox(action: String): Hybrid.Reply {
+        val text = """
+            ╭━━ 🧠 Provedor da Eliane ━━
+            ┃ $action
+            ┃ Agora quem responde: ${modeText()}
+            ┃
+            ┃ 🌐 ONLINE · OpenRouter — ${onlineStatusText()}
+            ┃ • Responde pela internet, no chat atual, com o prompt da Eliane.
+            ┃ • Bom para conversa e perguntas gerais; a IA local fica desligada.
+            ┃ • Não mexe no aparelho: arquivo, terminal e offline são da local.
+            ┃
+            ┃ 📱 IA LOCAL · OpenCode no aparelho — ${localStatusText()}
+            ┃ • Roda no próprio celular, mesmo sem internet.
+            ┃ • Faz o que mexe no dispositivo e responde a mensagem inteira.
+            ┃ • Pode demorar para acordar; ela espera sem trocar sozinha.
+            ┃
+            ┃ ⚙️ AUTOMÁTICO — um cérebro por vez
+            ┃ • Escolhe uma vez antes da mensagem: online se conectado,
+            ┃   senão local. Nunca mistura nem troca no meio da resposta.
+            ┃
+            ┃ 🔀 Como trocar
+            ┃ • /provedor — troca para o outro provedor conectado
+            ┃ • /provedor online · /provedor local · /provedor auto
+            ┃ • /provedor status — só mostra esta caixa, sem trocar
+            ┃ • Ou toque no botão de cérebro no topo do chat.
+            ┃ • O contexto da conversa vai junto na troca.
+            ┃
+            ┃ 🏷️ Embaixo de cada resposta aparece a origem:
+            ┃ “Cérebro online · OpenRouter” ou “Cérebro local · no aparelho”.
+            ╰━━━━━━━━━━━━━━━━━━━━━━
+        """.trimIndent()
+        return Hybrid.Reply(text, currentLabel())
+    }
+
     /** /conectar [online|local|auto|status]: manual switch + connection status, chat and voice. */
     private fun conectar(t: String, arg: String): Hybrid.Reply {
         val want = if (t.startsWith("/")) {
@@ -115,22 +171,10 @@ object BrainCommands {
             else -> "online"
         }
         if (want != "status") return trocar("/conectar", want)
-        val mode = when (Graph.prefs.brainMode) {
-            "local" -> "IA local"
-            "online" -> "provedor online"
-            else -> "automático"
-        }
-        val local = when {
-            Graph.devices.isRemote -> "computador remoto"
-            Graph.runtime.state.value is RuntimeState.Running && Graph.events.connected.value -> "conectada (servidor rodando)"
-            Graph.runtime.state.value is RuntimeState.Running -> "servidor rodando, reconectando…"
-            else -> "desconectada (servidor parado)"
-        }
-        val online = if (OpenRouter.connected) "conectado · ${OpenRouter.modelName}" else "não conectado (Configurações → OpenRouter)"
         val text = "Conexões da Eliane:\n" +
-            "• IA local: $local\n" +
-            "• Provedor online · OpenRouter: $online\n" +
-            "• Quem responde agora: $mode\n" +
+            "• IA local: ${localStatusText()}\n" +
+            "• Provedor online · OpenRouter: ${onlineStatusText()}\n" +
+            "• Quem responde agora: ${modeText()}\n" +
             "Para trocar manualmente: /conectar online, /conectar local ou /conectar auto."
         return Hybrid.Reply(text, if (Graph.prefs.brainMode == "local") Hybrid.localLabel else Hybrid.onlineLabel)
     }
@@ -141,14 +185,14 @@ object BrainCommands {
      * argument it picks that provider. The conversation context travels (see Hybrid).
      */
     private fun provedor(arg: String): Hybrid.Reply = when {
-        arg == "status" -> conectar("/conectar", "status")
-        arg.isBlank() && Graph.prefs.brainMode == "local" -> trocar("/provedor", "online")
-        arg.isBlank() -> trocar("/provedor", "local")
-        else -> sideOf(arg)?.let { trocar("/provedor", it) }
+        arg == "status" -> provedorBox("Só mostrando, sem trocar nada. 👇")
+        arg.isBlank() && Graph.prefs.brainMode == "local" -> trocar("/provedor", "online", box = true)
+        arg.isBlank() -> trocar("/provedor", "local", box = true)
+        else -> sideOf(arg)?.let { trocar("/provedor", it, box = true) }
             ?: invalido("/provedor, /provedor online, /provedor local, /provedor auto ou /provedor status")
     }
 
-    private fun trocar(t: String, arg: String): Hybrid.Reply {
+    private fun trocar(t: String, arg: String, box: Boolean = false): Hybrid.Reply {
         val cmd = t.substringBefore(' ')
         val want = when {
             cmd in setOf("/online", "/local", "/auto", "/automatico") ->
@@ -167,6 +211,7 @@ object BrainCommands {
             else -> return invalido("/trocar online, /trocar local ou /trocar auto")
         }
         if (want == "online" && !OpenRouter.connected) {
+            if (box) return provedorBox("⚠️ O online ainda não está conectado, então nada foi trocado. Conecte em Configurações → OpenRouter e tente de novo.")
             return Hybrid.Reply(
                 "O provedor online ainda não está conectado. Conecte na OpenRouter em Configurações → OpenRouter " +
                     "(abrir openrouter.ai/keys, criar a chave e colar no app) e depois diga /online.",
@@ -184,6 +229,7 @@ object BrainCommands {
                 "O contexto da conversa veio junto. Ela responde a mensagem inteira, sem troca automática. Diga /provedor para voltar."
             else -> "Pronto: modo automático — um cérebro por vez: online se conectado, senão local. Sem troca no meio da mensagem."
         }
+        if (box) return provedorBox("✅ $msg")
         return Hybrid.Reply(msg, if (want == "local") Hybrid.localLabel else Hybrid.onlineLabel)
     }
 
