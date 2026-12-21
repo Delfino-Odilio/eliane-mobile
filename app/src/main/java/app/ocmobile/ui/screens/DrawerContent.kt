@@ -59,7 +59,13 @@ import java.io.File
 fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
     if (Oc.almost) return AlmostDrawer(nav, shown, close)
     val c = Oc.c
+    // Eliane conversations can be backed by an OpenCode session. Keep them in the
+    // Eliane section only, instead of listing the same conversation again in Recents.
+    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
+    val elianeSessionIds = elianeConvs.mapNotNull { it.localSessionId }.toSet()
     val sessions = Graph.chats.chatsOnly(Graph.chats.sessions.collectAsState().value)
+        .filterNot { it.id in elianeSessionIds }
     val statuses by Graph.chats.statuses.collectAsState()
     val pinnedIds = Graph.prefs.pinnedSet()
     val pinned = if (Graph.prefs.drawerPinned) sessions.filter { it.id in pinnedIds } else emptyList()
@@ -70,10 +76,7 @@ fun DrawerContent(nav: Nav, shown: Boolean = true, close: () -> Unit) {
     val rest = sessions.count { !prefs.drawerPinned || it.id !in pinnedIds }
     val recent = sessions.filter { !showPinned || it.id !in pinnedIds }.let { l -> prefs.drawerRecent.toIntOrNull()?.let { l.take(it + more) } ?: l }
     fun go(r: Route) { close(); nav.root(r) }
-    // Eliane conversations (text/voice, online/local) live beside the local sessions:
-    // "New chat" opens a fresh empty one, tapping a saved one opens exactly that history
-    val elianeConvs by app.ocmobile.data.Conversations.list.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(Unit) { app.ocmobile.data.Conversations.ensureLoaded() }
+    // Saved Eliane conversations open by their own conversation id and preserve their linked session.
     fun newChat() { app.ocmobile.data.Conversations.handoff.value = ""; go(Route.Home) }
     fun openConv(id: String) { app.ocmobile.data.Conversations.handoff.value = id; go(Route.Home) }
 
