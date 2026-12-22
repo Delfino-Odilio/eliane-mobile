@@ -18,6 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
@@ -179,9 +182,17 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 .mapNotNull { (it as? JsonObject)?.str("worktree") }.filter { it != "/" }.distinct().take(24)
             // the chats by themselves: asked together with the helpers, a busy agent's helpers filled the 500 and
             // older chats dropped off the list as if deleted. The recent ones with helpers are for showing those.
-            val list = (api.listSessions(limit = 500, roots = true) + api.listSessions(limit = 300) +
-                repos.flatMap { d -> runCatching { api.listSessions(directory = d, limit = 500, roots = true) + api.listSessions(directory = d, limit = 100) }.getOrDefault(emptyList()) })
-                .distinctBy { it.id }
+            // In parallel, not in series: up to ~50 localhost calls back-to-back on
+            // every stream reconnect competed with the reply the user was waiting for.
+            val list = coroutineScope {
+                val jobs = listOf(
+                    async { runCatching { api.listSessions(limit = 500, roots = true) }.getOrDefault(emptyList()) },
+                    async { runCatching { api.listSessions(limit = 300) }.getOrDefault(emptyList()) },
+                ) + repos.map { d -> async {
+                    runCatching { api.listSessions(directory = d, limit = 500, roots = true) + api.listSessions(directory = d, limit = 100) }.getOrDefault(emptyList())
+                } }
+                jobs.awaitAll().flatten().distinctBy { it.id }
+            }
             all.value = list.associateBy { it.id }
             publish()
             loaded.value = true
@@ -190,10 +201,17 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
             val perms = ArrayList<PermissionReq>()
             val qs = ArrayList<QuestionReq>()
             val st = HashMap<String, String>()
-            for (d in dirs) {
-                runCatching { perms += api.permissions(d) }
-                runCatching { qs += api.questions(d) }
-                runCatching { api.statuses(d).forEach { (k, v) -> v.str("type")?.takeIf { it != "idle" }?.let { t -> st[k] = t } } }
+            coroutineScope {
+                dirs.map { d -> async {
+                    Triple(
+                        runCatching { api.permissions(d) }.getOrDefault(emptyList()),
+                        runCatching { api.questions(d) }.getOrDefault(emptyList()),
+                        runCatching { api.statuses(d) }.getOrDefault(emptyMap()),
+                    )
+                } }.awaitAll().forEach { (p2, q2, s2) ->
+                    perms += p2; qs += q2
+                    s2.forEach { (k, v) -> v.str("type")?.takeIf { it != "idle" }?.let { t -> st[k] = t } }
+                }
             }
             val (auto, manual) = perms.partition { autoAllows(it.permission) }
             permissions.value = manual
@@ -456,7 +474,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 } else attParts.forEach { add(it) }
             }
             // agent team: helpers in the config and a note to the main agent on how to use them
-            val team = run { Team.sync(); Team.instruction() }
+            val team = if (Team.on) run { Team.sync(); Team.instruction() } else Team.instruction()
             // in the Eliane look the agent is the Eliane cloud (Persona), unless turned off
             // anonymous chat: tell the agent not to remember anything from it
             val anon = if (isIncognito(sessionId)) "This is an anonymous chat. Do not save anything from it to memory, notes or files outside the task." else null // i18n-ignore

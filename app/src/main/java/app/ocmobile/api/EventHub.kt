@@ -87,7 +87,7 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
         // from the previous target while the new stream is still opening.
         connected.value = false
         status.value = "reconectando…"
-        var backoff = 1_000L
+        var backoff = 250L
         var failures = 0
         while (currentCoroutineContext().isActive) {
             var opened = false
@@ -95,7 +95,7 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
             val startedAt = SystemClock.elapsedRealtime()
             try {
                 withContext(Dispatchers.IO) { stream { opened = true } }
-                if (opened && SystemClock.elapsedRealtime() - startedAt > 10_000) { backoff = 1_000L; failures = 0 }
+                if (opened && SystemClock.elapsedRealtime() - startedAt > 10_000) { backoff = 250L; failures = 0 }
                 else if (!opened) failure = "fechou sem abrir"
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException || !currentCoroutineContext().isActive) {
@@ -110,7 +110,7 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
             if (recycled) {
                 // We dropped it on purpose: reconnect immediately, no failure counted,
                 // no backoff, no log spam.
-                backoff = 1_000L
+                backoff = 250L
                 failures = 0
                 continue
             }
@@ -128,7 +128,7 @@ class EventHub(private val api: OpenCodeApi, private val runtime: RuntimeControl
                 }
             }
             delay(backoff)
-            backoff = (backoff * 2).coerceAtMost(30_000)
+            backoff = (backoff * 2).coerceAtMost(5_000) // a dropped stream must not hide reply events for 30 s
         }
     }
 

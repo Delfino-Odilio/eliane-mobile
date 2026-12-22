@@ -31,8 +31,8 @@ You have a persistent memory: plain markdown files in $MEMORY_DIR. It survives b
 """.trim()
 
     /** How much memory text to put into the instructions in full; beyond that, only the index and the start of each shelf. */
-    private const val INLINE_LIMIT = 24_000
-    private const val SHELF_LIMIT = 4_000
+    private const val INLINE_LIMIT = 12_000
+    private const val SHELF_LIMIT = 2_000
 
     /**
      * Memory contents right in the instructions: without this the agent spends two extra rounds
@@ -108,7 +108,7 @@ The user talks to you from a phone app. It cannot see your terminal or your disk
             val lines = f.readLines().toMutableList()
             val i = lines.indexOfFirst { it.trimStart().removePrefix("- ").trim() == fact && it.trimStart().startsWith("- ") }
             if (i >= 0) { lines.removeAt(i); f.writeText(lines.joinToString("\n") + "\n") }
-            sync()
+            sync(force = true)
         }
     }
 
@@ -122,7 +122,7 @@ The user talks to you from a phone app. It cannot see your terminal or your disk
                 val it = if (idx.exists()) idx.readText() else "# Memory index\n\n" // i18n-ignore
                 if (!it.contains("(${f.name})")) idx.writeText(it.replace("Nothing saved yet.\n", "").trimEnd() + "\n- [${f.nameWithoutExtension.replace('-', ' ').replaceFirstChar { c -> c.uppercase() }}](${f.name})\n") // i18n-ignore
             }
-            sync()
+            sync(force = true)
         }
     }
 
@@ -132,8 +132,16 @@ The user talks to you from a phone app. It cannot see your terminal or your disk
         (shelves() + projectNotes()).forEach { append("---\n\n").append(runCatching { it.readText().trim() }.getOrDefault("")).append("\n\n") }
     }.trim()
 
+    @Volatile private var lastSyncAt = 0L
+    @Volatile private var cachedBlock: Pair<String, String>? = null
+
     /** Creates the directories and syncs the memory block in AGENTS.md with the settings and memory files. Writes only if something changed. */
-    fun sync() {
+    fun sync(force: Boolean = false) {
+        // Called before every local send: re-reading AGENTS.md and re-seeding skills
+        // each time put file IO in series before the request. Once a minute is plenty.
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSyncAt < 60_000) return
+        lastSyncAt = now
         runCatching {
             Graph.paths.host(CHAT_DIR).mkdirs()
             dir().mkdirs()
@@ -157,12 +165,20 @@ The user talks to you from a phone app. It cannot see your terminal or your disk
 
     /** How to use memory and what's in it: sent as the system part of every request in a chat with memory on. */
     fun systemBlock(): String {
-        // too big to send every time: the map (from the graph) instead, the agent opens what it needs
+        // Cache by shelf stamps + settings: reading every shelf from disk before
+        // every local message was serial IO in the send path. Any edit changes a
+        // stamp and the next message rebuilds the block.
+        val p = Graph.prefs
+        val stamp = shelves().joinToString("|") { it.name + ":" + it.length() + ":" + it.lastModified() } +
+            "#" + p.memoryMode + "#" + p.memoryTopics + "#" + p.memoryCustom.hashCode()
+        cachedBlock?.let { (k, v) -> if (k == stamp) return v }
         val size = shelves().sumOf { it.length() }
-        return prompt() + "\n\n" + if (size > MAP_LIMIT) MemoryIO.map(dir(), MEMORY_DIR) else snapshot()
+        val block = prompt() + "\n\n" + if (size > MAP_LIMIT) MemoryIO.map(dir(), MEMORY_DIR) else snapshot()
+        cachedBlock = stamp to block
+        return block
     }
     /** Above this, chats get the map of memory instead of all of it. */
-    const val MAP_LIMIT = 12_000
+    const val MAP_LIMIT = 6_000
 
     /** A zip or .md files from the user (a memory export from Claude, say) onto the shelves. */
     fun importUris(ctx: android.content.Context, uris: List<android.net.Uri>): Int {
@@ -177,7 +193,7 @@ The user talks to you from a phone app. It cannot see your terminal or your disk
         }
         val n = MemoryIO.import(tmp, dir())
         tmp.deleteRecursively()
-        sync()
+        sync(force = true)
         return n
     }
 
@@ -197,7 +213,7 @@ The user talks to you from a phone app. It cannot see your terminal or your disk
         val f = Graph.paths.globalAgentsMd
         f.parentFile?.mkdirs()
         f.writeText(text.trim() + "\n")
-        sync()
+        sync(force = true)
     }
 
     fun addNote(text: String) {

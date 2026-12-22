@@ -143,8 +143,16 @@ object Conversations {
         return (if (from > 0) "…" else "") + text.substring(from, to).replace(Regex("\\s+"), " ") + (if (to < text.length) "…" else "")
     }
 
+    // Encoding the whole history to JSON on the caller's thread (the UI thread on
+    // send) grew with every conversation and delayed the first token. A single
+    // background thread keeps writes in order; the in-memory list is already final.
+    private val persistQueue = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "eliane-conversations").apply { isDaemon = true }
+    }
+
     private fun persist() {
-        Graph.prefs.elianeConversations = encode(list.value)
+        val snapshot = list.value
+        persistQueue.execute { runCatching { Graph.prefs.elianeConversations = encode(snapshot) } }
     }
 
     fun newId(): String = "conv-" + UUID.randomUUID().toString()

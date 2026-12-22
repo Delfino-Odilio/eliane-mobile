@@ -272,10 +272,10 @@ object Hybrid {
         // travel as a hidden part, so switching brains keeps the whole conversation
         val serverTexts = chat.messages.filter { !it.id.startsWith("zzzz-") }
             .flatMap { m -> m.parts.filter { it.type == "text" }.map { it.text.trim() } }.toHashSet()
-        val missing = history.filter { it.second.trim() !in serverTexts }.takeLast(24)
+        val missing = history.filter { it.second.trim() !in serverTexts }.takeLast(12)
         val contextBlock = if (missing.isEmpty()) null else buildString {
             append("Contexto da conversa até aqui (parte foi respondida pelo cérebro online da Eliane; continue daí, sem repetir):\n")
-            var budget = 12_000
+            var budget = 6_000
             for ((role, content) in missing) {
                 val line = (if (role == "user") "Usuário: " else "Eliane: ") + content.take(budget) + "\n"
                 append(line); budget -= line.length
@@ -309,9 +309,8 @@ object Hybrid {
             // steps / follow-up messages may still come): only finish once it is idle
             val done = chat.messages.drop(beforeCount).any { !it.info.isUser && it.info.time.completed != null }
             if (!busy && (done || wasBusy)) break
-            delay(120) // tighter poll: the reply is spoken, every 250ms was audible latency
+            delay(50) // event text is already in memory; a long poll only delays showing it
         }
-        delay(120)
         val reply = chat.messages.drop(beforeCount).lastOrNull { !it.info.isUser }
             ?: chat.messages.lastOrNull { !it.info.isUser && it.id !in beforeIds }
         // a server/model error is a failure, never the answer text

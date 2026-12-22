@@ -215,7 +215,7 @@ class Chat(val id: String, private val api: OpenCodeApi) {
                 val pid = props.str("partID") ?: return
                 // Tokens arrive dozens per second: buffer them and apply at most once per frame.
                 pending.getOrPut(mid to pid) { StringBuilder() }.append(props.str("delta") ?: "")
-                if (!flushQueued) { flushQueued = true; frameHandler.postDelayed(flusher, 24) }
+                if (!flushQueued) { flushQueued = true; frameHandler.postDelayed(flusher, 16) }
             }
             "message.part.removed" -> {
                 val m = find(props.str("messageID") ?: return) ?: return

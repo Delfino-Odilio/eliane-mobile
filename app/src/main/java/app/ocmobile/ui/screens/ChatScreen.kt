@@ -116,6 +116,8 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
     val pickReq = app.ocmobile.ui.components.UiRequests.pickModel
     val pickStart = remember(id) { pickReq }
     LaunchedEffect(pickReq) { if (pickReq > pickStart) state.showModel = true }
+    // warm the chosen brain while the chat loads, not after the user hits send
+    LaunchedEffect(id) { app.ocmobile.data.Hybrid.prewarm() }
     var viewer by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }

@@ -28,7 +28,7 @@ object OpenRouter {
     private const val API = "https://openrouter.ai/api/v1"
 
     private val http = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
         // reuse the TLS connection across turns; ping keeps a long stream provably alive
         .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES))
         .pingInterval(25, TimeUnit.SECONDS).build()
@@ -49,8 +49,8 @@ object OpenRouter {
      */
     fun trimHistory(
         history: List<Pair<String, String>>,
-        maxChars: Int = 12_000,
-        maxMessages: Int = 24,
+        maxChars: Int = 6_000,
+        maxMessages: Int = 16,
     ): List<Pair<String, String>> {
         if (history.isEmpty()) return history
         val kept = ArrayDeque<Pair<String, String>>()
@@ -154,6 +154,13 @@ object OpenRouter {
             .put("model", model)
             .put("messages", messages)
             .put("stream", true)
+            // Fast first token: route to the lowest-latency provider for the chosen
+            // model instead of OpenRouter's price-weighted default, and keep hidden
+            // reasoning short (free/router models can otherwise think for a long
+            // time before the first visible token). Unsupported knobs are ignored
+            // by providers that do not offer them.
+            .put("provider", JSONObject().put("sort", "latency").put("allow_fallbacks", true))
+            .put("reasoning", JSONObject().put("effort", "low").put("exclude", true))
             .toString().toRequestBody("application/json".toMediaType())
         val req = request("/chat/completions", key).post(payload).build()
         val call = http.newCall(req)
@@ -169,6 +176,7 @@ object OpenRouter {
                 if (!r.isSuccessful) throw IllegalStateException(errorOf(r.code, r.body?.string().orEmpty()))
                 val source = r.body?.source() ?: throw IllegalStateException("A OpenRouter não respondeu. Tente de novo.")
                 val out = StringBuilder()
+                var lastEmitAt = 0L
                 var sawDone = false
                 var finish: String? = null
                 while (true) {
@@ -191,8 +199,15 @@ object OpenRouter {
                     val delta = choice?.optJSONObject("delta")?.optString("content").orEmpty()
                     if (delta.isNotEmpty()) {
                         out.append(delta)
-                        val soFar = out.toString()
-                        withContext(Dispatchers.Main) { onDelta(soFar) }
+                        // First token immediately; after that at most ~20 UI updates/s.
+                        // A Main-thread hop + full markdown recompose per token was
+                        // competing with the stream itself on slower phones.
+                        val now = System.currentTimeMillis()
+                        if (lastEmitAt == 0L || now - lastEmitAt >= 50) {
+                            lastEmitAt = now
+                            val soFar = out.toString()
+                            withContext(Dispatchers.Main) { onDelta(soFar) }
+                        }
                     }
                 }
                 // stream cut without [DONE] and without a finish_reason: partial text
@@ -202,6 +217,11 @@ object OpenRouter {
                 when (finish) {
                     "error" -> throw IllegalStateException("A OpenRouter interrompeu a resposta. Tente de novo.")
                     "content_filter" -> throw IllegalStateException("O modelo bloqueou essa resposta (filtro de conteúdo). Tente reformular.")
+                }
+                // Flush the tail the 50 ms throttle may have held back.
+                if (out.isNotEmpty()) {
+                    val soFar = out.toString()
+                    withContext(Dispatchers.Main) { onDelta(soFar) }
                 }
                 val text = out.toString().trim()
                     .ifBlank { throw IllegalStateException("O modelo não respondeu nada. Tente outro modelo gratuito.") }
