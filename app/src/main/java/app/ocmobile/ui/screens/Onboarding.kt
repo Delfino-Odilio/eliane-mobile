@@ -457,7 +457,8 @@ private fun AccountStep(rt: RuntimeState, chosen: String?, onPick: (String) -> U
     Scroll {
         StepTitle("Conectar uma conta", "Tudo aqui, na hora de configurar: cada botão abre a função. As chaves ficam só neste celular.")
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AccountOption("openrouter", chosen, true, Ic.Key, "OpenRouter — cérebro online", "Adicionar a API key; ela responde no chat atual, servidor local parado", primary = true, onPick = onPick)
+            AccountOption("login", chosen, true, Ic.Chat, "Todas as opções de conexão", "OpenRouter, local e cada função num lugar só", primary = true, onPick = onPick)
+            AccountOption("openrouter", chosen, true, Ic.Key, "OpenRouter — cérebro online", "Adicionar a API key; ela responde no chat atual, servidor local parado", onPick = onPick)
             AccountOption("local", chosen, true, Ic.Server, "Servidor local — cérebro no aparelho", "Executa no dispositivo e offline; um cérebro por vez, troca no botão ou /provedor", onPick = onPick)
             AccountOption("free", chosen, ready, Ic.Sparkle, "Start free", "No account, free models right away", onPick = onPick)
             AccountOption("github", chosen, ready, Ic.GitHub, "Continue with GitHub", "Copilot's free models", onPick = onPick)
@@ -465,7 +466,6 @@ private fun AccountStep(rt: RuntimeState, chosen: String?, onPick: (String) -> U
             AccountOption("opencode", chosen, ready, Ic.Key, "OpenCode account", "Zen and Go plans", onPick = onPick)
             AccountOption("providers", chosen, true, Ic.Globe, "Outros provedores de IA", "Todas as opções de provedor e chave", onPick = onPick)
             AccountOption("settings", chosen, true, Ic.Settings, "Voz e ElevenLabs", "Configurações completas: voz e GitHub", onPick = onPick)
-            AccountOption("login", chosen, true, Ic.Chat, "Todas as opções de conexão", "OpenRouter, local e cada função num lugar só", onPick = onPick)
         }
         if (rt is RuntimeState.InstallFailed) {
             Txt(rt.message, Modifier.padding(horizontal = 24.dp, vertical = 16.dp), size = 14.sp, color = c.danger, lineHeight = 20.sp)
