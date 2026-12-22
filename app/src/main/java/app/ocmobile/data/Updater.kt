@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Updates from GitHub releases of the app's own public repo (no account embedded):
- * on launch it checks Delfino-Odilio/eliane-mobile, compares the version with the
+ * on launch it checks the project releases, compares the version with the
  * installed one, and the UI pops up "Nova versão disponível". The APK only downloads
  * inside the app after the user taps "Baixar agora", with progress, into the internal
  * cache; then the Android installer opens via FileProvider and the user confirms

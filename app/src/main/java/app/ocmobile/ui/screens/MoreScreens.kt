@@ -424,7 +424,7 @@ fun AboutScreen(nav: Nav) {
                 SettingsRow("Eliane", subtitle = "v${BuildConfig.VERSION_NAME}", icon = Ic.Info)
                 SettingsRow("What's new", subtitle = "What the newest version brought", icon = Ic.Sparkle, onClick = { app.ocmobile.ui.components.WhatsNewUi.open = true })
                 SettingsRow("Eliane", subtitle = Graph.prefs.petCount.let { "Petted $it ${if (it == "1") "time" else "times"}" }, icon = Ic.Cloud, chevron = true, onClick = { nav.push(app.ocmobile.ui.Route.MascotSettings) })
-                SettingsRow("Source on GitHub", subtitle = "Delfino-Odilio/eliane-mobile", icon = Ic.GitHub, onClick = { open("https://github.com/Delfino-Odilio/eliane-mobile") })
+                SettingsRow("Source on GitHub", subtitle = "eliane-mobile", icon = Ic.GitHub, onClick = { open("https://github.com/${app.ocmobile.data.Updater.REPO}") })
                 SettingsRow("OpenCode (in container)", subtitle = Graph.prefs.opencodeVersion.ifBlank { "not installed" }, icon = Ic.Terminal)
                 SettingsRow("OpenCode documentation", icon = Ic.External, onClick = { open("https://opencode.ai/docs") })
                 SettingsRow("OpenCode Go console", icon = Ic.External, onClick = { open("https://opencode.ai/console") })

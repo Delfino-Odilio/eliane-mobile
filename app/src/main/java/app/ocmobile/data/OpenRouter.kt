@@ -75,7 +75,7 @@ object OpenRouter {
         .url("$API$path")
         .header("Authorization", "Bearer $key")
         .header("X-Title", "Eliane")
-        .header("HTTP-Referer", "https://github.com/Delfino-Odilio/eliane-mobile")
+        .header("HTTP-Referer", "https://github.com/${Updater.REPO}")
 
     private fun errorOf(code: Int, body: String): String {
         val msg = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()

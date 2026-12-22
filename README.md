@@ -1,9 +1,5 @@
 <p align="center">
-  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/Delfino-Odilio/eliane-mobile?include_prereleases&style=flat-square&label=release&labelColor=141413&color=4a7dfb" alt="Release mais recente"></a>
-  <a href="../../releases"><img src="https://img.shields.io/github/downloads/Delfino-Odilio/eliane-mobile/total?style=flat-square&label=downloads&labelColor=141413&color=3fb98b" alt="Downloads"></a>
-  <a href="../../stargazers"><img src="https://img.shields.io/github/stars/Delfino-Odilio/eliane-mobile?style=flat-square&label=stars&labelColor=141413&color=e0a33a" alt="Stars"></a>
   <img src="https://img.shields.io/badge/Android-8%2B-F0EEE6?style=flat-square&labelColor=141413" alt="Android 8+">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/Delfino-Odilio/eliane-mobile?style=flat-square&labelColor=141413&color=F0EEE6" alt="Licença MIT"></a>
 </p>
 
 <p align="center">
@@ -18,7 +14,7 @@ A **Eliane** roda um servidor OpenCode completo no seu celular Android. Ela desc
 
 O agente escreve e executa código, constrói sites que você abre na hora, responde com gráficos e imagens e pode agir no próprio celular. Você não precisa de computador, mas também pode conectar ao OpenCode rodando em um.
 
-Nesta versão (mantida por [@Delfino-Odilio](https://github.com/Delfino-Odilio)):
+Nesta versão:
 
 - **Assistente de voz padrão** — a Eliane pode ser o assistente digital do Android: o gesto/botão abre a tela de voz já ouvindo, você fala, ela manda para o agente e responde por voz.
 - **Sem tela de atualização** — nada de janela "nova versão disponível" interrompendo o uso.
@@ -113,6 +109,6 @@ A Eliane é um cliente não oficial e não tem afiliação com os desenvolvedore
 
 ## Créditos
 
-Este projeto é baseado no **eliane-mobile** original, criado por **mistqkw** — todos os créditos pela criação do app, da interface e da arquitetura original são dele. Esta versão é uma adaptação mantida por [@Delfino-Odilio](https://github.com/Delfino-Odilio), com assistente de voz padrão, remoção da tela de atualização e build/release próprios.
+Este projeto é baseado no **eliane-mobile** original, criado por **mistqkw** — todos os créditos pela criação do app, da interface e da arquitetura original são dele. Esta versão é uma adaptação com assistente de voz padrão, remoção da tela de atualização e build/release próprios.
 
 Copyright (c) 2026 mistqkw — licenciado sob a licença MIT (veja o arquivo [`LICENSE`](LICENSE)).
