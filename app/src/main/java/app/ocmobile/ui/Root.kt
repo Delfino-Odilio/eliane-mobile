@@ -160,7 +160,7 @@ fun OcRoot() {
         UndoHost()
         ReplyBanner()
         if (Graph.prefs.onboarded && rt is RuntimeState.Running) app.ocmobile.ui.screens.StorageOffer(remember { app.ocmobile.ui.NavMemory.nav })
-        if (Graph.prefs.onboarded) Android14NoticeHost()
+        if (Graph.prefs.onboarded) FinalNoticesHost()
     }
 }
 
@@ -629,12 +629,16 @@ private fun RouteContent(r: Route, nav: Nav, open: () -> Unit) {
  * "Agora não" (or tapping outside) only closes it for this session.
  */
 @Composable
-private fun Android14NoticeHost() {
+private fun FinalNoticesHost() {
     val c = Oc.c
     var closedThisSession by remember { mutableStateOf(false) }
-    // the warning is about Android 14+ killing the local server: on older Android it never applies
-    if (android.os.Build.VERSION.SDK_INT < 34) return
-    if (Graph.prefs.android14NoticeSeen || closedThisSession) return
+    // First popup: the Android 14+ warning, when it applies. Only after it is answered
+    // (or on older Android / already dismissed for good) the final beta popup may show.
+    val android14Applies = android.os.Build.VERSION.SDK_INT >= 34 && !Graph.prefs.android14NoticeSeen
+    if (!android14Applies || closedThisSession) {
+        app.ocmobile.ui.components.BetaFinalHost()
+        return
+    }
     app.ocmobile.ui.components.OcDialog(
         "Atenção",
         onDismiss = { closedThisSession = true },
