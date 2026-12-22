@@ -40,7 +40,6 @@ object BrainCommands {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
             setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins")
-        if (t.startsWith("me lembre") || t.startsWith("lembre-me") || t.startsWith("avise-me")) return true
         return VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) || VOICE_SWITCH.matches(t) ||
             VOICE_SWAP_PROVIDER.matches(t) || VOICE_LIST_MODELS.matches(t) || VOICE_MODEL_SWITCH.matches(t)
     }
@@ -52,7 +51,7 @@ object BrainCommands {
         val cmd = t.substringBefore(' ')
         val arg = t.substringAfter(' ', "").trim()
         return when {
-            cmd == "/lembrete" || cmd == "/lembretes" || t.startsWith("me lembre") || t.startsWith("avise-me") -> lembrete(text)
+            cmd == "/lembrete" || cmd == "/lembretes" -> lembrete(text)
             cmd == "/tarefa" || cmd == "/tarefas" -> tarefa(text.trim().substringAfter(' ', "").trim())
             cmd == "/plugins" -> Hybrid.Reply("Central de Plugins em Configurações → Plugins, lembretes, tarefas e diagnóstico. Ativos: " +
                 Plugins.catalog.filter { it.real && Plugins.enabled(it.id) }.joinToString(", ") { it.name } +

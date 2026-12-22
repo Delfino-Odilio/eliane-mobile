@@ -675,7 +675,14 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                                 injected?.let { app.ocmobile.data.Hybrid.finishAssistant(it) }
                                 // the risk notice was declined: the text comes back to the input
                                 if (ex is app.ocmobile.data.MegaSearch.Cancelled) { state.text = text; state.attachments.addAll(atts) }
-                                else hub.toasts.tryEmit(ex.message ?: "Send failed")
+                                else {
+                                    // Error as a visible bubble, never only a toast that can be missed.
+                                    if (onlinePath && injected == null) runCatching {
+                                        app.ocmobile.data.Hybrid.finishAssistant(
+                                            app.ocmobile.data.Hybrid.injectAssistant(chat, "⚠️ " + (ex.message ?: "Não consegui responder. Tente de novo."), ""))
+                                    }
+                                    hub.toasts.tryEmit(ex.message ?: "Send failed")
+                                }
                             } finally {
                                 sendingNow = false; sendJob = null
                             }

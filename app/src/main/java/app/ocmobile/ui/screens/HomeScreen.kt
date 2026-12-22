@@ -311,12 +311,14 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                         val history = unified.map { it.first to it.second }
                         // the conversation exists (and is saved) before the first message goes:
                         // a failure or a closed app never loses it, and it never mixes with another
-                        val isNewConv = activeConvId == null
-                        val convId = activeConvId ?: app.ocmobile.data.Conversations.create(text).id
-                            .also { activeConvId = it }
-                        if (!isNewConv)
-                            app.ocmobile.data.Conversations.append(convId, app.ocmobile.data.ConvTurn("user", text))
+                        // Bubble first; saving the conversation can never block sending.
                         unified.add(Triple("user", text, ""))
+                        val isNewConv = activeConvId == null
+                        val convId = activeConvId ?: runCatching {
+                            app.ocmobile.data.Conversations.create(text).id.also { activeConvId = it }
+                        }.getOrNull()
+                        if (!isNewConv && convId != null)
+                            runCatching { app.ocmobile.data.Conversations.append(convId, app.ocmobile.data.ConvTurn("user", text)) }
                         sendJob = scope.launch {
                             try {
                                 val reply = app.ocmobile.data.Hybrid.ask(ctx, if (docText.isBlank()) text else text + "\n\n" + docText, history, sessionId = activeLocalSession) { soFar, source ->
@@ -324,10 +326,12 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                                 }
                                 reply.sessionId?.let { activeLocalSession = it }
                                 unified.add(Triple("assistant", reply.text, reply.source))
-                                app.ocmobile.data.Conversations.append(
-                                    convId, app.ocmobile.data.ConvTurn("assistant", reply.text, reply.source),
-                                    localSessionId = reply.sessionId,
-                                )
+                                if (convId != null) runCatching {
+                                    app.ocmobile.data.Conversations.append(
+                                        convId, app.ocmobile.data.ConvTurn("assistant", reply.text, reply.source),
+                                        localSessionId = reply.sessionId,
+                                    )
+                                }
                             } catch (e: CancellationException) {
                                 // Stop: the partial reply goes (finally clears it), the user's
                                 // bubble stays saved, no error toast
