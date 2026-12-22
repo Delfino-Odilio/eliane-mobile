@@ -106,7 +106,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
     // coming back to home it's already there: no fading in again (that read as a dark blink after back)
     val settled = app.ocmobile.ui.components.LocalSettled.current
     var shown by remember { mutableStateOf(settled) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { shown = true }
+    androidx.compose.runtime.LaunchedEffect(Unit) { shown = true; app.ocmobile.data.Hybrid.prewarm() }
     val activeDevice by Graph.devices.activeId.collectAsState()
     val connected by Graph.events.connected.collectAsState()
     var dirRev by remember { mutableStateOf(0) }

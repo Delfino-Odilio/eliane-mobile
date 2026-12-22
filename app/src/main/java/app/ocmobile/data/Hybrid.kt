@@ -286,7 +286,9 @@ object Hybrid {
         val sentAt = System.currentTimeMillis()
         var visible = false
         var lastEmitted = ""
-        var wasBusy = withTimeoutOrNull(45_000) { Graph.chats.statuses.first { it[id] != null } } != null
+        // Never wait here: a fast reply may never show a busy status, and waiting
+        // for one held the answer back. The loop below watches status live.
+        var wasBusy = Graph.chats.statuses.value[id] != null
         val deadline = System.currentTimeMillis() + 15 * 60_000
         while (System.currentTimeMillis() < deadline) {
             val fresh = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
