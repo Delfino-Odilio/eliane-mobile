@@ -178,7 +178,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
         // winter: snow falls behind the greeting and settles into a drift right over the input
         var heroRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
         if (!ghost) app.ocmobile.ui.components.SnowField(Modifier.matchParentSize().graphicsLayer { alpha = 1f - prog.value * 1.6f }) { heroRect }
-        if (!code && !ghost && app.ocmobile.data.OpenRouter.connected && (unified.isNotEmpty() || sending)) {
+        if (!code && !ghost && (unified.isNotEmpty() || sending)) {
             val listState = rememberLazyListState()
             androidx.compose.runtime.LaunchedEffect(unified.size, unifiedStreaming) {
                 val last = unified.size + if (sending) 1 else 0
@@ -221,7 +221,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             }
         }
         // centered while it fits; on a short screen (large text, split screen, landscape) it scrolls instead of running under the top bar
-        if (code || ghost || !app.ocmobile.data.OpenRouter.connected || (unified.isEmpty() && !sending))
+        if (code || ghost || (unified.isEmpty() && !sending))
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val fitH = maxHeight
         Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).graphicsLayer { alpha = 1f - prog.value * 1.6f; translationY = -prog.value * 40f }, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -336,7 +336,9 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                                 // error: the typed text comes back to the field for a retry
                                 // (the saved user turn is not duplicated on resend)
                                 if (state.text.isBlank()) state.text = text
-                                Graph.chats.toasts.tryEmit(e.message ?: "Não consegui responder. Tente de novo.")
+                                val err = e.message ?: "Não consegui responder. Tente de novo."
+                                unified.add(Triple("assistant", "⚠️ $err", ""))
+                                Graph.chats.toasts.tryEmit(err)
                             } finally { sending = false; unifiedStreaming = ""; unifiedSource = ""; sendJob = null }
                         }
                     } else {

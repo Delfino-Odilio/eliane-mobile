@@ -748,7 +748,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
         }) { OcTextField(t, { t = it }) }
     }
     // no "are you sure?": leave the chat, it disappears, and "Undo" at the bottom brings it back
-    if (confirmDelete) LaunchedEffect(Unit) { confirmDelete = false; nav.pop(); hub.deleteWithUndo(listOf(id)) }
+    if (confirmDelete) LaunchedEffect(Unit) { confirmDelete = false; app.ocmobile.data.Conversations.handoff.value = ""; nav.root(app.ocmobile.ui.Route.Home); hub.deleteWithUndo(listOf(id)) }
     if (showDiff) DiffSheet(id, chat.directory) { showDiff = false }
     if (showTimeline) TimelineSheet(chat) { showTimeline = false }
     if (showGit) chat.directory?.let { GitSheet(it) { showGit = false } }

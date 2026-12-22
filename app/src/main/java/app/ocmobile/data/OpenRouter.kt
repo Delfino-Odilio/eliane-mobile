@@ -145,8 +145,12 @@ object OpenRouter {
         if (key.isBlank()) throw IllegalStateException("Conecte sua chave da OpenRouter primeiro (Configurações → OpenRouter).")
         val messages = JSONArray()
         val lastUser = history.lastOrNull { it.first == "user" }?.second.orEmpty()
-        messages.put(JSONObject().put("role", "system").put("content",
-            system + Personalities.instruction() + SmartMemory.contextFor(lastUser) + Centers.knowledgeContext(lastUser)))
+        // Fail-open: personalidade/memória/conhecimento são opcionais. Qualquer erro
+        // nesses módulos nunca pode impedir a resposta — volta ao prompt que funcionava.
+        val extra = runCatching { Personalities.instruction() }.getOrDefault("") +
+            runCatching { SmartMemory.contextFor(lastUser) }.getOrDefault("") +
+            runCatching { Centers.knowledgeContext(lastUser) }.getOrDefault("")
+        messages.put(JSONObject().put("role", "system").put("content", system + extra))
         trimHistory(history).forEach { (role, content) ->
             messages.put(JSONObject().put("role", role).put("content", content))
         }

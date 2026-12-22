@@ -126,7 +126,11 @@ fun EvolutionScreen(nav: Nav) {
                                 SmallButton(if (conv.pinned) "Desafixar" else "Fixar",
                                     { Conversations.update(conv.id, pinned = !conv.pinned); rev++ })
                                 SmallButton(if (conv.archived) "Restaurar" else "Arquivar",
-                                    { Conversations.update(conv.id, archived = !conv.archived); rev++ })
+                                    { val archiving = !conv.archived; Conversations.update(conv.id, archived = archiving); rev++
+                                      if (archiving) { Conversations.handoff.value = ""; nav.root(Route.Home) } })
+                                SmallButton("Apagar",
+                                    { Conversations.update(conv.id, trashed = true); rev++
+                                      Conversations.handoff.value = ""; nav.root(Route.Home) })
                             }
                         })
                 }
