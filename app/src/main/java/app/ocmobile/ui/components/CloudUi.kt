@@ -305,7 +305,12 @@ fun PixelCloud(modifier: Modifier, thinking: Boolean = false, interactive: Boole
     }
 
     // a cue from outside (a new tour page): answers with a random reaction, like a tap
-    LaunchedEffect(cue) { if (cue != null) { delay(250); tapReaction() } }
+    LaunchedEffect(cue) {
+        if (cue == "beta-wink") {
+            // final beta welcome: Eliane winks with one eye, calmly, while the popup is open
+            while (true) { mood = CloudMood.Wink; delay(1100); mood = CloudMood.Idle; delay(900) }
+        } else if (cue != null) { delay(250); tapReaction() }
+    }
     // the agent finished: a happy hop; an error: eyes down and a small settle
     val outcome = MascotSignals.outcome
     val hop = app.ocmobile.ui.theme.rememberMotionEnabled()
