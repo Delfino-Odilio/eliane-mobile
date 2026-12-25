@@ -43,9 +43,23 @@ object Places {
     data class Place(val name: String, val address: String, val lat: Double, val lng: Double)
 
     private val http = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(7, TimeUnit.SECONDS)
+        .callTimeout(8, TimeUnit.SECONDS)
         .build()
+
+    // Place lookups repeat a lot ("Santa Maria", "Fripisa", "INSS"): cache a day,
+    // and answer the best-known Teresina landmarks instantly with no network.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Place>>()
+    private val known = listOf(
+        listOf("santa maria") to Place("Santa Maria", "Santa Maria, Teresina - PI", -4.9890498, -42.8376268),
+        listOf("monte verde") to Place("Monte Verde", "Monte Verde, Teresina - PI", -4.9936041, -42.8203297),
+        listOf("fripisa", "praca do fripisa", "praca rio branco") to
+            Place("Praça do Fripisa", "Centro, Teresina - PI", -5.087702, -42.810082),
+        listOf("centro", "centro de teresina") to Place("Centro de Teresina", "Centro, Teresina - PI", CENTER_LAT, CENTER_LNG),
+    )
+    private fun foldKey(s: String): String = java.text.Normalizer.normalize(s.lowercase().trim(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
 
     private fun num(o: JsonObject, k: String): Double? {
         val p = o[k] as? JsonPrimitive ?: return null
@@ -145,7 +159,7 @@ object Places {
         return Place(name, pick.first, pick.second, pick.third)
     }
 
-    private fun nominatim(query: String, biasLat: Double?, biasLng: Double?): Place? {
+    private suspend fun nominatim(query: String, biasLat: Double?, biasLng: Double?): Place? {
         val q = query.trim()
         fun withCity(s: String) = if (s.contains("teresina", ignoreCase = true)) s else "$s, Teresina, Piauí"
         // "parada do Fripisa", "em frente ao INSS", "INSS da zona leste": clean filler words so OSM finds the place
@@ -156,26 +170,42 @@ object Places {
             .replace(Regex("(?i)\\s+(do|da|de)\\s*$"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+        // Best guess first, at most two tries: four serial Nominatim calls were
+        // seconds of the destination delay.
         val attempts = listOf(
-            q,
-            withCity(q),
-            if (cleaned.isNotEmpty() && cleaned != q) cleaned else null,
-            if (cleaned.isNotEmpty() && cleaned != q) withCity(cleaned) else null,
+            withCity(cleaned.ifEmpty { q }),
+            if (cleaned.isNotEmpty() && cleaned != q) withCity(q) else null,
         ).filterNotNull().distinct()
-        for (a in attempts) nominatimSearch(a, biasLat, biasLng)?.let { return it }
-        return null
+        // Attempts in parallel, best guess wins ties: serial geocoding was a
+        // fixed tax on every destination, whatever the bairro/rua.
+        val results = kotlinx.coroutines.coroutineScope {
+            attempts.map { a -> kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { nominatimSearch(a, biasLat, biasLng) }.getOrNull()
+            } }.map { it.await() }
+        }
+        return results.firstOrNull { it != null }
     }
 
     /** Finds a place by name, neighborhood, address or landmark. [biasLat]/[biasLng] prefer nearby results. */
     suspend fun search(query: String, key: String, biasLat: Double? = null, biasLng: Double? = null): Place? = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.isEmpty()) return@withContext null
+        val folded = foldKey(q).removePrefix("bairro ").removePrefix("para ").removePrefix("pra ")
+        known.firstOrNull { (aliases, _) -> folded in aliases }?.let { return@withContext it.second }
+        val cacheKey = folded + "|" + (biasLat?.let { "%.2f".format(java.util.Locale.US, it) } ?: "")
+        cache[cacheKey]?.let { (at, v) -> if (System.currentTimeMillis() - at < 24 * 60 * 60_000) return@withContext v }
+        val found = searchUncached(q, key, biasLat, biasLng)
+        found?.let { cache[cacheKey] = System.currentTimeMillis() to it }
+        found
+    }
+
+    private suspend fun searchUncached(q: String, key: String, biasLat: Double?, biasLng: Double?): Place? {
         if (key.isNotBlank()) {
-            runCatching { googleGeocode(q, key) }.getOrNull()?.let { return@withContext it }
+            runCatching { googleGeocode(q, key) }.getOrNull()?.let { return it }
             val withCity = if (q.contains("teresina", true)) q else "$q, Teresina - PI"
-            runCatching { googlePlaces(withCity, key, biasLat, biasLng) }.getOrNull()?.let { return@withContext it }
+            runCatching { googlePlaces(withCity, key, biasLat, biasLng) }.getOrNull()?.let { return it }
         }
-        runCatching { nominatim(q, biasLat, biasLng) }.getOrNull()
+        return runCatching { nominatim(q, biasLat, biasLng) }.getOrNull()
     }
 
     /** Street/place name for coordinates. Returns null when offline or nothing is found. */

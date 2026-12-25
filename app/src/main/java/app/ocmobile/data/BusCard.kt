@@ -46,6 +46,8 @@ object BusCard {
         val route: List<Point> = emptyList(),
         val rows: List<Row> = emptyList(),
         val emptyNote: String = "",
+        /** Original natural question, so the card can re-ask the SIU live. */
+        val refreshText: String = "",
     )
 
     data class Parsed(val text: String, val card: Data?)
@@ -124,6 +126,7 @@ object BusCard {
             }
         })
         put("emptyNote", d.emptyNote)
+        put("refreshText", d.refreshText)
     }
 
     private fun fromJson(o: JSONObject): Data {
@@ -156,6 +159,7 @@ object BusCard {
             route = pointsOf(o.optJSONArray("route")),
             rows = rows,
             emptyNote = o.optString("emptyNote"),
+            refreshText = o.optString("refreshText"),
         )
     }
 }

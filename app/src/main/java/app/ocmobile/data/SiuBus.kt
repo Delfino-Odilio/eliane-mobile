@@ -10,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -56,10 +57,26 @@ object SiuBus {
     const val CENTER_LAT = -5.0907
     const val CENTER_LNG = -42.8105
 
+    // Short ceilings + a wide dispatcher: one slow SIU endpoint must never hold the
+    // whole answer (destination used to wait serially behind every call).
     private val http = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.SECONDS)
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 32; maxRequestsPerHost = 16 })
         .build()
+
+    // Short-lived caches: realtime enough for a bus forecast, no repeat hammering
+    // on auto-refresh / follow-up questions. Stale entries are simply re-fetched.
+    private val nearbyCache = ConcurrentHashMap<String, Pair<Long, List<Stop>>>()
+    private val arrivalsCache = ConcurrentHashMap<Long, Pair<Long, StopForecast>>()
+    private val stopCache = ConcurrentHashMap<Long, Pair<Long, Stop>>()
+    private val linesAtCache = ConcurrentHashMap<Long, Pair<Long, List<Line>>>()
+    private val routeAt = ConcurrentHashMap<Long, Long>()
+    // "does itinerary X pass near destination Y from stop Z" — reused across
+    // follow-ups/auto-refresh for any bairro/rua/referência, not just Santa Maria.
+    private val reachesCache = ConcurrentHashMap<String, Pair<Long, Boolean>>()
+    private val itiStopsAt = ConcurrentHashMap<Long, Long>()
 
     private suspend fun get(path: String): JsonObject = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(BASE + path).build()
@@ -105,6 +122,8 @@ object SiuBus {
 
     /** Bus stops around a point, nearest first (the service returns the ~17 closest). */
     suspend fun nearbyStops(lat: Double, lng: Double): List<Stop> {
+        val key = "%.4f,%.4f".format(java.util.Locale.US, lat, lng)
+        nearbyCache[key]?.let { (at, v) -> if (System.currentTimeMillis() - at < 20_000) return v }
         val d = get("V3/buscarParadasProximas/${coord(lng)}/${coord(lat)}/$USER/$CITY/retornoJSON")
         if (d.bool("sucesso") != true) error("SIU: ${d.str("mensagem") ?: "falha ao buscar paradas próximas"}")
         val list = d.arr("paradas") ?: JsonArray(emptyList())
@@ -114,11 +133,13 @@ object SiuBus {
             val x = o.num("x") ?: return@mapNotNull null
             val y = o.num("y") ?: return@mapNotNull null
             Stop(code, o.str("desc").orEmpty().trim(), y, x, haversine(lat, lng, y, x))
-        }.sortedBy { it.distance }
+        }.sortedBy { it.distance }.also { nearbyCache[key] = System.currentTimeMillis() to it }
     }
 
     /** A single stop by its SIU code (with street/place name and coordinates). */
-    suspend fun stopByCode(code: Long): Stop? = runCatching {
+    suspend fun stopByCode(code: Long): Stop? {
+        stopCache[code]?.let { (at, v) -> if (System.currentTimeMillis() - at < 10 * 60_000) return v }
+        val found = runCatching {
         val d = get("buscarDadosParada/$code/$USER/retornoJSONPontosItinerario")
         val o = d.arr("paradas")?.firstOrNull() as? JsonObject
         if (o == null) null else {
@@ -126,7 +147,10 @@ object SiuBus {
             val y = o.num("y")
             if (x == null || y == null) null else Stop(code, o.str("desc").orEmpty().trim(), y, x, 0.0)
         }
-    }.getOrNull()
+        }.getOrNull()
+        found?.let { stopCache[code] = System.currentTimeMillis() to it }
+        return found
+    }
 
     data class Arrival(
         val line: String,
@@ -145,6 +169,7 @@ object SiuBus {
 
     /** Next buses forecast for a stop. "10 Minutos" is live; "SAÍDA: HH:MM" is a scheduled departure. */
     suspend fun arrivals(stop: Long): StopForecast {
+        arrivalsCache[stop]?.let { (at, v) -> if (System.currentTimeMillis() - at < 12_000) return v }
         val d = get("V3/buscarPrevisoes/$stop/false/$USER/$CITY/retornoJSON")
         if (d.bool("sucesso") != true) error("SIU: ${d.str("mensagem") ?: "falha ao buscar previsões"}")
         val list = d.arr("previsoes") ?: JsonArray(emptyList())
@@ -168,20 +193,23 @@ object SiuBus {
                 itinerary = o.num("codItinerario")?.toLong(),
             )
         }
-        return StopForecast(d.str("horaConsulta"), out)
+        return StopForecast(d.str("horaConsulta"), out).also { arrivalsCache[stop] = System.currentTimeMillis() to it }
     }
 
     data class Line(val code: Long, val number: String, val name: String)
 
+    private data class Dest(val lat: Double, val lng: Double, val name: String, val address: String?)
+
     /** Lines that serve a stop. */
     suspend fun linesAtStop(stop: Long): List<Line> {
+        linesAtCache[stop]?.let { (at, v) -> if (System.currentTimeMillis() - at < 10 * 60_000) return v }
         val d = get("retornaLinhasQueAtendemParada/$stop/$USER/retornoJSON")
         val list = d.arr("linhas") ?: JsonArray(emptyList())
         return list.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             val code = o.num("cod_linha")?.toLong() ?: return@mapNotNull null
             Line(code, o.str("num_linha")?.trim().orEmpty(), o.str("descricao")?.trim().orEmpty())
-        }
+        }.also { linesAtCache[stop] = System.currentTimeMillis() to it }
     }
 
     // ---------- line catalogue ----------
@@ -189,10 +217,10 @@ object SiuBus {
     private var linesCache: List<Line> = emptyList()
     private var linesAt = 0L
 
-    /** All lines of the app (cached for 10 minutes). */
+    /** All lines of the app (cached for 6 hours; catalogue barely changes). */
     suspend fun lines(): List<Line> {
         val now = System.currentTimeMillis()
-        if (linesCache.isNotEmpty() && now - linesAt < 10 * 60_000) return linesCache
+        if (linesCache.isNotEmpty() && now - linesAt < 6 * 60 * 60_000) return linesCache
         val list = runCatching {
             val d = get("buscarLinhas/retornoJSONListaLinhas")
             val raw = d.arr("linhas").orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString(",")
@@ -284,8 +312,10 @@ object SiuBus {
     private val itiStopsCache = ConcurrentHashMap<Long, List<LineStop>>()
 
     private suspend fun geometry(itinerary: Long): RouteGeometry? {
-        routeCache[itinerary]?.let { return it }
-        val g = runCatching {
+        routeCache[itinerary]?.let {
+            if (System.currentTimeMillis() - (routeAt[itinerary] ?: 0L) < 6 * 60 * 60_000) return it
+        }
+        val g = withTimeoutOrNull(4_000) { runCatching {
             val d = get("V3/buscarItinerario/$itinerary/$USER/$CITY/retornoJSONItinerario")
             if (d.bool("sucesso") == false) return@runCatching null
             val pts = d.arr("itinerarios").orEmpty().mapNotNull { el ->
@@ -302,8 +332,8 @@ object SiuBus {
                 if (dist < cd) { cd = dist; ci = idx }
             }
             RouteGeometry(itinerary, pts, ci, cd)
-        }.getOrNull() ?: return null
-        routeCache[itinerary] = g
+        }.getOrNull() } ?: return routeCache[itinerary]
+        routeCache[itinerary] = g; routeAt[itinerary] = System.currentTimeMillis()
         return g
     }
 
@@ -332,6 +362,9 @@ object SiuBus {
     }
 
     private fun reachesDestination(g: RouteGeometry, lat: Double, lng: Double, destLat: Double, destLng: Double, radiusM: Double): Boolean {
+        val key = "${g.itinerary}|%.4f,%.4f|%.3f,%.3f|${radiusM.toInt()}".format(
+            java.util.Locale.US, lat, lng, destLat, destLng)
+        reachesCache[key]?.let { (at, v) -> if (System.currentTimeMillis() - at < 10 * 60_000) return v }
         val si = nearestIdx(g, lng, lat)
         // loop routes can pass near the destination before and after the stop: check the best point ahead only
         var best = Double.MAX_VALUE
@@ -340,12 +373,22 @@ object SiuBus {
             val d = haversine(destLat, destLng, p.second, p.first)
             if (d < best) best = d
         }
-        return best <= radiusM
+        return (best <= radiusM).also { reachesCache[key] = System.currentTimeMillis() to it }
+    }
+
+    /** Pre-calculates route geometry/stops for itineraries just seen nearby, so the
+     *  next destination question (any bairro/rua) hits cache instead of the network. */
+    suspend fun warmRoutes(itineraries: List<Long>) {
+        val its = itineraries.filter { it > 0 }.distinct().take(14)
+        if (its.isEmpty()) return
+        parallelMap(its, 14) { it -> geometry(it); routeStops(it) }
     }
 
     private suspend fun routeStops(itinerary: Long): List<LineStop> {
-        itiStopsCache[itinerary]?.let { return it }
-        val list = runCatching {
+        itiStopsCache[itinerary]?.let {
+            if (it.isNotEmpty() && System.currentTimeMillis() - (itiStopsAt[itinerary] ?: 0L) < 6 * 60 * 60_000) return it
+        }
+        val list = withTimeoutOrNull(4_000) { runCatching {
             val d = get("buscarParadasPorItiComCoordenadas/$itinerary/$USER/retornoJSONPontosItinerario")
             d.arr("paradas").orEmpty().mapNotNull { el ->
                 val o = el as? JsonObject ?: return@mapNotNull null
@@ -354,8 +397,8 @@ object SiuBus {
                 val y = o.num("y") ?: return@mapNotNull null
                 LineStop(c, o.str("desc")?.trim().orEmpty(), y, x)
             }
-        }.getOrDefault(emptyList())
-        itiStopsCache[itinerary] = list
+        }.getOrDefault(emptyList()) } ?: itiStopsCache[itinerary].orEmpty()
+        if (list.isNotEmpty()) { itiStopsCache[itinerary] = list; itiStopsAt[itinerary] = System.currentTimeMillis() }
         return list
     }
 
@@ -432,9 +475,12 @@ object SiuBus {
         }
 
     private suspend fun geometriesFor(arrivals: List<Arrival>): Map<Long, RouteGeometry> {
-        val its = arrivals.mapNotNull { it.itinerary }.distinct()
+        // Realtime itineraries first, capped: geometry for every scheduled line was
+        // the destination bottleneck. Missing geometry = direction unknown, not a hang.
+        val its = arrivals.sortedWith(compareBy({ if (it.realtime) 0 else 1 }, { it.minutes ?: Int.MAX_VALUE }))
+            .mapNotNull { it.itinerary }.distinct().take(14)
         if (its.isEmpty()) return emptyMap()
-        return parallelMap(its, 8) { it to geometry(it) }.mapNotNull { (id, g) -> if (g != null) id to g else null }.toMap()
+        return parallelMap(its, 14) { it to geometry(it) }.mapNotNull { (id, g) -> if (g != null) id to g else null }.toMap()
     }
 
     // ---------- public summaries for the agent ----------
@@ -490,7 +536,7 @@ object SiuBus {
      */
     suspend fun lineNearbyJson(lineQuery: String, lat: Double, lng: Double, limit: Int = 12): String = coroutineScope {
         val matchedLines = findLines(lineQuery)
-        val stops = nearbyStops(lat, lng)
+        val stops = nearbyStops(lat, lng).take(10)
         val forecasts = parallelMap(stops, 8) { s -> s to runCatching { arrivals(s.code) }.getOrNull() }
         val rows = mutableListOf<Triple<Stop, Arrival, String?>>()
         for ((s, f) in forecasts) {
@@ -585,37 +631,47 @@ object SiuBus {
         destRadiusM: Int,
         googleKey: String,
     ): String = coroutineScope {
-        val dLat: Double
-        val dLng: Double
-        val destName: String
-        val destAddr: String?
-        if (destLat != null && destLng != null) {
-            dLat = destLat; dLng = destLng; destName = destination?.trim()?.takeIf { it.isNotEmpty() } ?: "destino"; destAddr = null
-        } else {
-            val q = destination?.trim().orEmpty()
-            if (q.isEmpty()) error("Informe o destino.")
-            val norm = fold(q)
-            if (norm == "centro" || norm == "centro de teresina" || norm == "centro teresina" || norm == "centro cidade") {
-                dLat = CENTER_LAT; dLng = CENTER_LNG; destName = "Centro de Teresina"; destAddr = "Centro, Teresina - PI"
+        // Everything independent runs at once: geocoding the destination, nearby
+        // stops + forecasts at the origin and the line catalogue. Serial waits
+        // here were why "qual vai para a Santa Maria?" felt stuck.
+        val destJob = async {
+            if (destLat != null && destLng != null) {
+                Dest(destLat, destLng, destination?.trim()?.takeIf { it.isNotEmpty() } ?: "destino", null)
             } else {
-                val p = Places.search(q, googleKey, originLat, originLng)
-                    ?: error("Não encontrei o destino \"$q\". Tente um bairro, avenida, endereço ou ponto de referência.")
-                dLat = p.lat; dLng = p.lng; destName = p.name; destAddr = p.address
+                val q = destination?.trim().orEmpty()
+                if (q.isEmpty()) error("Informe o destino.")
+                val norm = fold(q)
+                if (norm == "centro" || norm == "centro de teresina" || norm == "centro teresina" || norm == "centro cidade") {
+                    Dest(CENTER_LAT, CENTER_LNG, "Centro de Teresina", "Centro, Teresina - PI")
+                } else {
+                    val place = Places.search(q, googleKey, originLat, originLng)
+                        ?: error("Não encontrei o destino \"$q\". Tente um bairro, avenida, endereço ou ponto de referência.")
+                    Dest(place.lat, place.lng, place.name, place.address)
+                }
             }
         }
-        var oLat = originLat
-        var oLng = originLng
-        var originName: String? = null
-        if ((oLat == null || oLng == null) && !originQuery.isNullOrBlank()) {
-            val p = Places.search(originQuery.trim(), googleKey, null, null)
-                ?: error("Não encontrei a origem \"$originQuery\".")
-            oLat = p.lat; oLng = p.lng; originName = p.name
+        val originJob = async {
+            var oLat = originLat; var oLng = originLng; var originName: String? = null
+            if ((oLat == null || oLng == null) && !originQuery.isNullOrBlank()) {
+                val place = Places.search(originQuery.trim(), googleKey, null, null)
+                    ?: error("Não encontrei a origem \"$originQuery\".")
+                oLat = place.lat; oLng = place.lng; originName = place.name
+            }
+            Triple(oLat ?: error("Localização de origem indisponível."),
+                oLng ?: error("Localização de origem indisponível."), originName)
         }
-        val lat = oLat ?: error("Localização de origem indisponível.")
-        val lng = oLng ?: error("Localização de origem indisponível.")
-        val stops = nearbyStops(lat, lng).filter { it.distance <= maxWalkM.coerceAtLeast(200) }
-        val forecasts = parallelMap(stops, 8) { s -> s to runCatching { arrivals(s.code) }.getOrNull() }
-        val catalog = if (!lineQuery.isNullOrBlank()) findLines(lineQuery) else emptyList()
+        val catalogJob = async { if (!lineQuery.isNullOrBlank()) findLines(lineQuery) else emptyList() }
+        val (lat, lng, originName) = originJob.await()
+        // Nearest stops only: forecasts for all ~17 stops + geometry for every
+        // itinerary was the slow path. Six nearest cover the walkable options.
+        val stopsJob = async {
+            val stops = nearbyStops(lat, lng).filter { it.distance <= maxWalkM.coerceAtLeast(200) }.take(6)
+            parallelMap(stops, 6) { s -> s to runCatching { arrivals(s.code) }.getOrNull() }
+        }
+        val dest = destJob.await()
+        val dLat = dest.lat; val dLng = dest.lng; val destName = dest.name; val destAddr = dest.address
+        val forecasts = stopsJob.await()
+        val catalog = catalogJob.await()
         val wantedLine = lineQuery?.trim()?.takeIf { it.isNotEmpty() }
         val candidates = mutableListOf<Pair<Stop, Arrival>>()
         for ((s, f) in forecasts) {
@@ -625,12 +681,19 @@ object SiuBus {
                 candidates.add(s to a)
             }
         }
-        val geos = geometriesFor(candidates.map { it.second })
-        val matched = candidates.filter { (s, a) ->
+        // Lines whose name already mentions the destination (Santa Maria, Monte
+        // Verde…) get their geometry checked first; the cap keeps it fast.
+        val destTokens = fold(destName).split(Regex("\\s+")).filter { it.length >= 4 }
+        val prioritized = candidates.sortedWith(compareBy(
+            { if (destTokens.any { t -> fold(it.second.lineName).contains(t) }) 0 else 1 },
+            { if (it.second.realtime) 0 else 1 }, { it.second.minutes ?: Int.MAX_VALUE }, { it.first.distance },
+        ))
+        val geos = geometriesFor(prioritized.take(24).map { it.second })
+        val matched = prioritized.filter { (s, a) ->
             val g = a.itinerary?.let { geos[it] } ?: return@filter false
             reachesDestination(g, s.lat, s.lng, dLat, dLng, destRadiusM.toDouble())
         }
-        val nearIts = matched.mapNotNull { it.second.itinerary }.distinct()
+        val nearIts = matched.take(8).mapNotNull { it.second.itinerary }.distinct()
         val nearMap = parallelMap(nearIts, 8) { it ->
             it to runCatching { nearestRouteStop(it, dLat, dLng) }.getOrNull()
         }.mapNotNull { (id, v) -> if (v != null) id to v else null }.toMap()
@@ -684,19 +747,20 @@ object SiuBus {
      * Identifies stops by SIU code, landmark/avenue/place name (through Places) or coordinates:
      * returns the stop's street/place name, distance, lines serving it and next arrivals with direction.
      */
-    suspend fun stopLookupJson(query: String?, stopCode: Long?, lat: Double?, lng: Double?, googleKey: String, limit: Int = 5): String {
+    suspend fun stopLookupJson(query: String?, stopCode: Long?, lat: Double?, lng: Double?, googleKey: String, limit: Int = 5): String = coroutineScope {
         val numericQuery = query?.trim()?.toLongOrNull()
         var resolvedCode = stopCode
         if (resolvedCode == null && numericQuery != null && stopByCode(numericQuery) != null) resolvedCode = numericQuery
         if (resolvedCode != null) {
             val stopId: Long = resolvedCode
             val s = stopByCode(stopId) ?: error("Parada $stopId não encontrada no SIU.")
-            val lines = runCatching { linesAtStop(stopId) }.getOrDefault(emptyList())
-            val f = arrivals(stopId)
+            val linesJob = async { runCatching { linesAtStop(stopId) }.getOrDefault(emptyList()) }
+            val fJob = async { arrivals(stopId) }
+            val addrJob = async { runCatching { Places.reverse(s.lat, s.lng, googleKey) }.getOrNull() }
+            val f = fJob.await(); val lines = linesJob.await(); val addr = addrJob.await()
             val list = compact(f.arrivals)
             val geos = geometriesFor(list)
-            val addr = runCatching { Places.reverse(s.lat, s.lng, googleKey) }.getOrNull()
-            return buildJsonObject {
+            return@coroutineScope buildJsonObject {
                 addr?.let { put("address", it) }
                 putJsonObject("stop") {
                     put("code", s.code)
@@ -716,15 +780,15 @@ object SiuBus {
         val la = place?.lat ?: lat ?: error("Localização indisponível.")
         val lo = place?.lng ?: lng ?: error("Localização indisponível.")
         val stops = nearbyStops(la, lo).take(limit.coerceIn(1, 10))
-        val infos = parallelMap(stops, 6) { s ->
-            val lines = runCatching { linesAtStop(s.code) }.getOrDefault(emptyList())
-            val fc = runCatching { arrivals(s.code) }.getOrNull()
-            Triple(s, lines, fc)
-        }
+        val infos = parallelMap(stops, 6) { s -> coroutineScope {
+            val linesJob = async { runCatching { linesAtStop(s.code) }.getOrDefault(emptyList()) }
+            val fcJob = async { runCatching { arrivals(s.code) }.getOrNull() }
+            Triple(s, linesJob.await(), fcJob.await())
+        } }
         val allIts = infos.flatMap { it.third?.arrivals.orEmpty().mapNotNull { a -> a.itinerary } }.distinct()
         val geos = parallelMap(allIts, 8) { it to geometry(it) }.mapNotNull { (id, g) -> if (g != null) id to g else null }.toMap()
         val addr = if (place == null) runCatching { Places.reverse(la, lo, googleKey) }.getOrNull() else place.address
-        return buildJsonObject {
+        return@coroutineScope buildJsonObject {
             if (q != null) put("query", q)
             place?.let { p ->
                 putJsonObject("place") { put("name", p.name); put("address", p.address); put("lat", p.lat); put("lng", p.lng) }

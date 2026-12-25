@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -317,6 +318,12 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, conversationId: St
     // chat opened from a local chat screen (sessionId set, no conversation) stays in
     // that chat's own history, as before.
     var convId by remember { mutableStateOf(conversationId) }
+    var showDeletedPopup by remember { mutableStateOf(false) }
+    val hubDeleted by Graph.chats.deleted.collectAsState()
+    val convList by app.ocmobile.data.Conversations.list.collectAsState()
+    fun chatDeleted(): Boolean =
+        (convId != null && convList.firstOrNull { it.id == convId }?.trashed == true) ||
+            (session != null && session in hubDeleted)
     androidx.compose.runtime.LaunchedEffect(Unit) {
         app.ocmobile.data.Conversations.ensureLoaded()
         conversationId?.let { id ->
@@ -328,6 +335,13 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, conversationId: St
      *  Thinking (or closing) cancels the wait instead of the reply landing later anyway. */
     fun ask(text: String) {
         if (talk == Talk.Thinking || disposed) return
+        if (chatDeleted()) {
+            // Deleted chat stays readable; talking in it asks to create another.
+            cancelMic(); talk = Talk.Idle
+            caption = "Este chat foi excluído. Crie outro para uma nova conversa."
+            showDeletedPopup = true
+            return
+        }
         cancelMic()
         talk = Talk.Thinking; caption = text; brainLabel = ""
         askStartedAt = System.currentTimeMillis(); brainMs = -1L; voiceMs = -1L
@@ -806,6 +820,13 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, conversationId: St
             }
         }
     }
+    if (showDeletedPopup) app.ocmobile.ui.components.DeletedChatDialog(
+        onCreate = {
+            showDeletedPopup = false
+            convId = null; session = null; directHistory.clear(); caption = "Pode falar."
+        },
+        onDismiss = { showDeletedPopup = false },
+    )
 }
 
 @Composable

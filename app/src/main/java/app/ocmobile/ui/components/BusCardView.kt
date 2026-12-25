@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import app.ocmobile.Graph
 import app.ocmobile.data.BusAlerts
 import app.ocmobile.data.BusCard
+import app.ocmobile.data.BrainCommands
 import app.ocmobile.data.BusPermissions
 import app.ocmobile.ui.theme.Ic
 import kotlinx.coroutines.Dispatchers
@@ -83,11 +84,37 @@ private val SoftText = Color(0xFFB9D6F5)
  * [BusCard.Data], which is built only from SIU Mobile/TACOM responses.
  */
 @Composable
-fun BusCardView(data: BusCard.Data, modifier: Modifier = Modifier) {
+fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var mapScale by remember(data.updatedAt) { mutableFloatStateOf(1f) }
-    var mapPan by remember(data.updatedAt) { mutableStateOf(Offset.Zero) }
+    // Live card: table/map re-ask the SIU while visible. Only the newest card
+    // auto-refreshes (old ones in history stay as they were); the Atualizar
+    // button works on any card. Off screen / background = no polling, no drain.
+    var data by remember(initial.updatedAt, initial.refreshText) { mutableStateOf(initial) }
+    var refreshing by remember { mutableStateOf(false) }
+    var mapScale by remember { mutableFloatStateOf(1f) }
+    var mapPan by remember { mutableStateOf(Offset.Zero) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    suspend fun refreshNow() {
+        if (refreshing || data.refreshText.isBlank()) return
+        refreshing = true
+        try {
+            BrainCommands.refreshBusCard(data.refreshText)?.let { fresh ->
+                if (fresh.updatedAt >= data.updatedAt) data = fresh
+            }
+        } finally { refreshing = false }
+    }
+    LaunchedEffect(initial.updatedAt) {
+        if (initial.refreshText.isBlank()) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(20_000)
+            val newest = BrainCommands.lastBusCardAt == 0L || data.updatedAt >= BrainCommands.lastBusCardAt
+            val freshEnough = System.currentTimeMillis() - initial.updatedAt < 15 * 60_000
+            if (newest && freshEnough &&
+                lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            ) refreshNow()
+        }
+    }
     val first = data.rows.firstOrNull()
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Navy)
@@ -135,7 +162,7 @@ fun BusCardView(data: BusCard.Data, modifier: Modifier = Modifier) {
                 // Pinch + two-finger move on the map itself. One finger is left
                 // alone (tap opens the external map, drag scrolls the chat),
                 // so the card never steals the conversation scroll.
-                .pointerInput(data.updatedAt) {
+                .pointerInput(Unit) {
                     awaitPointerEventScope {
                         var prevCentroid: Offset? = null
                         var prevDistance = 0f
@@ -225,6 +252,30 @@ fun BusCardView(data: BusCard.Data, modifier: Modifier = Modifier) {
             )
         }
 
+        // Live table header: status + manual refresh, like he asked.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF2EE66B)))
+            Spacer(Modifier.width(6.dp))
+            Txt(
+                if (refreshing) "Atualizando no SIU…" else
+                    "Tempo real · atualizado às " + java.text.SimpleDateFormat(
+                        "HH:mm:ss", java.util.Locale("pt", "BR"),
+                    ).format(java.util.Date(data.updatedAt)),
+                size = 12.sp, color = SoftText, raw = true, modifier = Modifier.weight(1f),
+            )
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)
+                    .clickable(enabled = !refreshing && data.refreshText.isNotBlank()) {
+                        scope.launch { refreshNow() }
+                    }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Ico(Ic.Refresh, tint = Color(0xFF0B2A52), size = 16.dp)
+                Spacer(Modifier.width(6.dp))
+                Txt(if (refreshing) "Atualizando…" else "Atualizar", size = 13.sp,
+                    color = Color(0xFF0B2A52), weight = FontWeight.Bold, raw = true)
+            }
+        }
         // Table (scrolls sideways on a phone, like the reference design)
         BusTable(data)
 

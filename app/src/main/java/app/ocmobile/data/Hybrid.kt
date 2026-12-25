@@ -7,6 +7,7 @@ import app.ocmobile.api.Part
 import app.ocmobile.api.TimeInfo
 import app.ocmobile.api.str
 import app.ocmobile.runtime.RuntimeState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -138,7 +139,7 @@ object Hybrid {
         val arr = org.json.JSONObject(Graph.prefs.brainTurns.ifBlank { "{}" }).optJSONArray(sessionId)
             ?: return emptyList()
         (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { o ->
-            listOf(o.optString("role"), o.optString("content"), o.optString("source"), o.optLong("ts").toString())
+            listOf(o.optString("role"), BusCard.strip(o.optString("content")).take(2_000), o.optString("source"), o.optLong("ts").toString())
         } }.filter { it[1].isNotBlank() }
     }.getOrDefault(emptyList())
 
@@ -147,8 +148,8 @@ object Hybrid {
             val root = org.json.JSONObject(Graph.prefs.brainTurns.ifBlank { "{}" })
             val arr = root.optJSONArray(sessionId) ?: org.json.JSONArray()
             val now = System.currentTimeMillis()
-            arr.put(org.json.JSONObject().put("role", "user").put("content", userText).put("source", "").put("ts", now))
-            arr.put(org.json.JSONObject().put("role", "assistant").put("content", replyText).put("source", source).put("ts", now + 1))
+            arr.put(org.json.JSONObject().put("role", "user").put("content", BusCard.strip(userText).take(2_000)).put("source", "").put("ts", now))
+            arr.put(org.json.JSONObject().put("role", "assistant").put("content", BusCard.strip(replyText).take(2_000)).put("source", source).put("ts", now + 1))
             while (arr.length() > 80) arr.remove(0)
             root.put(sessionId, arr)
             while (root.length() > 40) root.remove(root.keys().next())
@@ -247,8 +248,54 @@ object Hybrid {
         }
     }
 
+    // A local session can vanish under a chat (deleted in the drawer, server DB
+    // reset, "Session not found" / Drizzle insert-part failure). Remember the
+    // replacement so the same screen keeps talking in the new session instead
+    // of recreating (and failing) on every message.
+    private val sessionAliases = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun resolveSession(id: String?): String? {
+        var cur = id ?: return null
+        repeat(4) { cur = sessionAliases[cur] ?: return cur }
+        return cur
+    }
+
+    private fun isDeadSession(e: Throwable): Boolean {
+        val m = (e.message ?: "") + " " + (e.cause?.message ?: "")
+        return m.contains("Session not found", true) || m.contains("session_not_found", true) ||
+            m.contains("EffectDrizzleQueryError", true) || m.contains("insert into \"part\"", true) ||
+            m.contains("no such session", true)
+    }
+
     /** The local brain: OpenCode on the phone, started on demand for device/offline work. */
     private suspend fun localAsk(
+        ctx: Context,
+        text: String,
+        sessionId: String?,
+        onDelta: (String, String) -> Unit,
+        history: List<Pair<String, String>> = emptyList(),
+    ): Reply {
+        val resolved = resolveSession(sessionId)
+        // Known-dead id (deleted while this screen stayed open): go straight to
+        // a fresh session with the visible history as context, no failed send.
+        val knownDead = resolved != null && Graph.chats.loaded.value &&
+            Graph.chats.session(resolved) == null && !Graph.devices.isRemote
+        return try {
+            localAskOnce(ctx, text, if (knownDead) null else resolved, onDelta, history)
+                .also { r -> if (sessionId != null && r.sessionId != null && r.sessionId != sessionId) sessionAliases[sessionId] = r.sessionId }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isDeadSession(e)) throw e
+            // Recover once, compact context only: conversation on screen is kept,
+            // the broken server session is abandoned, never shown as a stack trace.
+            val fresh = localAskOnce(ctx, text, null, onDelta, history.takeLast(8))
+            if (sessionId != null && fresh.sessionId != null) sessionAliases[sessionId] = fresh.sessionId
+            fresh
+        }
+    }
+
+    private suspend fun localAskOnce(
         ctx: Context,
         text: String,
         sessionId: String?,
@@ -273,11 +320,15 @@ object Hybrid {
         // context sync: turns the local session never saw (answered by the online brain)
         // travel as a hidden part, so switching brains keeps the whole conversation
         val serverTexts = chat.messages.filter { !it.id.startsWith("zzzz-") }
-            .flatMap { m -> m.parts.filter { it.type == "text" }.map { it.text.trim() } }.toHashSet()
-        val missing = history.filter { it.second.trim() !in serverTexts }.takeLast(12)
+            .flatMap { m -> m.parts.filter { it.type == "text" }.map { BusCard.strip(it.text).trim() } }.toHashSet()
+        // Compact + stripped: a bus-card payload or a giant answer in this hidden
+        // part is what broke the server insert (Drizzle part) after bus replies.
+        val missing = history.map { it.first to BusCard.strip(it.second).trim().take(700) }
+            .filter { it.second.isNotBlank() && it.second !in serverTexts }
+            .distinctBy { it.first to it.second }.takeLast(8)
         val contextBlock = if (missing.isEmpty()) null else buildString {
-            append("Contexto da conversa até aqui (parte foi respondida pelo cérebro online da Eliane; continue daí, sem repetir):\n")
-            var budget = 6_000
+            append("Contexto da conversa até aqui (continue daí, sem repetir):\n")
+            var budget = 3_500
             for ((role, content) in missing) {
                 val line = (if (role == "user") "Usuário: " else "Eliane: ") + content.take(budget) + "\n"
                 append(line); budget -= line.length
@@ -317,7 +368,12 @@ object Hybrid {
             ?: chat.messages.lastOrNull { !it.info.isUser && it.id !in beforeIds }
         // a server/model error is a failure, never the answer text
         reply?.info?.errorMessage?.takeIf { it.isNotBlank() }?.let {
-            throw IllegalStateException("O cérebro local falhou: ${it.lineSequence().first().trim().take(240)}")
+            val dead = it.contains("Session not found", true) || it.contains("EffectDrizzle", true) ||
+                it.contains("insert into", true)
+            throw IllegalStateException(
+                if (dead) "Session not found" // recovered by localAsk wrapper, never shown
+                else "O cérebro local falhou: ${it.lineSequence().first().trim().take(240)}",
+            )
         }
         // last chunk may have landed during the settle delay above; the spoken answer
         // is every fresh message, not only the last one

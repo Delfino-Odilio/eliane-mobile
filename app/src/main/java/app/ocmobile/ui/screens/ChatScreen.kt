@@ -122,9 +122,14 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var deletedChat by remember(id) { mutableStateOf(false) }
+    var deletedHere by remember(id) { mutableStateOf(false) }
     var showDeletedPopup by remember(id) { mutableStateOf(false) }
-    LaunchedEffect(sessions, id) { if (deletedChat && sessions.any { it.id == id }) deletedChat = false } // Undo restores talking
+    // Deleted anywhere (drawer/recents/Evolução/server) counts, not only deleting
+    // from this screen — that gap is why the popup sometimes never appeared.
+    val hubDeleted by hub.deleted.collectAsState()
+    val convList by app.ocmobile.data.Conversations.list.collectAsState()
+    val linkedTrashed = convList.any { it.localSessionId == id && it.trashed }
+    val deletedChat = deletedHere || id in hubDeleted || linkedTrashed
     var showDiff by remember { mutableStateOf(false) }
     var showTimeline by remember { mutableStateOf(false) }
     var showChapters by remember { mutableStateOf(false) }
@@ -632,8 +637,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                         showDeletedPopup = true // rascunho fica; nada enviado, chat não ressuscita
                       } else {
                         val text = state.text.trim()
-                        val onlinePath = editing == null && state.attachments.isEmpty() &&
-                            (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))
+                        val onlinePath = editing == null && state.attachments.isEmpty()
                         if (onlinePath && sendingNow) {
                             // one online/command turn at a time: keep the draft, send nothing
                         } else {
@@ -767,7 +771,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
     // no "are you sure?": leave the chat, it disappears, and "Undo" at the bottom brings it back
     if (confirmDelete) LaunchedEffect(Unit) {
         confirmDelete = false
-        deletedChat = true // fica na tela para ler; conversar de novo pede criar outro
+        deletedHere = true // fica na tela para ler; conversar de novo pede criar outro
         hub.deleteWithUndo(listOf(id))
     }
     if (showDeletedPopup) app.ocmobile.ui.components.DeletedChatDialog(

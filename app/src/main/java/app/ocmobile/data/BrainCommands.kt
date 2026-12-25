@@ -27,6 +27,17 @@ object BrainCommands {
     @Volatile private var lastBusStop: SiuBus.Stop? = null
     @Volatile private var lastBusCard: BusCard.Data? = null
 
+    /** updatedAt of the newest bus card: only that one auto-refreshes on screen. */
+    @Volatile var lastBusCardAt: Long = 0L
+        private set
+
+    /** Re-asks the SIU for [refreshText] and returns the fresh card, or null. */
+    suspend fun refreshBusCard(refreshText: String): BusCard.Data? {
+        if (refreshText.isBlank()) return null
+        val reply = handle(refreshText) ?: return null
+        return BusCard.parse(reply.text).card
+    }
+
     /** Organized plain text plus the rich card payload (null = text only). */
     private data class BusResult(val text: String, val card: BusCard.Data? = null)
     private fun norm(s: String): String = java.text.Normalizer.normalize(s.lowercase().trim(), java.text.Normalizer.Form.NFD)
@@ -229,19 +240,27 @@ object BrainCommands {
             }
         }
         val text = result.text
+        val stamped = result.card?.copy(
+            refreshText = when (effective.kind) {
+                BusIntent.Kind.DESTINATION -> "qual ônibus vai para ${effective.destination.orEmpty()}?"
+                BusIntent.Kind.LINE -> "ônibus ${effective.line.orEmpty()} tá onde?"
+                BusIntent.Kind.STOP -> "próximos ônibus na parada ${effective.stopQuery.orEmpty()}"
+                else -> "qual ônibus tá perto de mim?"
+            },
+        )
         if (effective.kind in setOf(
                 BusIntent.Kind.NEARBY, BusIntent.Kind.LINE, BusIntent.Kind.DESTINATION, BusIntent.Kind.STOP,
             ) && !text.startsWith("Não consegui falar com o SIU")
         ) {
             lastBusIntent = effective; lastBusAnswer = text; lastBusAt = System.currentTimeMillis()
-            if (result.card != null) lastBusCard = result.card
+            if (stamped != null) { lastBusCard = stamped; lastBusCardAt = stamped.updatedAt }
         }
         // Voice gets the short version: title + first three arrivals, the rest stays on screen.
         val spoken = text.lines().filter { it.isNotBlank() }.take(4).joinToString(". ")
             .replace("•", "").replace(Regex("\\s+"), " ").trim()
         // Card above, organized text below; if the card payload ever fails to render,
         // the text alone is the fallback (see BusCard.parse / strip).
-        return Hybrid.Reply(BusCard.embed(text, result.card), label, spoken = spoken.takeIf { it.isNotBlank() })
+        return Hybrid.Reply(BusCard.embed(text, stamped), label, spoken = spoken.takeIf { it.isNotBlank() })
     }
 
     private fun busShareText(): String {
@@ -443,18 +462,30 @@ object BrainCommands {
         prefetchedVehicles: List<SiuBus.Vehicle> = emptyList(),
     ): BusCard.Data {
         val anchor = user ?: stop
-        val vehicles = prefetchedVehicles.ifEmpty {
-            if (anchor == null) emptyList() else runCatching {
-                SiuBus.liveVehicles(
-                    inputs.mapNotNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } },
-                    anchor.lat, anchor.lng,
-                )
-            }.getOrDefault(emptyList())
+        // Vehicles + route in parallel with a ceiling: map extras never hold the table.
+        val (vehicles, route) = kotlinx.coroutines.coroutineScope {
+            val vehiclesJob = kotlinx.coroutines.async {
+                prefetchedVehicles.ifEmpty {
+                    if (anchor == null) emptyList() else runCatching {
+                        kotlinx.coroutines.withTimeoutOrNull(3_500) {
+                            SiuBus.liveVehicles(
+                                inputs.mapNotNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } },
+                                anchor.lat, anchor.lng,
+                            )
+                        }.orEmpty()
+                    }.getOrDefault(emptyList())
+                }
+            }
+            val routeJob = kotlinx.coroutines.async {
+                runCatching {
+                    kotlinx.coroutines.withTimeoutOrNull(3_500) {
+                        inputs.firstNotNullOfOrNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } }
+                            ?.let { SiuBus.routePoints(it) }
+                    }
+                }.getOrNull().orEmpty().map { BusCard.Point(it.first, it.second) }
+            }
+            vehiclesJob.await() to routeJob.await()
         }
-        val route = runCatching {
-            inputs.firstNotNullOfOrNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } }
-                ?.let { SiuBus.routePoints(it) }
-        }.getOrNull().orEmpty().map { BusCard.Point(it.first, it.second) }
         val rows = inputs.map { input ->
             val a = input.a
             val vehicle = vehicles.firstOrNull {
@@ -489,6 +520,12 @@ object BrainCommands {
                 stopCode = input.stopCode,
                 stopName = input.stopName.orEmpty(),
             )
+        }
+        // Pre-calculate routes seen here: next destination question is cache-fast.
+        Graph.scope.launch {
+            runCatching {
+                SiuBus.warmRoutes(inputs.mapNotNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } })
+            }
         }
         return BusCard.Data(
             updatedAt = System.currentTimeMillis(),

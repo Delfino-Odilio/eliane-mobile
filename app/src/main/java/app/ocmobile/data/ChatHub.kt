@@ -78,9 +78,15 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     private fun isInterrupt(msg: String) = msg.contains("interrupted", ignoreCase = true) || msg.contains("aborted", ignoreCase = true)
 
     /** A server error as one line a person can read: no stack trace, and the cut-off case in plain words. */
-    private fun readable(msg: String): String =
-        if (msg.contains("All fibers interrupted")) "The server cut the reply off. Send the message again." // i18n-ignore
-        else msg.removePrefix("Error: ").lineSequence().first().trim().take(240) // i18n-ignore
+    private fun readable(msg: String): String = when {
+        msg.contains("All fibers interrupted") -> "The server cut the reply off. Send the message again." // i18n-ignore
+        // Server internals are not an answer: session gone / DB insert failure
+        // reads as a recoverable hiccup, never a stack trace in the chat.
+        msg.contains("Session not found", true) || msg.contains("EffectDrizzle", true) ||
+            msg.contains("insert into \"part\"", true) ->
+            "A sessão local foi recriada. Envie de novo que eu continuo daqui."
+        else -> msg.removePrefix("Error: ").lineSequence().first().trim().take(240) // i18n-ignore
+    }
     val toasts = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
     private val chats = HashMap<String, Chat>()
@@ -261,6 +267,12 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     val undo = MutableStateFlow<Undo?>(null)
     private val leaving = java.util.Collections.synchronizedSet(HashSet<String>())
 
+    /** Sessions deleted (drawer, recents, this chat, server event): screens that
+     *  stay open on one must show the deleted-chat popup instead of sending into
+     *  a dead session. Undo / reappearing clears it. */
+    val deleted = MutableStateFlow<Set<String>>(emptySet())
+    fun isDeleted(id: String): Boolean = id in deleted.value || id in leaving
+
     /**
      * Deletes chats the way a phone app should: they disappear at once, and for four seconds "Undo" brings
      * them back. Only after that are they removed on the server, so nothing is lost by a slip of the finger.
@@ -270,7 +282,9 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         val dirs = ids.associateWith { session(it)?.directory }
         leaving += ids; publish()
         var undone = false
-        val u = Undo(if (ids.size == 1) "Chat deleted" else "${ids.size} chats deleted", { undone = true; leaving -= ids.toSet(); publish() })
+        deleted.update { it + ids.toSet() }
+        val u = Undo(if (ids.size == 1) "Chat deleted" else "${ids.size} chats deleted",
+            { undone = true; leaving -= ids.toSet(); deleted.update { d -> d - ids.toSet() }; publish() })
         undo.value = u
         Graph.scope.launch {
             delay(4200)
@@ -290,6 +304,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     }
 
     private fun upsert(s: Session) {
+        if (s.id !in leaving) deleted.update { it - s.id }
         all.update { it + (s.id to s) }
         chats[s.id]?.directory = s.directory
         publish()
@@ -304,7 +319,9 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
             "session.created", "session.updated" -> p.obj("info")?.let {
                 runCatching { OcJson.decodeFromJsonElement(Session.serializer(), it) }.getOrNull()?.let(::upsert)
             }
-            "session.deleted" -> p.obj("info")?.str("id")?.let { id -> all.update { it - id }; publish() }
+            "session.deleted" -> p.obj("info")?.str("id")?.let { id ->
+                deleted.update { it + id }; all.update { it - id }; publish()
+            }
             "session.status" -> {
                 val id = p.str("sessionID") ?: return
                 val t = p.obj("status")?.str("type") ?: return
@@ -510,7 +527,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
             runCatching { chat(id).load() }
             if (started()) return
         }
-        stalled.update { it + (id to Stall(typed, atts, lastError[id])) }
+        stalled.update { it + (id to Stall(typed, atts, lastError[id]?.let(::readable))) }
     }
 
     /**

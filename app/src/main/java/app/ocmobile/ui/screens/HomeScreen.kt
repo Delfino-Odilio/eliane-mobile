@@ -156,9 +156,11 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
         }
     }
     val convList by app.ocmobile.data.Conversations.list.collectAsState()
-    androidx.compose.runtime.LaunchedEffect(convList, activeConvId) {
+    val hubDeleted by Graph.chats.deleted.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(convList, activeConvId, activeLocalSession, hubDeleted) {
         val id = activeConvId
-        if (id != null) deletedChat = convList.firstOrNull { it.id == id }?.trashed == true
+        deletedChat = (id != null && convList.firstOrNull { it.id == id }?.trashed == true) ||
+            (activeLocalSession != null && activeLocalSession in hubDeleted)
     }
     var composerRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val prog = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -323,8 +325,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     // extraction itself runs on IO inside the send job below: parsing a
                     // DOCX/XLSX on the UI thread froze the bubble before anything sent
                     val docsExtractable = atts.isNotEmpty() && atts.all { app.ocmobile.data.DocExtract.canExtract(it.name) }
-                    val onlinePath = !code && !ghost && (atts.isEmpty() || docsExtractable) &&
-                        (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))
+                    val onlinePath = !code && !ghost && (atts.isEmpty() || docsExtractable)
                     if (onlinePath && sending) {
                         // one online/command turn at a time: keep the draft, send nothing
                     } else if (onlinePath) {

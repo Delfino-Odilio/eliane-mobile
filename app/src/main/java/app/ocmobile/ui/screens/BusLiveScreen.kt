@@ -45,6 +45,13 @@ fun BusLiveScreen(nav: Nav) {
     var text by remember { mutableStateOf("") }
     var card by remember { mutableStateOf<BusCard.Data?>(null) }
 
+    // Real-time screen: re-query every 20s while open (card refreshes itself too).
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(20_000)
+            rev++
+        }
+    }
     LaunchedEffect(rev) {
         loading = true
         val problem = BusPermissions.ensureLocation()
@@ -67,7 +74,7 @@ fun BusLiveScreen(nav: Nav) {
                 .padding(horizontal = 16.dp).padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            if (loading) {
+            if (loading && card == null) {
                 Txt("Consultando o SIU ao vivo…", size = 16.sp, color = c.textDim, raw = true)
             } else {
                 card?.let { BusCardView(it) }

@@ -14,6 +14,7 @@ class BusCardTest {
         user = BusCard.Point(-5.0877, -42.8100, "Você está aqui"),
         stop = BusCard.Point(-5.0880, -42.8105, "Fripisa"),
         vehicles = listOf(BusCard.Point(-5.0890, -42.8120, "0202")),
+        refreshText = "qual ônibus vai para santa maria?",
         rows = listOf(
             BusCard.Row(
                 line = "0202", destination = "Centro", scheduled = "13:20", real = "ao vivo",
@@ -31,6 +32,7 @@ class BusCardTest {
         assertEquals("Vindo", parsed.card?.rows?.first()?.status)
         assertEquals(2286L, parsed.card?.rows?.first()?.stopCode)
         assertEquals(-5.0877, parsed.card?.user?.lat ?: 0.0, 0.0001)
+        assertEquals("qual ônibus vai para santa maria?", parsed.card?.refreshText)
     }
 
     @Test fun stripRemovesPayloadForHistoryAndShare() {
