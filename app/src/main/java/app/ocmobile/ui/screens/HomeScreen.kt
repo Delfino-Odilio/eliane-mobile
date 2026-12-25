@@ -129,16 +129,18 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
     val unified = remember { mutableStateListOf<Triple<String, String, String>>() }
     var activeConvId by remember { mutableStateOf<String?>(null) }
     var activeLocalSession by remember { mutableStateOf<String?>(null) }
+    var deletedChat by remember { mutableStateOf(false) }
+    var showDeletedPopup by remember { mutableStateOf(false) }
     var unifiedStreaming by remember { mutableStateOf("") }
     var unifiedSource by remember { mutableStateOf("") }
     fun newChat() {
-        activeConvId = null; activeLocalSession = null
+        activeConvId = null; activeLocalSession = null; deletedChat = false; showDeletedPopup = false
         unified.clear(); unifiedStreaming = ""; unifiedSource = ""
         state.clear()
     }
     fun openConversation(id: String) {
         val conv = app.ocmobile.data.Conversations.get(id) ?: return
-        activeConvId = conv.id; activeLocalSession = conv.localSessionId
+        activeConvId = conv.id; activeLocalSession = conv.localSessionId; deletedChat = conv.trashed
         unified.clear()
         conv.turns.forEach { unified.add(Triple(it.role, it.content, it.source)) }
         unifiedStreaming = ""; unifiedSource = ""
@@ -152,6 +154,11 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                 app.ocmobile.data.Conversations.handoff.value = null
             }
         }
+    }
+    val convList by app.ocmobile.data.Conversations.list.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(convList, activeConvId) {
+        val id = activeConvId
+        if (id != null) deletedChat = convList.firstOrNull { it.id == id }?.trashed == true
     }
     var composerRect by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
     val prog = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -294,13 +301,18 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             // A code chat shows its folder and branch here, as in the chat; a tap picks another folder.
             if (code && Graph.prefs.composerChips) Box(Modifier.padding(bottom = 6.dp)) { ComposerChips(Graph.prefs.currentDir, git = !Graph.devices.isRemote) { picker = true } }
             // brain toggle lives as the small button in the top bar (BrainTopButton), not a big bar here
+            if (deletedChat) Txt("Chat excluído — você pode ler, mas para conversar crie outro chat.", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 13.sp, color = c.textDim, raw = true)
             if (!code && !ghost) Txt("Dica: pergunte “qual ônibus tá perto de mim?” · botão de cérebro troca local/online · /ajuda", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
             ComposerHost(
                 state = state, nav = nav, busy = sending, dashed = ghost,
                 placeholder = if (code) "Describe a task" else if (Oc.look.id.kimiLike) "Ask anything" else "Chat with OpenCode…",
                 onStop = { sendJob?.cancel() },
-                onVoice = if (code || ghost) null else ({ voiceHome = true }),
+                onVoice = if (code || ghost) null else ({ if (deletedChat) showDeletedPopup = true else voiceHome = true }),
                 onSend = {
+                  if (deletedChat) {
+                    // insistir no chat apagado: popup, rascunho fica, nada é enviado nem ressuscitado
+                    showDeletedPopup = true
+                  } else {
                     val text = state.text.trim()
                     val atts = state.attachments.toList()
                     // OpenRouter connected: she answers HERE in the current chat, no new screen.
@@ -397,11 +409,20 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                         } finally { sending = false }
                     }
                     }
+                  }
                 },
             )
             if (Oc.desktop) DesktopChips(code, dirName, onProject = { picker = true }, onMemory = { nav.push(Route.Memory) })
         }
     }
+    if (showDeletedPopup) app.ocmobile.ui.components.DeletedChatDialog(
+        onCreate = {
+            val draft = state.text
+            newChat()
+            state.text = draft
+        },
+        onDismiss = { showDeletedPopup = false },
+    )
     if (voiceHome) VoiceMode(activeLocalSession, conversationId = activeConvId) { sid ->
         voiceHome = false
         when {

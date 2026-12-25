@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Eliane</string>
+    <string name="widget_voice_description">Abre a Eliane direto na conversa por voz</string>
+    <string name="widget_bus_description">Ônibus perto de você ao vivo pelo SIU, com mapa e tabela resumida</string>
 </resources>

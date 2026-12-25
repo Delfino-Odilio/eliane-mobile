@@ -153,6 +153,8 @@ object WhatsNew {
             "Linha, destino, parada pelo nome e alerta de chegada por pergunta natural, no chat e na voz",
             "Permissão de localização pedida só na hora da pergunta; notificação só para alerta",
             "Favorita parada, atualiza a previsão, abre no mapa e compartilha, tudo falando naturalmente",
+            "Widgets na tela inicial: Eliane por voz no microfone e ônibus ao vivo com mapa/tabela",
+            "Chat apagado fica na tela para ler; conversar nele pede criar outro com o botão Criar e Conversar",
         ),
         "0.0.3 beta-6" to listOf(
             "Change a provider's address or key in place: tap it in Providers",

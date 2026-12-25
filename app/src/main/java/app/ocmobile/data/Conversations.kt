@@ -170,6 +170,7 @@ object Conversations {
         localSessionId: String? = null, now: Long = 0L,
     ): List<Conversation> {
         val conv = all.firstOrNull { it.id == id } ?: return all
+        if (conv.trashed) return all // deleted chat: sending/voice never resurrects it
         val last = conv.turns.lastOrNull()
         val duplicate = last != null && last.role == turn.role && last.content == turn.content
         val updated = conv.copy(

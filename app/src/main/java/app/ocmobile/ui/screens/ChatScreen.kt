@@ -122,6 +122,9 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var deletedChat by remember(id) { mutableStateOf(false) }
+    var showDeletedPopup by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(sessions, id) { if (deletedChat && sessions.any { it.id == id }) deletedChat = false } // Undo restores talking
     var showDiff by remember { mutableStateOf(false) }
     var showTimeline by remember { mutableStateOf(false) }
     var showChapters by remember { mutableStateOf(false) }
@@ -618,12 +621,16 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                 }
             } else Column(Modifier.bottomBarPadding()) {
                 app.ocmobile.ui.components.BrainSwitchBar(nav)
+                if (deletedChat) Txt("Chat excluído — você pode ler, mas para conversar crie outro chat.", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 13.sp, color = c.textDim, raw = true)
                 Txt("Dica: pergunte “qual ônibus tá perto de mim?” · /ajuda comandos · /provedor troca de cérebro", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
                 ComposerHost(
                     state = state, nav = nav, busy = busy || sendingNow, sessionId = id,
                     placeholder = if (sendingNow) "Sending…" else if (editing != null) "Edit your message" else if (megaLive) "Add a hint while it searches" else if (busy) "Change something on the way" else if (Oc.look.id == "claude") "Reply or hold to talk" else "Reply to ${if (app.ocmobile.data.Persona.on) "Eliane" else "OpenCode"}…",
                     dashed = incognito, floating = true,
                     onSend = {
+                      if (deletedChat) {
+                        showDeletedPopup = true // rascunho fica; nada enviado, chat não ressuscita
+                      } else {
                         val text = state.text.trim()
                         val onlinePath = editing == null && state.attachments.isEmpty() &&
                             (app.ocmobile.data.OpenRouter.connected || Graph.prefs.brainMode == "online" || app.ocmobile.data.BrainCommands.isCommand(text))
@@ -690,6 +697,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                             }
                         }
                         }
+                      }
                     },
                     onStop = {
                         if (megaLive) app.ocmobile.data.MegaSearch.finish(id, "the user stopped it")
@@ -699,7 +707,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                             scope.launch { runCatching { Graph.chats.stop(id) } }
                         }
                     },
-                    onVoice = if (incognito) null else ({ voice = true }),
+                    onVoice = if (incognito) null else ({ if (deletedChat) showDeletedPopup = true else voice = true }),
                 )
             }
         }
@@ -757,7 +765,19 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
         }) { OcTextField(t, { t = it }) }
     }
     // no "are you sure?": leave the chat, it disappears, and "Undo" at the bottom brings it back
-    if (confirmDelete) LaunchedEffect(Unit) { confirmDelete = false; app.ocmobile.data.Conversations.handoff.value = ""; nav.root(app.ocmobile.ui.Route.Home); hub.deleteWithUndo(listOf(id)) }
+    if (confirmDelete) LaunchedEffect(Unit) {
+        confirmDelete = false
+        deletedChat = true // fica na tela para ler; conversar de novo pede criar outro
+        hub.deleteWithUndo(listOf(id))
+    }
+    if (showDeletedPopup) app.ocmobile.ui.components.DeletedChatDialog(
+        onCreate = {
+            showDeletedPopup = false
+            app.ocmobile.data.Conversations.handoff.value = ""
+            nav.root(app.ocmobile.ui.Route.Home)
+        },
+        onDismiss = { showDeletedPopup = false },
+    )
     if (showDiff) DiffSheet(id, chat.directory) { showDiff = false }
     if (showTimeline) TimelineSheet(chat) { showTimeline = false }
     if (showGit) chat.directory?.let { GitSheet(it) { showGit = false } }

@@ -28,6 +28,8 @@ class MainActivity : ComponentActivity() {
         if (i?.action == android.content.Intent.ACTION_VIEW) i.dataString?.let { app.ocmobile.data.ConnectLink.offer(it) }
         // only a chat id may come from outside (notifications): "route:..." is internal navigation,
         // an exported intent must never reach settings/backup/connect/preview screens
+        // home-screen bus widget tap: only this fixed internal destination, nothing else from outside
+        if (i?.getStringExtra("eliane_widget") == "bus") Graph.chats.openRequest.value = "route:bus"
         i?.getStringExtra("session")?.takeIf { !it.startsWith("route:") }?.let { Graph.chats.openRequest.value = it }
         if (i?.action == android.content.Intent.ACTION_SEND || i?.action == android.content.Intent.ACTION_SEND_MULTIPLE) {
             app.ocmobile.data.ShareInbox.take(this, i)

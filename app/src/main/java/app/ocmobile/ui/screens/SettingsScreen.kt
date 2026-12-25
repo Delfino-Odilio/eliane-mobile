@@ -219,6 +219,11 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                     icon = Ic.Bell, chevron = true, onClick = { nav.push(Route.PhoneTools) },
                 )
                 SettingsRow(
+                    "Ônibus ao vivo e widgets",
+                    subtitle = "Abrir mapa/tabela agora · na tela inicial: segure um espaço vazio → Widgets → Eliane (voz e ônibus)",
+                    icon = Ic.Pin, chevron = true, onClick = { nav.push(Route.BusLive) },
+                )
+                SettingsRow(
                     "Como perguntar",
                     subtitle = "“ônibus 202 tá onde?” · “qual vai para o INSS?” · “próximos na parada da Fripisa” · “me avisa quando o 202 estiver perto” · “atualiza a previsão”",
                     icon = Ic.Chat, chevron = true, onClick = { nav.push(Route.Centers) },

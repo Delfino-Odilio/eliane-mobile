@@ -130,7 +130,8 @@ fun EvolutionScreen(nav: Nav) {
                                       if (archiving) { Conversations.handoff.value = ""; nav.root(Route.Home) } })
                                 SmallButton("Apagar",
                                     { Conversations.update(conv.id, trashed = true); rev++
-                                      Conversations.handoff.value = ""; nav.root(Route.Home) })
+                                      // fica na tela como chat excluído; conversar nele pede criar outro
+                                      Conversations.handoff.value = conv.id; nav.root(Route.Home) })
                             }
                         })
                 }

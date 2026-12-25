@@ -142,6 +142,27 @@
             </intent-filter>
         </service>
 
+        <!-- home-screen widgets: voice straight to the microphone, live bus map/table -->
+        <receiver
+            android:name=".widgets.VoiceWidgetProvider"
+            android:exported="true"
+            android:label="Eliane por voz">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_voice_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.BusWidgetProvider"
+            android:exported="true"
+            android:label="Ônibus Teresina ao vivo">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.ocmobile.action.BUS_WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bus_info" />
+        </receiver>
+
         <activity
             android:name=".data.PhotoActivity"
             android:exported="false"
