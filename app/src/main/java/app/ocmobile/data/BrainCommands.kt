@@ -31,7 +31,6 @@ object BrainCommands {
     /** updatedAt of the newest bus card: only that one auto-refreshes on screen. */
     @Volatile var lastBusCardAt: Long = 0L
     @Volatile var focusBusLine: String = ""
-        private set
 
     /** Re-asks the SIU for [refreshText] and returns the fresh card, or null. */
     suspend fun refreshBusCard(refreshText: String): BusCard.Data? {
