@@ -41,7 +41,7 @@ object Hybrid {
     private val _mode = MutableStateFlow(Graph.prefs.brainMode)
     val modeFlow: StateFlow<String> = _mode
 
-    data class Reply(val text: String, val source: String, val sessionId: String? = null)
+    data class Reply(val text: String, val source: String, val sessionId: String? = null, val spoken: String? = null)
 
     // Words that mean "do it on this phone / without internet": the local brain must join.
     private val DEVICE = Regex(

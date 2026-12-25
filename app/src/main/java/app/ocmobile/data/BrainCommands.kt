@@ -19,6 +19,12 @@ import org.json.JSONObject
  * Every command replies with a confirmation carrying the brain label, like any other reply.
  */
 object BrainCommands {
+    // Last live bus answer, for "atualiza", "compartilha", "essa parada" and a short
+    // offline cache: if the SIU drops, the last forecast is shown with its time.
+    @Volatile private var lastBusIntent: BusIntent.Intent? = null
+    @Volatile private var lastBusAnswer: String = ""
+    @Volatile private var lastBusAt: Long = 0L
+    @Volatile private var lastBusStop: SiuBus.Stop? = null
     private fun norm(s: String): String = java.text.Normalizer.normalize(s.lowercase().trim(), java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "").replace(Regex("[.!?]+$"), "").trim()
 
@@ -164,35 +170,123 @@ object BrainCommands {
             "O plugin Ônibus Teresina está desligado. Ligue em Configurações → Plugins, lembretes, tarefas e diagnóstico e pergunte de novo.",
             label,
         )
+        // "atualiza a previsão" re-runs the last bus question against the live SIU.
+        val effective = if (intent.kind == BusIntent.Kind.REFRESH)
+            lastBusIntent ?: BusIntent.Intent(BusIntent.Kind.NEARBY) else intent
+        // Permission in context: nearby/line/destination (and an alert on the nearest stop)
+        // need the phone location; a named stop does not, so it never asks.
+        val needsLocation = effective.kind in setOf(
+            BusIntent.Kind.NEARBY, BusIntent.Kind.LINE, BusIntent.Kind.DESTINATION,
+        ) || ((effective.kind == BusIntent.Kind.ALERT || effective.kind == BusIntent.Kind.FAVORITE) &&
+            effective.stopQuery == null && lastBusStop == null)
+        if (needsLocation) BusPermissions.ensureLocation()?.let { return Hybrid.Reply(it, label) }
         val text = try {
-            when (intent.kind) {
+            when (effective.kind) {
                 BusIntent.Kind.ALERTS -> busAlertsText()
+                BusIntent.Kind.SHARE -> busShareText()
+                BusIntent.Kind.MAP -> busMapText(effective)
+                BusIntent.Kind.FAVORITE -> busFavoriteText(effective)
                 BusIntent.Kind.NEARBY -> {
                     val pos = PhoneBridge.busLocation()
-                    if (intent.stopQuery != null) busStopText(intent.stopQuery, intent.line, pos.latitude, pos.longitude)
-                    else busNearbyText(pos.latitude, pos.longitude, intent.line)
+                    if (effective.stopQuery != null) busStopText(effective.stopQuery, effective.line, pos.latitude, pos.longitude)
+                    else busNearbyText(pos.latitude, pos.longitude, effective.line)
                 }
                 BusIntent.Kind.LINE -> {
                     val pos = PhoneBridge.busLocation()
-                    busLineText(intent.line.orEmpty(), pos.latitude, pos.longitude)
+                    busLineText(effective.line.orEmpty(), pos.latitude, pos.longitude)
                 }
                 BusIntent.Kind.DESTINATION -> {
                     val pos = PhoneBridge.busLocation()
-                    busDestinationText(intent.destination.orEmpty(), intent.line, pos.latitude, pos.longitude)
+                    busDestinationText(effective.destination.orEmpty(), effective.line, pos.latitude, pos.longitude)
                 }
                 BusIntent.Kind.STOP -> {
                     val pos = PhoneBridge.busLocationOrNull()
-                    busStopText(intent.stopQuery.orEmpty(), intent.line, pos?.latitude, pos?.longitude)
+                    busStopText(effective.stopQuery.orEmpty(), effective.line, pos?.latitude, pos?.longitude)
                 }
-                BusIntent.Kind.ALERT -> busAlertAddText(intent)
+                BusIntent.Kind.ALERT -> busAlertAddText(effective)
+                BusIntent.Kind.REFRESH -> error("unreachable")
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            e.message?.takeIf { it.isNotBlank() }
-                ?: "Não consegui falar com o SIU agora. Tente de novo em instantes."
+            // Short offline cache: the last live forecast, clearly dated, beats a dead end.
+            if (lastBusAnswer.isNotBlank() && System.currentTimeMillis() - lastBusAt < 30 * 60_000) {
+                val whenTxt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR"))
+                    .format(java.util.Date(lastBusAt))
+                "Não consegui falar com o SIU agora. Última previsão que peguei, às $whenTxt (pode ter mudado):\n$lastBusAnswer"
+            } else {
+                e.message?.takeIf { it.isNotBlank() }
+                    ?: "Não consegui falar com o SIU agora. Tente de novo em instantes."
+            }
         }
-        return Hybrid.Reply(text, label)
+        if (effective.kind in setOf(
+                BusIntent.Kind.NEARBY, BusIntent.Kind.LINE, BusIntent.Kind.DESTINATION, BusIntent.Kind.STOP,
+            ) && !text.startsWith("Não consegui falar com o SIU")
+        ) {
+            lastBusIntent = effective; lastBusAnswer = text; lastBusAt = System.currentTimeMillis()
+        }
+        // Voice gets the short version: title + first three arrivals, the rest stays on screen.
+        val spoken = text.lines().filter { it.isNotBlank() }.take(4).joinToString(". ")
+            .replace("•", "").replace(Regex("\\s+"), " ").trim()
+        return Hybrid.Reply(text, label, spoken = spoken.takeIf { it.isNotBlank() })
+    }
+
+    private fun busShareText(): String {
+        if (lastBusAnswer.isBlank()) return "Ainda não tenho uma previsão para compartilhar. Pergunte “qual ônibus tá perto de mim?” primeiro."
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, lastBusAnswer)
+        }
+        runCatching {
+            Graph.app.startActivity(
+                android.content.Intent.createChooser(send, "Compartilhar previsão de ônibus")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure { return "Não consegui abrir o compartilhamento agora." }
+        return "Abrindo o compartilhamento com a última previsão."
+    }
+
+    private suspend fun busMapText(intent: BusIntent.Intent): String {
+        val stop = if (intent.stopQuery != null) {
+            val pos = PhoneBridge.busLocationOrNull()
+            SiuBus.resolveStop(intent.stopQuery, Graph.prefs.googleMapsKey.trim(), pos?.latitude, pos?.longitude)
+                ?: return "Não encontrei uma parada perto de \"${intent.stopQuery}\" no SIU para abrir no mapa."
+        } else lastBusStop ?: return "Qual parada? Diga, por exemplo: “abre no mapa a parada do Fripisa”."
+        lastBusStop = stop
+        val geo = android.net.Uri.parse(
+            "geo:${stop.lat},${stop.lng}?q=${stop.lat},${stop.lng}(${android.net.Uri.encode("Parada ${stop.name}")})"
+        )
+        runCatching {
+            Graph.app.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, geo)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.onFailure { return "Não consegui abrir o mapa agora. A parada é ${stop.name} (${stop.code})." }
+        return "Abrindo no mapa a parada ${stop.name} (${stop.code})."
+    }
+
+    private suspend fun busFavoriteText(intent: BusIntent.Intent): String {
+        val stop = when {
+            intent.stopQuery != null -> {
+                val pos = PhoneBridge.busLocationOrNull()
+                SiuBus.resolveStop(intent.stopQuery, Graph.prefs.googleMapsKey.trim(), pos?.latitude, pos?.longitude)
+                    ?: return "Não encontrei uma parada perto de \"${intent.stopQuery}\" no SIU para favoritar."
+            }
+            lastBusStop != null -> lastBusStop!!
+            else -> {
+                val pos = PhoneBridge.busLocation()
+                SiuBus.nearbyStops(pos.latitude, pos.longitude).firstOrNull()
+                    ?: return "Não encontrei parada perto de você no SIU agora."
+            }
+        }
+        lastBusStop = stop
+        val alert = BusAlerts.add(stop.code, stop.name, intent.line.orEmpty(), intent.thresholdMin)
+        BusAlerts.start()
+        val notif = BusPermissions.ensureNotifications()
+        return "Parada favoritada: ${alert.stopName} (${alert.stopCode})" +
+            (if (alert.line.isBlank()) "" else ", linha ${alert.line}") +
+            ". Vou avisar quando o ônibus estiver a ${alert.thresholdMin} min ou menos" +
+            (if (notif) "." else " — mas as notificações estão desligadas, então o aviso não aparece até você permitir.")
     }
 
     /** Hidden compatibility for the old explicit form; never shown in help/tips. */
@@ -224,12 +318,15 @@ object BrainCommands {
             SiuBus.nearbyStops(pos.latitude, pos.longitude).firstOrNull()
                 ?: return "Não encontrei parada perto de você no SIU agora."
         }
+        lastBusStop = stop
         val alert = BusAlerts.add(stop.code, stop.name, intent.line.orEmpty(), intent.thresholdMin)
         BusAlerts.start()
+        val notif = BusPermissions.ensureNotifications()
         return "Pronto, vou te avisar quando " +
             (if (alert.line.isBlank()) "um ônibus" else "o ônibus ${alert.line}") +
             " estiver a ${alert.thresholdMin} min ou menos da parada ${alert.stopName} (${alert.stopCode}). " +
-            "O alerta funciona com a Eliane rodando em segundo plano."
+            "O alerta funciona com a Eliane rodando em segundo plano." +
+            (if (notif) "" else " Atenção: as notificações estão desligadas, então o aviso não aparece até você permitir.")
     }
 
     private fun forecastText(a: JSONObject): String {
@@ -254,7 +351,11 @@ object BrainCommands {
             append(" — ").append(forecastText(a))
             if (direction.isNotBlank() && direction != "direção desconhecida") append(" · ").append(direction)
             if (!stopName.isNullOrBlank()) append(" · parada ").append(stopName)
-            if (distanceM != null) append(" (").append(distanceM).append(" m de você)")
+            if (distanceM != null) {
+                append(" (").append(distanceM).append(" m de você")
+                if (distanceM >= 100) append(", ~").append((distanceM / 80).coerceAtLeast(1)).append(" min a pé, estimado")
+                append(")")
+            }
         }
     }
 
@@ -273,6 +374,10 @@ object BrainCommands {
                 { if (it.a.has("minutes")) it.a.optInt("minutes") else Int.MAX_VALUE }, { it.dist }))
             .take(8)
         val nearest = stops.first()
+        if (nearest.has("lat") && nearest.has("lng")) lastBusStop = SiuBus.Stop(
+            nearest.optLong("code"), nearest.optString("name"),
+            nearest.optDouble("lat"), nearest.optDouble("lng"), nearest.optDouble("distance_m"),
+        )
         if (rows.isEmpty()) return "Parada mais perto: ${nearest.optString("name")} (${nearest.optInt("distance_m")} m). " +
             "Nenhuma previsão de ônibus agora no SIU."
         return "Ônibus perto de você agora:\n" + rows.joinToString("\n") { arrivalLine(it.a, it.stop, it.dist) }
@@ -328,6 +433,10 @@ object BrainCommands {
             arrivals = arrivals.filter { it.optString("line").trimStart('0') == wanted }
         }
         val dist = if (s.has("distance_m")) " (${s.optInt("distance_m")} m)" else ""
+        if (s.has("lat") && s.has("lng")) lastBusStop = SiuBus.Stop(
+            s.optLong("code"), s.optString("name"), s.optDouble("lat"), s.optDouble("lng"),
+            if (s.has("distance_m")) s.optDouble("distance_m") else 0.0,
+        )
         val head = "Parada ${s.optString("name")} (${s.optLong("code")})$dist"
         if (arrivals.isEmpty()) return "$head: nenhuma previsão" +
             (if (line.isNullOrBlank()) "" else " da linha $line") + " agora no SIU."
@@ -357,7 +466,8 @@ object BrainCommands {
             • /arquivos — pasta autorizada (SAF) · /arquivos listar [pasta] · /arquivos ler <arquivo>
             • Ônibus Teresina, sem comando: pergunte "qual ônibus tá perto de mim?", "ônibus 202 tá onde?",
               "qual ônibus vai para o INSS?", "próximos na parada da Fripisa" ou
-              "me avisa quando o 202 estiver perto da parada do Fripisa"
+              "me avisa quando o 202 estiver perto da parada do Fripisa",
+              "atualiza a previsão", "favorita essa parada", "abre essa parada no mapa" ou "compartilha essa previsão"
 
             Agora quem responde: $mode.
             Dica: os botões IA local / Online / Auto acima do campo de mensagem trocam de cérebro num toque, levando o contexto da conversa.

@@ -43,6 +43,20 @@ class BusIntentTest {
         assertEquals(BusIntent.Kind.ALERTS, BusIntent.parse("minhas paradas favoritas")?.kind)
     }
 
+    @Test fun improvementsNatural() {
+        assertEquals(BusIntent.Kind.REFRESH, BusIntent.parse("atualiza a previsão do ônibus")?.kind)
+        assertEquals(BusIntent.Kind.SHARE, BusIntent.parse("compartilha essa previsão de ônibus")?.kind)
+        val map = BusIntent.parse("abre no mapa a parada do Fripisa")
+        assertEquals(BusIntent.Kind.MAP, map?.kind)
+        assertEquals("fripisa", map?.stopQuery)
+        assertEquals(BusIntent.Kind.MAP, BusIntent.parse("mostra essa parada no mapa")?.kind)
+        val fav = BusIntent.parse("favorita a parada do Fripisa")
+        assertEquals(BusIntent.Kind.FAVORITE, fav?.kind)
+        assertEquals("fripisa", fav?.stopQuery)
+        assertEquals(BusIntent.Kind.FAVORITE, BusIntent.parse("salva essa parada nos favoritos")?.kind)
+        assertEquals(BusIntent.Kind.ALERTS, BusIntent.parse("minhas paradas favoritas")?.kind)
+    }
+
     @Test fun normalPhrasesAreNotStolen() {
         assertNull(BusIntent.parse("me conta a história do ônibus em Teresina"))
         assertNull(BusIntent.parse("comprei uma passagem de ônibus para amanhã"))
@@ -50,5 +64,8 @@ class BusIntentTest {
         assertNull(BusIntent.parse("me avisa quando chegar em casa de ônibus"))
         assertNull(BusIntent.parse("qual modelo de celular você recomenda?"))
         assertNull(BusIntent.parse("troca para a IA local"))
+        assertNull(BusIntent.parse("atualiza o aplicativo"))
+        assertNull(BusIntent.parse("salva esse arquivo nos favoritos"))
+        assertNull(BusIntent.parse("compartilha essa foto"))
     }
 }

@@ -71,8 +71,14 @@ fun PhoneToolsScreen(nav: Nav) {
         )
     }
     val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Graph.prefs.busLocationAsked = true
         locGranted = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+    var notifGranted by remember { mutableStateOf(app.ocmobile.data.BusPermissions.hasNotifications()) }
+    val askNotif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        Graph.prefs.busNotifAsked = true
+        notifGranted = app.ocmobile.data.BusPermissions.hasNotifications()
     }
 
     Column(Modifier.fillMaxSize().screenBackdrop("PhoneToolsScreen1")) {
@@ -99,11 +105,27 @@ fun PhoneToolsScreen(nav: Nav) {
                 SettingsGroup {
                     SettingsRow(
                         "Location", icon = Ic.Pin,
-                        subtitle = if (locGranted) "Allowed: nearby buses and phone location" else "Not allowed: tap to allow",
+                        subtitle = when {
+                            !locGranted -> "Not allowed: tap to allow (precise or approximate)"
+                            !app.ocmobile.data.BusPermissions.gpsOn() -> "Allowed, but phone location (GPS) is off"
+                            app.ocmobile.data.BusPermissions.preciseLocation() -> "Allowed (precise): nearby buses and phone location"
+                            else -> "Allowed (approximate): nearby buses, wider search"
+                        },
                         onClick = {
                             if (locGranted) ctx.startActivity(
                                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             ) else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        },
+                    )
+                }
+                SettingsGroup {
+                    SettingsRow(
+                        "Bus alert notifications", icon = Ic.Bell,
+                        subtitle = if (notifGranted) "Allowed: warns when your bus is near the stop" else "Not allowed: tap to allow bus alerts",
+                        onClick = {
+                            if (notifGranted || android.os.Build.VERSION.SDK_INT < 33) ctx.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            ) else askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
                         },
                     )
                 }

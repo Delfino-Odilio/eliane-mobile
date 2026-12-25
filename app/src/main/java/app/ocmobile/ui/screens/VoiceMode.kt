@@ -389,7 +389,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, conversationId: St
                 }
                 caption = reply.text; brainLabel = reply.source
                 // foreground: speak now; backgrounded: speak() holds it for the return
-                speak(reply.text)
+                speak(reply.spoken ?: reply.text)
             } catch (e: CancellationException) {
                 // user cancelled the wait: no error to speak, and the tap already restarted
                 // listening — restarting it here too would double-listen

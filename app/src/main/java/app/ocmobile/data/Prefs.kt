@@ -219,6 +219,8 @@ class Prefs(ctx: Context) {
     var phoneToken by secret("phone_token", "")
     var phoneToolsOff by str("phone_tools_off", "")      // disabled tools, comma-separated
     var busAlertsJson by str("bus_alerts", "[]")       // favourite SIU stops and bus alerts, as JSON
+    var busLocationAsked by bool("bus_location_asked", false) // location permission was already requested (permanent-denial detection)
+    var busNotifAsked by bool("bus_notif_asked", false)       // notification permission was already requested for bus alerts
     var googleMapsKey by secret("google_maps_key", "")   // optional Google Maps Geocoding/Places key, encrypted like other secrets
     var liveNotify by bool("live_notify", true)          // notification with work progress and permission buttons
     var questionAuto by bool("question_auto", true)      // a question nobody answers for 10 minutes: the agent picks itself

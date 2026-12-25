@@ -10,7 +10,7 @@ import java.text.Normalizer
  * "comprei uma passagem de ônibus") stays a normal question for local/online.
  */
 object BusIntent {
-    enum class Kind { NEARBY, LINE, DESTINATION, STOP, ALERT, ALERTS }
+    enum class Kind { NEARBY, LINE, DESTINATION, STOP, ALERT, ALERTS, REFRESH, FAVORITE, MAP, SHARE }
 
     data class Intent(
         val kind: Kind,
@@ -31,6 +31,8 @@ object BusIntent {
         v = v.replace(Regex("^(o|a|os|as|um|uma)\\s+"), "")
         v = v.replace(Regex("\\s+(por favor|agora|hoje|ai|aí)$"), "")
         v = v.replace(Regex("\\s+de onibus$"), "")
+        v = v.replace(Regex("\\s+(no mapa|nos favoritos|nas favoritas|na lista de favoritos)$"), "")
+        if (v in setOf("no mapa", "nos favoritos", "nas favoritas", "essa", "esse", "esta", "este")) v = ""
         v = v.replace(Regex("\\s+(qual|quais|que)\\s+(onibus|linha).*$"), "")
         v = v.trim()
         return v.takeIf { it.length >= 2 && it !in setOf("mim", "aqui", "perto", "parada", "ponto", "onibus", "linha") }
@@ -82,6 +84,28 @@ object BusIntent {
         val line = lineOf(t)
         val threshold = Regex("\\b(?:com|a|faltando|em)\\s+(\\d{1,2})\\s+minutos?\\b")
             .find(t)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 60) ?: 8
+
+        // "atualiza a previsão", "atualiza os ônibus" — re-run the last bus question live.
+        if (Regex("\\b(atualiza|atualizar|atualizou|recarrega|recarregar)\\b").containsMatchIn(t) &&
+            Regex("\\b(onibus|previsao|previsoes|parada|linha)\\b").containsMatchIn(t)
+        ) return Intent(Kind.REFRESH, line = line, stopQuery = stopOf(t))
+
+        // "compartilha essa previsão de ônibus" — share the last bus answer.
+        if (Regex("\\b(compartilha|compartilhar|compartilhe|manda pra|envia pra)\\b").containsMatchIn(t) &&
+            Regex("\\b(onibus|previsao|parada)\\b").containsMatchIn(t)
+        ) return Intent(Kind.SHARE)
+
+        // "abre no mapa a parada do Fripisa", "mostra essa parada no mapa"
+        if (Regex("\\b(mapa|maps)\\b").containsMatchIn(t) &&
+            Regex("\\b(abre|abrir|mostra|mostrar|ver|ve)\\b").containsMatchIn(t) &&
+            (Regex("\\b(parada|ponto|onibus)\\b").containsMatchIn(t) || stopOf(t) != null)
+        ) return Intent(Kind.MAP, line = line, stopQuery = stopOf(t))
+
+        // "favorita a parada do Fripisa", "salva essa parada nos favoritos", "favoritar linha 202"
+        if (!Regex("\\b(minhas|meus|lista|listar|quais sao)\\b").containsMatchIn(t) &&
+            Regex("\\b(favorita|favoritar|favorito|favoritos|salva|salvar|guarda|guardar)\\b").containsMatchIn(t) &&
+            (Regex("\\b(parada|ponto|onibus|linha)\\b").containsMatchIn(t) || line != null)
+        ) return Intent(Kind.FAVORITE, line = line, stopQuery = stopOf(t), thresholdMin = threshold)
 
         // Saved favourites / alerts list.
         if (Regex("\\b(minhas|meus|lista|listar|quais sao)\\b.*\\b(paradas favoritas|alertas de onibus|alertas do onibus)\\b").containsMatchIn(t) ||

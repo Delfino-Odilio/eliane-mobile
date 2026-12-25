@@ -14,7 +14,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // no saved state: the app was started fresh, not brought back from the background
         if (savedInstanceState == null) app.ocmobile.ui.NavMemory.startFresh()
-        setContent { OcTheme { OcRoot() } }
+        setContent { OcTheme { OcRoot(); app.ocmobile.ui.components.BusPermissionHost() } }
         handle(intent)
     }
 
