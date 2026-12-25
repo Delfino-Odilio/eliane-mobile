@@ -38,17 +38,17 @@ import app.ocmobile.Graph
 import app.ocmobile.ui.theme.Oc
 
 /**
- * Final beta welcome, shown once after the first (Android 14+) popup when that one applies.
+ * Final beta welcome, shown once per revision after the first (Android 14+) popup when that one applies.
  * Eliane winks with one eye, "Próximo" opens the scrollable list of everything she can do,
  * and the white "Entendi!" button closes it for good. Tapping outside also closes it once,
  * so it never traps the user.
  */
 @Composable
 fun BetaFinalHost() {
-    if (Graph.prefs.betaFinalSeen) return
+    if (Graph.prefs.betaFinalSeenVersion >= BETA_FINAL_VERSION.toLong()) return
     val c = Oc.c
     var step by remember { mutableIntStateOf(0) }
-    fun finish() { Graph.prefs.betaFinalSeen = true }
+    fun finish() { Graph.prefs.betaFinalSeen = true; Graph.prefs.betaFinalSeenVersion = BETA_FINAL_VERSION.toLong() }
     Dialog(onDismissRequest = ::finish, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             Modifier.fillMaxSize().background(c.scrim)
@@ -73,6 +73,11 @@ fun BetaFinalHost() {
                             "Todos os direitos sao reservadoa ao seu respectivo developer oficial - Cl0udl1. " +
                             "Eliane e um protótipo base com melhorias adicionais do projeto real, bem vindo e desfrute de todas as funcionalidades",
                         size = 15.sp, color = c.textDim, lineHeight = 21.sp, align = TextAlign.Center, raw = true,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Txt(
+                        "Novidade: Ônibus Teresina pelo SIU — pergunte naturalmente qual ônibus está perto de você e veja mapa, tabela ao vivo e permissões pedidas na hora certa.",
+                        size = 14.sp, color = c.text, lineHeight = 20.sp, align = TextAlign.Center, raw = true,
                     )
                     Spacer(Modifier.height(20.dp))
                     Box(
@@ -111,7 +116,10 @@ fun BetaFinalHost() {
     }
 }
 
+private const val BETA_FINAL_VERSION = 2 // 2 = Ônibus Teresina (SIU) news; shown once even if revision 1 was seen
+
 private val BETA_FEATURES: List<Pair<String, String>> = listOf(
+    "Ônibus Teresina (SIU) — novidade" to "Pergunte naturalmente “qual ônibus tá perto de mim?”, “ônibus 202 tá onde?” ou “qual vai para o INSS?”: dados ao vivo do SIU, card Controle de Ônibus com mapa e tabela, direção, minutos, parada, favoritos e alertas. Localização e notificações são pedidas só quando necessárias.",
     "Chat de texto e de voz" to "Conversar digitando ou falando, com respostas em streaming e continuidade da conversa.",
     "Dois cérebros, um por vez" to "IA local no aparelho (offline, mexe no dispositivo) ou provedor online como a OpenRouter; troca no botão de cérebro ou por /provedor, com o contexto levado junto.",
     "Voz da Eliane" to "Reconhecimento em português, ElevenLabs feminina com a sua chave e voz do Android como reserva; assistente padrão abrindo direto na chamada de voz, chamando por Eliane ou Liane sem microfone em segundo plano.",

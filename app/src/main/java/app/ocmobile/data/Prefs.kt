@@ -263,6 +263,7 @@ class Prefs(ctx: Context) {
     var onboarded by bool("onboarded", false)          // first launch done
     var android14NoticeSeen by bool("android14_notice_seen", false) // the Android 14+ warning popup was dismissed for good
     var betaFinalSeen by bool("beta_final_seen", false) // the final beta welcome popup was already shown
+    var betaFinalSeenVersion by lng("beta_final_seen_version", 0L) // popup revision last shown; bump to reshow once with news
     var welcomeOffered by bool("welcome_offered", false) // a phone without a local server was given the welcome once
     var scheduledJson by str("scheduled", "[]")
     var activeDevice by str("active_device", "")
