@@ -181,7 +181,11 @@ fun PhoneToolsScreen(nav: Nav) {
                     }
                 }
                 Txt(
-                    "Alerts use the live SIU forecasts while the app is running in the background and notify when the bus is a few minutes away.",
+                    "Alerts use the live SIU forecasts and keep working with the app closed: a discreet " +
+                        "\"active bus alert\" notification stays while an alert is on, checking about every 45 s, " +
+                        "and everything stops by itself when no alert is enabled. It uses little battery; " +
+                        "aggressive battery savers can delay it, and Android blocks it after a force-stop until " +
+                        "you open Eliane again. No GPS is used for a saved stop.",
                     Modifier.padding(horizontal = 20.dp).padding(top = 10.dp), size = 13.sp, color = c.textDim, lineHeight = 19.sp,
                 )
                 SectionLabel("Tools")

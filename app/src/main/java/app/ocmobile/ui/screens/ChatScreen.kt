@@ -129,8 +129,10 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
     // from this screen — that gap is why the popup sometimes never appeared.
     val hubDeleted by hub.deleted.collectAsState()
     val convList by app.ocmobile.data.Conversations.list.collectAsState()
-    val linkedTrashed = convList.any { it.localSessionId == id && it.trashed }
-    val deletedChat = deletedHere || id in hubDeleted || linkedTrashed
+    val linkedTrashed = convList.any { it.localSessionId == id && it.trashed } &&
+        convList.none { it.localSessionId == id && !it.trashed }
+    // No latch: Undo clears hub.deleted and the screen must unlock with it.
+    val deletedChat = id in hubDeleted || linkedTrashed
     var showDiff by remember { mutableStateOf(false) }
     var showTimeline by remember { mutableStateOf(false) }
     var showChapters by remember { mutableStateOf(false) }
@@ -663,7 +665,12 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                         showDeletedPopup = true // rascunho fica; nada enviado, chat não ressuscita
                       } else {
                         val text = state.text.trim()
-                        val onlinePath = editing == null && state.attachments.isEmpty()
+                        // Local common chat goes straight through the session (queue,
+                        // permissions, code chats intact); Hybrid only for the online
+                        // brain or an app command (natural bus included).
+                        val onlinePath = editing == null && state.attachments.isEmpty() &&
+                            (app.ocmobile.data.BrainCommands.isCommand(text) ||
+                                app.ocmobile.data.Hybrid.chosenBrain() == "online")
                         if (onlinePath && sendingNow) {
                             // one online/command turn at a time: keep the draft, send nothing
                         } else {

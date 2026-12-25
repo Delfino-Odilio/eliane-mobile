@@ -42,9 +42,11 @@ object BusIntent {
         // "linha 202", "ônibus 0202", "202 tá onde", "quando passa o 202"
         val patterns = listOf(
             Regex("\\b(?:linha|onibus|bus)\\s+(?:numero\\s+)?(0?\\d{3,4})\\b"),
-            Regex("\\b(0?\\d{3,4})\\s+(?:ta|esta|estive|esteve|estava|estiver|vem|passa|passar|passando|passou|chega|chegar|chegando|parou)\\b"),
-            Regex("^(?:o|a)\\s+(0?\\d{3,4})\\s+(?:na|no|em|perto\\s+d[aoe])\\b"),
-            Regex("\\b(0?\\d{3,4})\\s+(?:na|no|em|perto\\s+d[aoe]|passando\\s+pel[ao])\\b"),
+            // Bare number needs a strong bus cue: "202 tá onde", "104 esteve na avenida…".
+            // "o código 123 está errado" / "tenho 202 reais na conta" stay with the brain.
+            Regex("\\b(0?\\d{3,4})\\s+(?:ta onde|esta onde|onde ta|onde esta|demora|perto de mim|perto daqui)\\b"),
+            Regex("\\b(0?\\d{3,4})\\s+(?:estive|esteve|estava|passou|passando|chegando)\\s+(?:na|no|em|perto\\s+d[aoe]|pel[ao])\\b"),
+            Regex("^(?:o|a)\\s+(0?\\d{3,4})\\s+(?:na|no|em)\\s+(?:avenida|av|rua|praca|comercio|bairro|terminal|shopping|parada)\\b"),
             Regex("\\b(?:passa|chega|vem)\\s+(?:o\\s+)?(?:onibus\\s+|linha\\s+)?(0?\\d{3,4})\\b"),
         )
         for (p in patterns) p.find(t)?.groupValues?.getOrNull(1)?.let { return it }
@@ -124,7 +126,7 @@ object BusIntent {
         // "favorita a parada do Fripisa", "salva essa parada nos favoritos", "favoritar linha 202"
         if (!Regex("\\b(minhas|meus|lista|listar|quais sao)\\b").containsMatchIn(t) &&
             Regex("\\b(favorita|favoritar|favorito|favoritos|salva|salvar|guarda|guardar)\\b").containsMatchIn(t) &&
-            (Regex("\\b(parada|ponto|onibus|linha)\\b").containsMatchIn(t) || line != null)
+            (Regex("\\b(parada|ponto|onibus)\\b").containsMatchIn(t) || line != null)
         ) return Intent(Kind.FAVORITE, line = line, stopQuery = stopOf(t), thresholdMin = threshold)
 
         // Saved favourites / alerts list.

@@ -121,9 +121,12 @@ class OpenCodeApi(private val prefs: Prefs) {
         val req = request(path, query).method(method, rb).build()
         return http.newCall(req).await().use { r ->
             if (!r.isSuccessful) throw ApiException(r.code, errorText(withContext(Dispatchers.IO) { r.body.string() }, r.code))
+            // 204 / empty body is success (prompt_async answers exactly that):
+            // parsing it as JSON used to fail every local send after it was accepted.
+            if (r.code == 204 || r.body.contentLength() == 0L) return@use null
             // straight from the stream, huge strings cut: an old chat with photos was 200 MB and crashed the app
             withContext(Dispatchers.IO) {
-                // A parse failure is an error, not an empty chat/session list.
+                // A parse failure of a non-empty body is an error, not an empty chat/session list.
                 runCatching { r.body.charStream().use { SlimJson(it).parse() } }
                     .getOrElse { throw IllegalStateException("Resposta inválida do servidor local. Tente de novo.") }
             }
@@ -141,7 +144,7 @@ class OpenCodeApi(private val prefs: Prefs) {
     // ---------- server ----------
 
     /** Readiness polling: 6 s whole-call cap (was 2 s — a busy proot missed it and read as down). */
-    private val healthHttp by lazy { http.newBuilder().connectTimeout(2, TimeUnit.SECONDS).readTimeout(2, TimeUnit.SECONDS).writeTimeout(2, TimeUnit.SECONDS).callTimeout(3, TimeUnit.SECONDS).build() }
+    private val healthHttp by lazy { http.newBuilder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).writeTimeout(5, TimeUnit.SECONDS).callTimeout(6, TimeUnit.SECONDS).build() }
 
     /** A server that is busy (or a slow phone) answers in seconds, not in two: the watchdogs wait that long before calling it hung. */
     private val patientHealthHttp by lazy { http.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build() }

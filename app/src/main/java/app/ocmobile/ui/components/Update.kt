@@ -155,6 +155,7 @@ object WhatsNew {
             "Favorita parada, atualiza a previsão, abre no mapa e compartilha, tudo falando naturalmente",
             "Widgets na tela inicial: Eliane por voz no microfone e ônibus ao vivo com mapa/tabela",
             "Chat apagado fica na tela para ler; conversar nele pede criar outro com o botão Criar e Conversar",
+            "Alerta de ônibus avisa mesmo com o app fechado, com notificação discreta e pouca bateria",
         ),
         "0.0.3 beta-6" to listOf(
             "Change a provider's address or key in place: tap it in Providers",

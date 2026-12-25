@@ -84,7 +84,7 @@ fun BetaFinalHost() {
                     )
                     Spacer(Modifier.height(12.dp))
                     Txt(
-                        "Novidade: Ônibus Teresina pelo SIU — pergunte naturalmente qual ônibus está perto de você e veja mapa, tabela ao vivo e permissões pedidas na hora certa.",
+                        "Novidade: Ônibus Teresina pelo SIU — pergunte naturalmente qual ônibus está perto de você, veja mapa e tabela ao vivo, e o alerta avisa mesmo com o app fechado.",
                         size = 14.sp, color = c.text, lineHeight = 20.sp, align = TextAlign.Center, raw = true,
                     )
                     Spacer(Modifier.height(20.dp))
@@ -124,10 +124,10 @@ fun BetaFinalHost() {
     }
 }
 
-private const val BETA_FINAL_VERSION = 2 // 2 = Ônibus Teresina (SIU) news; shown once even if revision 1 was seen
+private const val BETA_FINAL_VERSION = 3 // 3 = bus alert works with the app closed; shown once even if revision 2 was seen
 
 private val BETA_FEATURES: List<Pair<String, String>> = listOf(
-    "Ônibus Teresina (SIU) — novidade" to "Pergunte naturalmente “qual ônibus tá perto de mim?”, “ônibus 202 tá onde?” ou “qual vai para o INSS?”: dados ao vivo do SIU, card Controle de Ônibus com mapa e tabela, direção, minutos, parada, favoritos e alertas. Localização e notificações são pedidas só quando necessárias.",
+    "Ônibus Teresina (SIU) — novidade" to "Pergunte naturalmente “qual ônibus tá perto de mim?”, “ônibus 202 tá onde?” ou “qual vai para o INSS?”: dados ao vivo do SIU, card Controle de Ônibus com mapa e tabela, direção, minutos, parada, favoritos e alerta que avisa mesmo com o app fechado (notificação discreta, pouca bateria, para sozinho sem alertas). Localização e notificações são pedidas só quando necessárias.",
     "Chat de texto e de voz" to "Conversar digitando ou falando, com respostas em streaming e continuidade da conversa.",
     "Dois cérebros, um por vez" to "IA local no aparelho (offline, mexe no dispositivo) ou provedor online como a OpenRouter; troca no botão de cérebro ou por /provedor, com o contexto levado junto.",
     "Voz da Eliane" to "Reconhecimento em português, ElevenLabs feminina com a sua chave e voz do Android como reserva; assistente padrão abrindo direto na chamada de voz, chamando por Eliane ou Liane sem microfone em segundo plano.",

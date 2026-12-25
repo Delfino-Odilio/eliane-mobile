@@ -4,16 +4,17 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import androidx.core.content.ContextCompat
 import app.ocmobile.Graph
 import app.ocmobile.MainActivity
 import app.ocmobile.R
 import app.ocmobile.api.bool
 import app.ocmobile.api.str
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -24,12 +25,16 @@ import kotlinx.serialization.json.putJsonArray
 /**
  * Favourite stops and "the bus is near" notifications.
  *
- * Alerts are stored as a small JSON list in [Prefs.busAlertsJson]. While the app process is alive
- * (the foreground service keeps it alive while the server runs) [start] polls the SIU forecasts of
- * each enabled alert every ~45 s. Only real-time forecasts ("5 Minutos") count; scheduled departures
+ * Alerts are stored as a small JSON list in [Prefs.busAlertsJson], read straight from
+ * SharedPreferences so a fresh process (boot, update, alarm) sees the same alerts as the UI.
+ * While any alert is enabled, [BusAlertService] runs as a light foreground service polling the
+ * SIU every ~45 s — independent of the local server / chosen brain — and an alarm chain acts as
+ * a safety net that revives the check if the process is killed and reschedules after boot or an
+ * app update. Only real-time forecasts ("5 Minutos") count; scheduled departures
  * ("SAÍDA: HH:MM") are ignored because they are not the bus approaching. A notification is shown
  * when the matching bus is within the alert's threshold, with a cooldown so the same vehicle does
- * not buzz twice in a row.
+ * not buzz twice in a row. Android still stops everything after a force-stop until the app is
+ * opened again, and aggressive battery savers can delay the alarm fallback.
  */
 object BusAlerts {
     private const val CHANNEL = "bus_alerts"
@@ -37,6 +42,9 @@ object BusAlerts {
     private const val SAME_VEHICLE_COOLDOWN_MS = 12 * 60_000L
     private const val OTHER_COOLDOWN_MS = 2 * 60_000L
     private const val NOTIFICATION_ID_BASE = 0x3000
+    const val ACTION_CHECK = "app.ocmobile.BUS_ALERT_CHECK"
+    private const val ALARM_REQUEST = 0xB051
+    private const val ALARM_MS = 60_000L
 
     data class Alert(
         val id: String,
@@ -50,19 +58,26 @@ object BusAlerts {
         val lastVehicle: String = "",
     )
 
-    private val ctx: Context get() = Graph.app
+    @Volatile private var appCtx: Context? = null
+    private val ctx: Context get() = appCtx ?: Graph.app.also { appCtx = it.applicationContext }
     private val nm: NotificationManager get() = ctx.getSystemService(NotificationManager::class.java)
+    private val tickMutex = Mutex()
+    private val storeLock = Any()
+
+    /** Remember the application context from a service/receiver before Graph is touched. */
+    fun attach(context: Context) { appCtx = context.applicationContext }
     private fun t(s: String) = I18n.t(s)
 
-    @Volatile private var started = false
     @Volatile var lastCheckedAt: Long = 0L
         private set
 
     // ---------- storage ----------
 
     fun list(): List<Alert> {
-        if (!Graph.isPrefsReady()) return emptyList()
-        val raw = runCatching { app.ocmobile.api.OcJson.parseToJsonElement(Graph.prefs.busAlertsJson) }.getOrNull() as? JsonArray ?: return emptyList()
+        val stored = runCatching {
+            ctx.getSharedPreferences("oc", Context.MODE_PRIVATE).getString("bus_alerts", "[]") ?: "[]"
+        }.getOrDefault("[]")
+        val raw = runCatching { app.ocmobile.api.OcJson.parseToJsonElement(stored) }.getOrNull() as? JsonArray ?: return emptyList()
         return raw.mapNotNull { el ->
             val o = el as? JsonObject ?: return@mapNotNull null
             val id = o.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -82,7 +97,6 @@ object BusAlerts {
     }
 
     fun save(alerts: List<Alert>) {
-        if (!Graph.isPrefsReady()) return
         val arr = buildJsonArray {
             alerts.forEach { a ->
                 add(buildJsonObject {
@@ -98,8 +112,22 @@ object BusAlerts {
                 })
             }
         }
-        Graph.prefs.busAlertsJson = arr.toString()
+        val json = arr.toString()
+        synchronized(storeLock) {
+            // commit(), not apply(): an alert created just before the process dies must survive.
+            runCatching { ctx.getSharedPreferences("oc", Context.MODE_PRIVATE).edit().putString("bus_alerts", json).commit() }
+        }
+        // Keep the Compose state in sync when the UI process is the one running.
+        if (Graph.isPrefsReady()) runCatching { Graph.prefs.busAlertsJson = json }
     }
+
+    private fun pluginOn(): Boolean = runCatching {
+        val off = ctx.getSharedPreferences("oc", Context.MODE_PRIVATE)
+            .getString("eliane_plugins_off", "").orEmpty().split(',').filter { it.isNotBlank() }
+        "onibus" !in off
+    }.getOrDefault(true)
+
+    fun hasEnabledAlerts(): Boolean = pluginOn() && list().any { it.enabled }
 
     /** Adds a favourite stop/line alert. Repeating the same stop+line updates the existing one. */
     fun add(stopCode: Long, stopName: String, line: String = "", thresholdMin: Int = 8): Alert {
@@ -111,6 +139,7 @@ object BusAlerts {
             val updated = all[same].copy(stopName = stopName.ifBlank { all[same].stopName }, thresholdMin = threshold, enabled = true)
             all[same] = updated
             save(all)
+            reconcile()
             return updated
         }
         val now = System.currentTimeMillis()
@@ -118,6 +147,7 @@ object BusAlerts {
         val a = Alert(id = id, stopCode = stopCode, stopName = stopName.ifBlank { "Stop $stopCode" }, line = cleanLine, thresholdMin = threshold, enabled = true, createdAt = now)
         all.add(a)
         save(all)
+        reconcile()
         return a
     }
 
@@ -125,11 +155,19 @@ object BusAlerts {
         val left = list().filterNot { it.id == id }
         save(left)
         runCatching { nm.cancel(notificationId(id)) }
+        reconcile()
     }
 
     fun setEnabled(id: String, enabled: Boolean) {
         save(list().map { if (it.id == id) it.copy(enabled = enabled) else it })
         if (!enabled) runCatching { nm.cancel(notificationId(id)) }
+        reconcile()
+    }
+
+    /** Turn every alert off (persistent-notification action) and stop service + alarm. */
+    fun disableAll() {
+        save(list().map { it.copy(enabled = false) })
+        reconcile()
     }
 
     fun setThreshold(id: String, minutes: Int) {
@@ -155,7 +193,8 @@ object BusAlerts {
         ensureChannel()
         val open = PendingIntent.getActivity(
             ctx, notificationId(alert.id),
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("open_bus", true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val title = t("Bus ${arrival.line} nearby")
@@ -178,21 +217,62 @@ object BusAlerts {
 
     // ---------- polling ----------
 
-    fun start() {
-        if (started || !Graph.isPrefsReady()) return
-        started = true
-        ensureChannel()
-        Graph.scope.launch {
-            while (isActive) {
-                runCatching { tick() }
-                // no active alert: don't wake every 45 s for nothing (battery)
-                delay(if (runCatching { list().any { it.enabled } }.getOrDefault(false)) POLL_MS else 300_000L)
+    /** App opened / alert changed: make service + alarm match the enabled alerts. */
+    fun start() = reconcile()
+
+    /**
+     * Single source of truth for the persistent machinery: enabled alert(s) and the bus
+     * plugin on -> light foreground service + alarm safety net; otherwise both stop.
+     * Safe to call from UI, service, receiver, boot and package-replaced.
+     */
+    fun reconcile(context: Context? = null) {
+        if (context != null) attach(context)
+        runCatching { ensureChannel() }
+        if (hasEnabledAlerts()) {
+            scheduleAlarm()
+            runCatching {
+                ContextCompat.startForegroundService(ctx, Intent(ctx, BusAlertService::class.java))
             }
+            // If Android refuses the foreground start from this context (background limits),
+            // the alarm chain still checks every minute and retries the service from there.
+        } else {
+            cancelAlarm()
+            runCatching { ctx.stopService(Intent(ctx, BusAlertService::class.java)) }
         }
     }
 
+    private fun alarmIntent(): PendingIntent = PendingIntent.getBroadcast(
+        ctx, ALARM_REQUEST,
+        Intent(ctx, BusAlertReceiver::class.java).setAction(ACTION_CHECK),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    fun scheduleAlarm(delayMs: Long = ALARM_MS) {
+        if (!hasEnabledAlerts()) return
+        val am = ctx.getSystemService(AlarmManager::class.java) ?: return
+        val at = System.currentTimeMillis() + delayMs.coerceAtLeast(5_000L)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms())
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent())
+            else
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent())
+        }.onFailure {
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent()) }
+        }
+    }
+
+    fun cancelAlarm() {
+        runCatching { ctx.getSystemService(AlarmManager::class.java)?.cancel(alarmIntent()) }
+    }
+
+    /** One SIU check. Serialized: service loop and alarm fallback never double-notify. */
+    suspend fun checkNow() {
+        if (!tickMutex.tryLock()) return
+        try { tick() } finally { tickMutex.unlock() }
+    }
+
     private suspend fun tick() {
-        if (!Graph.isPrefsReady()) return
+        if (!pluginOn()) return
         val alerts = list()
         if (alerts.isEmpty()) return
         if (!runCatching { nm.areNotificationsEnabled() }.getOrDefault(true)) return
@@ -222,7 +302,13 @@ object BusAlerts {
             updated = true
         }
         lastCheckedAt = System.currentTimeMillis()
-        if (updated) save(out)
+        if (updated) {
+            // Merge into the current list by id: an alert removed/disabled while the SIU
+            // request was in flight must not be resurrected by this stale snapshot.
+            val notified = out.filter { it.lastNotifiedAt != alerts.firstOrNull { a -> a.id == it.id }?.lastNotifiedAt }
+                .associateBy { it.id }
+            save(list().map { cur -> notified[cur.id]?.let { cur.copy(lastNotifiedAt = it.lastNotifiedAt, lastVehicle = it.lastVehicle) } ?: cur })
+        }
     }
 
     // ---------- agent-facing summaries ----------
@@ -267,6 +353,7 @@ object BusAlerts {
             putJsonArray("alerts") { items.forEach { add(it) } }
             if (alerts.isEmpty()) put("note", "Nenhuma parada favorita ainda. Use bus_alert_add para criar um alerta.")
             put("polling_seconds", (POLL_MS / 1000).toInt())
+            put("works_with_app_closed", true)
         }.toString()
     }
 

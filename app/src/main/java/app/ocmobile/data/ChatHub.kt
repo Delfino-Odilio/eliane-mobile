@@ -358,10 +358,14 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 if (t == "retry" && st != null) {
                     val a = st.obj("action")
                     val msg = st.str("message") ?: "Retrying…"
+                    val nextAt = st.str("next")?.toLongOrNull()
+                    val longWait = nextAt != null && nextAt - System.currentTimeMillis() > 5 * 60_000L
                     val capped = when {
                         msg.contains("Free usage", ignoreCase = true) -> prefs.providerId
                         msg.contains(ToolCallFix.COPILOT_CAPPED) && prefs.providerId == FreeModels.COPILOT_ID -> FreeModels.COPILOT_ID
-                        Limits.isLimit(null, msg) -> prefs.providerId
+                        // A short 429/rate-limit retry is normal provider behaviour and
+                        // must keep retrying; only a long limit wait stops the turn.
+                        longWait && Limits.isLimit(null, msg) -> prefs.providerId
                         else -> null
                     }
                     val info = RetryInfo(msg, a?.str("label"), a?.str("link"), a?.str("title"), st.str("next")?.toLongOrNull(), capped)
@@ -401,7 +405,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 val capped = when {
                     msg?.contains("Free usage", ignoreCase = true) == true -> prefs.providerId
                     msg?.contains(ToolCallFix.COPILOT_CAPPED) == true && prefs.providerId == FreeModels.COPILOT_ID -> FreeModels.COPILOT_ID
-                    msg != null && Limits.isLimit(p.obj("error")?.str("name"), msg) -> prefs.providerId
+                    msg != null && Regex("(?i)free (tier|usage|plan)|usage limit|daily limit|quota.*(exceeded|exhausted)|insufficient.*credit").containsMatchIn(msg) -> prefs.providerId
                     else -> null
                 }
                 if (sid != null && msg != null && capped != null) {
@@ -791,7 +795,7 @@ private fun workspaceInstruction(dir: String) = "This chat has its own folder, $
 
 // the tool steps stay folded until the user opens them, so the agent says in a line what it is about to do,
 // the way Claude Code and Codex narrate their work, and the chat reads as a story instead of a closed box
-private const val NARRATE_INSTRUCTION = "Do not narrate tool use repeatedly. For simple questions answer directly with no tools and no narration. For real work, at most one short sentence total before tools, never repeat 'vou conferir/verificar/checar' variants, use at most 3 tool groups, never retry the same failing tool more than once, and stop with a clear partial answer instead of looping." // i18n-ignore
+private const val NARRATE_INSTRUCTION = "Do not narrate tool use repeatedly. For simple questions answer directly with no tools and no narration. For real work, at most one short sentence total before tools, never repeat 'vou conferir/verificar/checar' variants, use as many tool steps as the task genuinely needs, never retry the same failing tool more than once, and stop with a clear partial answer instead of looping." // i18n-ignore
 
 // "Replies with sections" on: the app frames each part that starts with a heading as a card of its own, so
 // the agent has to write those headings; without them the reply stayed one plain block (reported in the chat)

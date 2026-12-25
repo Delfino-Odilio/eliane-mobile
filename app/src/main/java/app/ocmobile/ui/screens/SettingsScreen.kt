@@ -190,7 +190,7 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                 SettingsRow(
                     "Ônibus Teresina (SIU) ao vivo",
                     subtitle = if (busOn)
-                        "Ativo, sem comando: pergunte “qual ônibus tá perto de mim?” — cartão Controle de Ônibus com mapa e tabela do SIU"
+                        "Ativo, sem comando: pergunte “qual ônibus tá perto de mim?” — mapa/tabela do SIU e alerta mesmo com o app fechado"
                     else "Desligado: ligue para perguntar ônibus perto, linha, destino e parada naturalmente",
                     icon = Ic.Pin,
                     trailing = {
@@ -232,7 +232,10 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
             Txt(
                 "Novidade da beta-5: a resposta de ônibus vem com mapa, tabela de linhas e texto organizado, " +
                     "alimentados ao vivo pelos endpoints do SIU Mobile/TACOM. Permissão de localização só é pedida " +
-                    "quando a pergunta precisa dela; parada pelo nome não pede GPS.",
+                    "quando a pergunta precisa dela; parada pelo nome não pede GPS. O alerta de ônibus funciona " +
+                    "mesmo com o app fechado (notificação discreta de alerta ativo, pouca bateria, para sozinho " +
+                    "sem alertas); economia agressiva de bateria pode atrasar e forçar a parada do app bloqueia " +
+                    "até abrir a Eliane de novo.",
                 Modifier.padding(horizontal = 20.dp).padding(top = 10.dp),
                 size = 13.sp, color = c.textDim, lineHeight = 19.sp, raw = true,
             )

@@ -5,6 +5,7 @@ import app.ocmobile.Graph
 import app.ocmobile.api.MessageInfo
 import app.ocmobile.api.Part
 import app.ocmobile.api.TimeInfo
+import app.ocmobile.api.obj
 import app.ocmobile.api.str
 import app.ocmobile.runtime.RuntimeState
 import kotlinx.coroutines.CancellationException
@@ -52,7 +53,7 @@ object Hybrid {
     fun isDeviceTask(text: String): Boolean = DEVICE.containsMatchIn(text)
 
     private val TASKY = Regex(
-        """(?i)\\b(código|codigo|programa|script|arquivo|pasta|baixa|baixar|instala|instalar|cria|criar|apaga|apagar|edita|editar|corrige|corrigir|pesquisa|pesquisar|busca|buscar|procura|procurar|analisa|analisar|resume|resumir|traduz|traduzir|escreve|escrever|calcula|calcular|planeja|monta|faz um|faça um|gera|gerar|desenha|gráfico|grafico|tabela|ônibus|onibus|linha|parada|lembrete|tarefa|email|e-mail|github|site|internet|notícia|noticia|preço|preco|clima|tempo hoje)\\b"""
+        """(?i)\b(código|codigo|programa|script|arquivo|pasta|baixa|baixar|instala|instalar|cria|criar|apaga|apagar|edita|editar|corrige|corrigir|pesquisa|pesquisar|busca|buscar|procura|procurar|analisa|analisar|resume|resumir|traduz|traduzir|escreve|escrever|calcula|calcular|planeja|monta|faz um|faça um|gera|gerar|desenha|gráfico|grafico|tabela|ônibus|onibus|linha|parada|lembrete|tarefa|email|e-mail|github|site|internet|notícia|noticia|preço|preco|clima|tempo hoje)\b"""
     )
 
     /**
@@ -61,11 +62,16 @@ object Hybrid {
      * light local path; anything task-like keeps the full agent.
      */
     fun isSimple(text: String): Boolean {
-        val t = text.trim()
-        if (t.isEmpty() || t.length > 90 || '\n' in t) return false
-        if (isDeviceTask(t) || TASKY.containsMatchIn(t)) return false
-        if (t.count { it.isDigit() } > 4) return false
-        return t.split(Regex("\\s+")).size <= 12
+        // Light path (no tools/memory) only for greeting/confirmation: a real
+        // question ("qual meu nome?", "continua daí") keeps the full agent.
+        val t = text.trim().lowercase().trim('.', '!', '?', ',')
+        if (t.isEmpty() || '\n' in t) return false
+        return t in setOf(
+            "oi", "ola", "olá", "eae", "opa", "bom dia", "boa tarde", "boa noite",
+            "certo", "beleza", "ok", "okay", "sim", "nao", "não", "entendi",
+            "obrigado", "obrigada", "valeu", "tchau", "ate mais", "até mais",
+            "tudo bem", "como vai", "pode ser", "combinado", "perfeito", "show",
+        )
     }
 
     /** The label recorded for a reply message, or null for replies from before this existed. */
@@ -400,9 +406,9 @@ object Hybrid {
                 if (budget <= 0) break
             }
         }
-        // A previous turn stuck busy/retrying would queue this message behind it
-        // forever (the "oi" that never answers): cut it and wait briefly for idle.
-        if (Graph.chats.statuses.value[id] != null) {
+        // Only a turn already known stuck in a limit retry is cut. A legitimately
+        // busy task keeps running and this message queues behind it, as before.
+        if (Graph.chats.limitNotices.value.containsKey(id)) {
             runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
             withTimeoutOrNull(3_000) { Graph.chats.statuses.first { it[id] == null } }
         }
@@ -419,7 +425,10 @@ object Hybrid {
         var wasBusy = Graph.chats.statuses.value[id] != null
         var lastChangeAt = System.currentTimeMillis()
         var lastShape = ""
-        val deadline = System.currentTimeMillis() + if (simple) 45_000 else 90_000
+        // Simple chat keeps a short total cap. A real task may legitimately run for
+        // minutes (tools, code): it is cut only after 90 s with no visible change,
+        // never merely for crossing a total-time line while still working.
+        var deadline = System.currentTimeMillis() + if (simple) 45_000 else 90_000
         while (System.currentTimeMillis() < deadline) {
             val fresh = chat.messages.drop(beforeCount).filter { !it.info.isUser }
             if (!visible && fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }) {
@@ -430,7 +439,10 @@ object Hybrid {
             val soFar = cleanNarration(fresh.flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text })
             if (soFar.isNotBlank() && soFar != lastEmitted) { lastEmitted = soFar; onDelta(soFar, timedLabel()) }
             val shape = soFar.length.toString() + ":" + fresh.flatMap { it.parts }.count { it.type == "tool" }
-            if (shape != lastShape) { lastShape = shape; lastChangeAt = System.currentTimeMillis() }
+            if (shape != lastShape) {
+                lastShape = shape; lastChangeAt = System.currentTimeMillis()
+                if (!simple) deadline = lastChangeAt + 90_000
+            }
             val busy = Graph.chats.statuses.value[id] != null
             if (busy) wasBusy = true
             if (Graph.chats.limitNotices.value.containsKey(id)) throw IllegalStateException(
@@ -443,14 +455,17 @@ object Hybrid {
             }
             // Tool loop guard: many tool steps with no final answer = stop, keep partial.
             val toolSteps = fresh.flatMap { it.parts }.count { it.type == "tool" }
-            if (toolSteps >= 12 && System.currentTimeMillis() - sentAt > 45_000) break
+            if (toolSteps >= 30 && System.currentTimeMillis() - lastChangeAt > 45_000) break
             // a completed message is not the end while the session is still busy (tool
             // steps / follow-up messages may still come): only finish once it is idle
             val done = chat.messages.drop(beforeCount).any { !it.info.isUser && it.info.time.completed != null }
             if (!busy && (done || wasBusy)) break
             // Answer complete and unchanged for 6s but status never went idle:
             // end the turn instead of "Trabalhando" minutes after the full reply.
-            if (done && soFar.isNotBlank() && System.currentTimeMillis() - lastChangeAt > 6_000) {
+            val toolRunning = fresh.flatMap { it.parts }.any { part ->
+                part.type == "tool" && part.raw.obj("state")?.str("status") in setOf("running", "pending")
+            }
+            if (done && !toolRunning && soFar.isNotBlank() && System.currentTimeMillis() - lastChangeAt > 6_000) {
                 runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
                 break
             }
@@ -474,7 +489,9 @@ object Hybrid {
         // is every fresh message, not only the last one
         val timedOut = System.currentTimeMillis() >= deadline && Graph.chats.statuses.value[id] != null
         if (timedOut) runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
-        val finalText = cleanNarration(chat.messages.drop(beforeCount).filter { !it.info.isUser }
+        // Final text is the server's answer verbatim: cleanNarration is only for
+        // the provisional stream, never for what gets saved/shown as the reply.
+        val finalText = (chat.messages.drop(beforeCount).filter { !it.info.isUser }
             .flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text })
         val answer = (finalText.trim() + if (timedOut && finalText.isNotBlank())
             "\n\n(Parei esse turno porque demorou demais — isso é a resposta parcial. Peça para continuar ou tente de novo.)" else "").ifBlank {

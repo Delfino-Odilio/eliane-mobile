@@ -325,7 +325,9 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                     // extraction itself runs on IO inside the send job below: parsing a
                     // DOCX/XLSX on the UI thread froze the bubble before anything sent
                     val docsExtractable = atts.isNotEmpty() && atts.all { app.ocmobile.data.DocExtract.canExtract(it.name) }
-                    val onlinePath = !code && !ghost && (atts.isEmpty() || docsExtractable)
+                    val onlinePath = !code && !ghost && (atts.isEmpty() || docsExtractable) &&
+                        (app.ocmobile.data.BrainCommands.isCommand(text) ||
+                            app.ocmobile.data.Hybrid.chosenBrain() == "online")
                     if (onlinePath && sending) {
                         // one online/command turn at a time: keep the draft, send nothing
                     } else if (onlinePath) {

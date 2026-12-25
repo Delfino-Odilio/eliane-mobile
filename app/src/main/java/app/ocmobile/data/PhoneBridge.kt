@@ -434,7 +434,7 @@ object PhoneBridge {
                     googleKey = Graph.prefs.googleMapsKey.trim(), limit = a.i("limit") ?: 5,
                 )
             },
-            Tool("bus_alert_add", "Add bus alert", "Save a favourite stop (optionally for one line) and notify on the phone when the bus is close (within a few minutes) according to live SIU forecasts.",
+            Tool("bus_alert_add", "Add bus alert", "Save a favourite stop (optionally for one line) and notify on the phone when the bus is close (within a few minutes) according to live SIU forecasts. Works with the app closed (light foreground service + alarm fallback, stops when no alert is enabled).",
                 schema(emptyList(),
                     "stop" to ("integer" to "SIU stop code; if omitted, give query or let the phone's location pick the nearest stop"),
                     "query" to ("string" to "Street, avenue, landmark or place name (e.g. Fripisa, INSS) to pick the closest stop"),
@@ -498,7 +498,9 @@ object PhoneBridge {
 
     /** GPS when already permitted (only to bias a named-stop search); never blocks it. */
     internal suspend fun busLocationOrNull(): Location? =
-        if (!hasLocationPermission()) null else runCatching { lastKnownLocation() }.getOrNull()
+        if (!hasLocationPermission()) null
+        else runCatching { lastKnownLocation() }.getOrNull()
+            ?.takeIf { System.currentTimeMillis() - it.time < 5 * 60_000 }
 
     private suspend fun requireLocation(): Location {
         if (!hasLocationPermission()) error("Location permission is not granted. Ask the user to open the app, go to Settings → Phone tools → Location and allow it, then try again.")
@@ -542,7 +544,7 @@ object PhoneBridge {
                 cont.invokeOnCancellation { runCatching { lm.removeUpdates(listener) } }
             }
         }
-        fresh ?: last
+        fresh ?: last?.takeIf { System.currentTimeMillis() - it.time < 10 * 60_000 }
     }
 
     private suspend fun locationJson(): String {

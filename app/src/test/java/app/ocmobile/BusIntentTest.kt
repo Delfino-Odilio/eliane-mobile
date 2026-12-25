@@ -78,5 +78,10 @@ class BusIntentTest {
         assertNull(BusIntent.parse("compartilha essa foto"))
         assertNull(BusIntent.parse("o 104 é o número da minha casa"))
         assertNull(BusIntent.parse("passei pela avenida Poty Velho hoje"))
+        assertNull(BusIntent.parse("o código 123 está errado"))
+        assertNull(BusIntent.parse("minha senha 1234 está certa?"))
+        assertNull(BusIntent.parse("2024 na escola foi difícil"))
+        assertNull(BusIntent.parse("tenho 202 reais na conta"))
+        assertNull(BusIntent.parse("salva essa linha de código"))
     }
 }

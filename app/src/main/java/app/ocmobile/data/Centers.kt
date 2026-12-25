@@ -26,7 +26,7 @@ object Plugins {
         Plugin("lembretes", "Lembretes e tarefas", "Produtividade", "Alarmes e notificações locais, sem internet.", true, ""),
         Plugin("conhecimento", "Base de conhecimento", "Produtividade", "Documentos autorizados pesquisáveis.", true, ""),
         Plugin("backup", "Backup e atualização", "Sistema", "Backup JSON e atualização pelo GitHub Releases.", true, ""),
-        Plugin("onibus", "Ônibus Teresina (SIU)", "Transporte", "Ônibus ao vivo do SIU Mobile/TACOM, ativo: pergunte naturalmente “qual ônibus tá perto de mim?” — cartão Controle de Ônibus com mapa e tabela, linha, destino, parada e alerta.", true, ""),
+        Plugin("onibus", "Ônibus Teresina (SIU)", "Transporte", "Ônibus ao vivo do SIU Mobile/TACOM, ativo: pergunte naturalmente “qual ônibus tá perto de mim?” — cartão Controle de Ônibus com mapa e tabela, linha, destino, parada e alerta mesmo com o app fechado.", true, ""),
         Plugin("gmail", "Gmail", "Google", "Conector preparado.", false, "Depende de OAuth do Google com sua conta."),
         Plugin("calendar", "Google Calendar", "Google", "Conector preparado.", false, "Depende de OAuth do Google com sua conta."),
         Plugin("drive", "Google Drive", "Google", "Conector preparado.", false, "Depende de OAuth do Google com sua conta."),
@@ -39,6 +39,8 @@ object Plugins {
         val off = Graph.prefs.elianePluginsOff.split(",").filter { it.isNotBlank() }.toMutableSet()
         if (on) off.remove(id) else off.add(id)
         Graph.prefs.elianePluginsOff = off.joinToString(",")
+        // Turning the bus plugin off/on must stop/revive the persistent alert machinery.
+        if (id == "onibus") runCatching { BusAlerts.reconcile() }
     }
     fun status(p: Plugin): String = when {
         !p.real -> p.needs

@@ -243,16 +243,16 @@ object BrainCommands {
                 BusIntent.Kind.REFRESH -> error("unreachable")
             }
             } ?: BusResult(
-                if (lastBusAnswer.isNotBlank() && System.currentTimeMillis() - lastBusAt < 30 * 60_000)
+                if (effective == lastBusIntent && lastBusAnswer.isNotBlank() && System.currentTimeMillis() - lastBusAt < 30 * 60_000)
                     "O SIU demorou agora. Última previsão que peguei pode ter mudado:\n$lastBusAnswer"
                 else "O SIU demorou para responder agora. Pergunte de novo em instantes que eu confiro ao vivo.",
-                lastBusCard,
+                if (effective == lastBusIntent) lastBusCard else null,
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Short offline cache: the last live forecast, clearly dated, beats a dead end.
-            if (lastBusAnswer.isNotBlank() && System.currentTimeMillis() - lastBusAt < 30 * 60_000) {
+            if (effective == lastBusIntent && lastBusAnswer.isNotBlank() && System.currentTimeMillis() - lastBusAt < 30 * 60_000) {
                 val whenTxt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR"))
                     .format(java.util.Date(lastBusAt))
                 BusResult(
@@ -344,7 +344,7 @@ object BrainCommands {
         val notif = BusPermissions.ensureNotifications()
         return "Parada favoritada: ${alert.stopName} (${alert.stopCode})" +
             (if (alert.line.isBlank()) "" else ", linha ${alert.line}") +
-            ". Vou avisar quando o ônibus estiver a ${alert.thresholdMin} min ou menos" +
+            ". Vou avisar quando o ônibus estiver a ${alert.thresholdMin} min ou menos, mesmo com o app fechado" +
             (if (notif) "." else " — mas as notificações estão desligadas, então o aviso não aparece até você permitir.")
     }
 
@@ -384,7 +384,9 @@ object BrainCommands {
         return "Pronto, vou te avisar quando " +
             (if (alert.line.isBlank()) "um ônibus" else "o ônibus ${alert.line}") +
             " estiver a ${alert.thresholdMin} min ou menos da parada ${alert.stopName} (${alert.stopCode}). " +
-            "O alerta funciona com a Eliane rodando em segundo plano." +
+            "O alerta funciona mesmo com o app fechado: fica uma notificação discreta de alerta ativo, " +
+            "usa pouca bateria e para sozinho ao desativar. Só não funciona se você forçar a parada do app " +
+            "nas configurações do Android, até abrir a Eliane de novo." +
             (if (notif) "" else " Atenção: as notificações estão desligadas, então o aviso não aparece até você permitir.")
     }
 
