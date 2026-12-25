@@ -50,6 +50,13 @@ class Feature(val icon: ImageVector, val title: String, val text: String)
 object WhatsNewFeatures {
     val byVersion: Map<String, List<Feature>> by lazy {
         mapOf(
+            "0.0.4 beta-5" to listOf(
+                Feature(Ic.Pin, "Ônibus Teresina ao vivo", "Pergunte naturalmente, sem comando: “qual ônibus tá perto de mim?”, “ônibus 202 tá onde?” ou “qual vai para o INSS?”. A Eliane puxa as previsões do SIU Mobile/TACOM na hora"),
+                Feature(Ic.Chart, "Controle de Ônibus", "A resposta vem com mapa, tabela de linhas com horário previsto, status e localização, e o texto organizado logo abaixo — dados atualizados do SIU, nada fixo"),
+                Feature(Ic.Refresh, "Atualiza, favorita e avisa", "Diga “atualiza a previsão”, “favorita essa parada” ou “me avisa quando o 202 estiver perto da parada do Fripisa” para receber notificação"),
+                Feature(Ic.Shield, "Permissões só quando precisa", "Localização é pedida na hora da pergunta de ônibus perto (precisa ou aproximada) e notificação só para alerta. Parada pelo nome não pede GPS"),
+                Feature(Ic.Waveform, "Também por voz", "Na conversa por voz ela responde curto: os primeiros ônibus, direção e minutos. A tabela completa fica na tela"),
+            ),
             "0.0.4 beta-1" to listOf(
                 Feature(Ic.Sparkle, "Think deeper", "Under a reply, ⋯ asks the same again at the model's deepest thinking"),
                 Feature(Ic.Chart, "Your plan's limits", "ChatGPT, Claude, Copilot and Go show their own numbers for the model in use"),

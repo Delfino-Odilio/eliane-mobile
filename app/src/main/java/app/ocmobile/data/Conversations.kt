@@ -117,7 +117,7 @@ object Conversations {
     @Synchronized fun deleteForever(id: String) { ensureLoaded(); list.value = list.value.filter { !(it.id == id && it.trashed) }; persist() }
     /** Export one/many conversations as readable text (user action only). */
     fun exportText(all: List<Conversation>): String = all.joinToString("\n\n---\n\n") { c ->
-        "# " + c.title + "\n" + c.turns.joinToString("\n") { t -> (if (t.role == "user") "Você: " else "Eliane: ") + t.content } }
+        "# " + c.title + "\n" + c.turns.joinToString("\n") { t -> (if (t.role == "user") "Você: " else "Eliane: ") + BusCard.strip(t.content) } }
 
     /** Replace the whole store (backup restore, already validated + confirmed by the user). */
     @Synchronized fun replaceAll(all: List<Conversation>) { ensureLoaded(); list.value = dedupe(all); persist() }
@@ -129,8 +129,8 @@ object Conversations {
         val q = fold(query.trim()); if (q.isBlank()) return emptyList()
         return all.mapNotNull { c ->
             val inTitle = fold(c.title).contains(q)
-            val turn = c.turns.firstOrNull { fold(it.content).contains(q) }
-            if (!inTitle && turn == null) null else Hit(c, turn?.content?.let { snippet(it, q) } ?: c.title, inTitle)
+            val turn = c.turns.firstOrNull { fold(BusCard.strip(it.content)).contains(q) }
+            if (!inTitle && turn == null) null else Hit(c, turn?.content?.let { snippet(BusCard.strip(it), q) } ?: c.title, inTitle)
         }.sortedWith(compareByDescending<Hit> { it.inTitle }.thenByDescending { it.conv.pinned }.thenByDescending { it.conv.updated })
     }
 

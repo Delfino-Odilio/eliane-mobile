@@ -25,6 +25,10 @@ object BrainCommands {
     @Volatile private var lastBusAnswer: String = ""
     @Volatile private var lastBusAt: Long = 0L
     @Volatile private var lastBusStop: SiuBus.Stop? = null
+    @Volatile private var lastBusCard: BusCard.Data? = null
+
+    /** Organized plain text plus the rich card payload (null = text only). */
+    private data class BusResult(val text: String, val card: BusCard.Data? = null)
     private fun norm(s: String): String = java.text.Normalizer.normalize(s.lowercase().trim(), java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "").replace(Regex("[.!?]+$"), "").trim()
 
@@ -180,12 +184,12 @@ object BrainCommands {
         ) || ((effective.kind == BusIntent.Kind.ALERT || effective.kind == BusIntent.Kind.FAVORITE) &&
             effective.stopQuery == null && lastBusStop == null)
         if (needsLocation) BusPermissions.ensureLocation()?.let { return Hybrid.Reply(it, label) }
-        val text = try {
+        val result = try {
             when (effective.kind) {
-                BusIntent.Kind.ALERTS -> busAlertsText()
-                BusIntent.Kind.SHARE -> busShareText()
-                BusIntent.Kind.MAP -> busMapText(effective)
-                BusIntent.Kind.FAVORITE -> busFavoriteText(effective)
+                BusIntent.Kind.ALERTS -> BusResult(busAlertsText())
+                BusIntent.Kind.SHARE -> BusResult(busShareText())
+                BusIntent.Kind.MAP -> BusResult(busMapText(effective))
+                BusIntent.Kind.FAVORITE -> BusResult(busFavoriteText(effective))
                 BusIntent.Kind.NEARBY -> {
                     val pos = PhoneBridge.busLocation()
                     if (effective.stopQuery != null) busStopText(effective.stopQuery, effective.line, pos.latitude, pos.longitude)
@@ -203,7 +207,7 @@ object BrainCommands {
                     val pos = PhoneBridge.busLocationOrNull()
                     busStopText(effective.stopQuery.orEmpty(), effective.line, pos?.latitude, pos?.longitude)
                 }
-                BusIntent.Kind.ALERT -> busAlertAddText(effective)
+                BusIntent.Kind.ALERT -> BusResult(busAlertAddText(effective))
                 BusIntent.Kind.REFRESH -> error("unreachable")
             }
         } catch (e: CancellationException) {
@@ -213,22 +217,31 @@ object BrainCommands {
             if (lastBusAnswer.isNotBlank() && System.currentTimeMillis() - lastBusAt < 30 * 60_000) {
                 val whenTxt = java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR"))
                     .format(java.util.Date(lastBusAt))
-                "Não consegui falar com o SIU agora. Última previsão que peguei, às $whenTxt (pode ter mudado):\n$lastBusAnswer"
+                BusResult(
+                    "Não consegui falar com o SIU agora. Última previsão que peguei, às $whenTxt (pode ter mudado):\n$lastBusAnswer",
+                    lastBusCard?.copy(connection = "Última previsão salva", updatedAt = lastBusAt),
+                )
             } else {
-                e.message?.takeIf { it.isNotBlank() }
-                    ?: "Não consegui falar com o SIU agora. Tente de novo em instantes."
+                BusResult(
+                    e.message?.takeIf { it.isNotBlank() }
+                        ?: "Não consegui falar com o SIU agora. Tente de novo em instantes.",
+                )
             }
         }
+        val text = result.text
         if (effective.kind in setOf(
                 BusIntent.Kind.NEARBY, BusIntent.Kind.LINE, BusIntent.Kind.DESTINATION, BusIntent.Kind.STOP,
             ) && !text.startsWith("Não consegui falar com o SIU")
         ) {
             lastBusIntent = effective; lastBusAnswer = text; lastBusAt = System.currentTimeMillis()
+            if (result.card != null) lastBusCard = result.card
         }
         // Voice gets the short version: title + first three arrivals, the rest stays on screen.
         val spoken = text.lines().filter { it.isNotBlank() }.take(4).joinToString(". ")
             .replace("•", "").replace(Regex("\\s+"), " ").trim()
-        return Hybrid.Reply(text, label, spoken = spoken.takeIf { it.isNotBlank() })
+        // Card above, organized text below; if the card payload ever fails to render,
+        // the text alone is the fallback (see BusCard.parse / strip).
+        return Hybrid.Reply(BusCard.embed(text, result.card), label, spoken = spoken.takeIf { it.isNotBlank() })
     }
 
     private fun busShareText(): String {
@@ -362,42 +375,215 @@ object BrainCommands {
     private fun arrivalsOf(arr: JSONArray?): List<JSONObject> =
         if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
 
-    private suspend fun busNearbyText(lat: Double, lng: Double, line: String?): String {
+
+    // ---------- rich bus card (Controle de Ônibus) ----------
+
+    private fun fmtDist(m: Int): String =
+        if (m < 1000) "$m m" else String.format(java.util.Locale("pt", "BR"), "%.1f km", m / 1000.0)
+
+    private fun clockPlus(minutes: Int): String =
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale("pt", "BR"))
+            .format(java.util.Date(System.currentTimeMillis() + minutes * 60_000L))
+
+    /** Horário Previsto: the SIU scheduled departure, or now + live minutes. Never invented. */
+    private fun scheduledOf(a: JSONObject): String {
+        val forecast = a.optString("forecast")
+        Regex("""(\d{1,2}:\d{2})""").find(forecast)?.let { return it.groupValues[1] }
+        if (a.optBoolean("real_time") && a.has("minutes")) return clockPlus(a.optInt("minutes"))
+        return "—"
+    }
+
+    /** Horário Real: only what the live forecast actually says. */
+    private fun realOf(a: JSONObject): String = when {
+        !a.optBoolean("real_time") -> "—"
+        a.has("minutes") && a.optInt("minutes") <= 0 -> "agora"
+        else -> "ao vivo"
+    }
+
+    private fun statusOf(a: JSONObject): String = when {
+        a.optBoolean("real_time") && a.has("minutes") && a.optInt("minutes") <= 0 -> "Chegou"
+        a.optString("direction") == "saindo do centro" && a.optBoolean("real_time") -> "Voltando"
+        a.optBoolean("real_time") -> "Vindo"
+        a.optString("forecast").startsWith("SAÍDA", true) || a.optString("forecast").startsWith("SAIDA", true) -> "Saindo"
+        else -> "—"
+    }
+
+    private fun destinationOf(a: JSONObject, fallback: String?): String = when {
+        !fallback.isNullOrBlank() -> fallback
+        a.optString("direction") == "indo para o centro" -> "Centro"
+        a.optString("line_name").isNotBlank() -> a.optString("line_name")
+        a.optString("direction").isNotBlank() && a.optString("direction") != "direção desconhecida" ->
+            a.optString("direction").replaceFirstChar { it.uppercase() }
+        else -> "—"
+    }
+
+    private data class CardInput(
+        val a: JSONObject,
+        val stopName: String?,
+        val stopDistM: Int?,
+        val stopCode: Long = 0L,
+        val destinationFallback: String? = null,
+        val extraNote: String? = null,
+    )
+
+    /**
+     * Builds the card from live SIU rows: table fields derived from the forecast,
+     * vehicle positions from V3/retornaVeiculosMapa and the route polyline from
+     * V3/buscarItinerario (both best-effort — missing geometry just leaves the map
+     * schematic). Fields the SIU did not provide stay "—".
+     */
+    private suspend fun buildCard(
+        locationLabel: String,
+        user: BusCard.Point?,
+        stop: BusCard.Point?,
+        destination: BusCard.Point?,
+        inputs: List<CardInput>,
+        queriedAt: String,
+        emptyNote: String = "",
+        prefetchedVehicles: List<SiuBus.Vehicle> = emptyList(),
+    ): BusCard.Data {
+        val anchor = user ?: stop
+        val vehicles = prefetchedVehicles.ifEmpty {
+            if (anchor == null) emptyList() else runCatching {
+                SiuBus.liveVehicles(
+                    inputs.mapNotNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } },
+                    anchor.lat, anchor.lng,
+                )
+            }.getOrDefault(emptyList())
+        }
+        val route = runCatching {
+            inputs.firstNotNullOfOrNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } }
+                ?.let { SiuBus.routePoints(it) }
+        }.getOrNull().orEmpty().map { BusCard.Point(it.first, it.second) }
+        val rows = inputs.map { input ->
+            val a = input.a
+            val vehicle = vehicles.firstOrNull {
+                it.vehicle.isNotBlank() && it.vehicle == a.optString("vehicle")
+            } ?: vehicles.firstOrNull {
+                it.line.isNotBlank() && it.line.trimStart('0') == a.optString("line").trimStart('0') &&
+                    (a.optLong("itinerary") == 0L || it.itinerary == 0L || it.itinerary == a.optLong("itinerary"))
+            }
+            val location = when {
+                a.optBoolean("real_time") && a.has("minutes") && a.optInt("minutes") <= 0 -> "No ponto"
+                vehicle != null && user != null -> "A ${fmtDist(vehicle.distanceM)} de você"
+                input.stopDistM != null -> "Parada a ${fmtDist(input.stopDistM)}"
+                !input.stopName.isNullOrBlank() -> input.stopName
+                else -> "—"
+            }
+            val notes = listOfNotNull(
+                forecastText(a).takeIf { it.isNotBlank() },
+                a.optString("direction").takeIf { it.isNotBlank() && it != "direção desconhecida" },
+                input.stopName?.takeIf { it.isNotBlank() }?.let { "parada $it" },
+                a.optString("vehicle").takeIf { it.isNotBlank() }?.let { "veículo $it" },
+                if (a.optBoolean("accessible")) "acessível" else null,
+                input.extraNote?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ").ifBlank { "—" }
+            BusCard.Row(
+                line = a.optString("line").ifBlank { "—" },
+                destination = destinationOf(a, input.destinationFallback),
+                scheduled = scheduledOf(a),
+                real = realOf(a),
+                status = statusOf(a),
+                location = location,
+                notes = notes,
+                stopCode = input.stopCode,
+                stopName = input.stopName.orEmpty(),
+            )
+        }
+        return BusCard.Data(
+            updatedAt = System.currentTimeMillis(),
+            queriedAt = queriedAt,
+            connection = "SIU ao vivo",
+            locationLabel = locationLabel,
+            user = user,
+            stop = stop,
+            destination = destination,
+            vehicles = vehicles.map { BusCard.Point(it.lat, it.lng, it.line) },
+            route = route,
+            rows = rows,
+            emptyNote = emptyNote,
+        )
+    }
+
+    private suspend fun busNearbyText(lat: Double, lng: Double, line: String?): BusResult {
         val root = JSONObject(SiuBus.nearbyJson(lat, lng, limit = 4, radiusM = null, withArrivals = true, lineFilter = line))
         val stops = arrivalsOf(root.optJSONArray("stops"))
-        if (stops.isEmpty()) return "Não encontrei paradas perto de você no SIU agora."
-        data class Row(val a: JSONObject, val stop: String, val dist: Int)
-        val rows = stops.flatMap { s ->
-            arrivalsOf(s.optJSONArray("arrivals")).map { Row(it, s.optString("name"), s.optInt("distance_m")) }
+        val user = BusCard.Point(lat, lng, "Você está aqui")
+        if (stops.isEmpty()) return BusResult(
+            "Não encontrei paradas perto de você no SIU agora.",
+            buildCard("Sua localização", user, null, null, emptyList(), root.optString("queried_at"),
+                "Nenhuma parada perto de você no SIU agora."),
+        )
+        data class Row(val a: JSONObject, val stop: String, val dist: Int, val code: Long)
+        val rows = stops.flatMap { st ->
+            arrivalsOf(st.optJSONArray("arrivals")).map {
+                Row(it, st.optString("name"), st.optInt("distance_m"), st.optLong("code"))
+            }
         }.distinctBy { "${it.a.optString("line")}|${it.stop}|${it.a.optString("forecast")}" }
             .sortedWith(compareBy({ if (it.a.optBoolean("real_time")) 0 else 1 },
                 { if (it.a.has("minutes")) it.a.optInt("minutes") else Int.MAX_VALUE }, { it.dist }))
             .take(8)
         val nearest = stops.first()
-        if (nearest.has("lat") && nearest.has("lng")) lastBusStop = SiuBus.Stop(
+        val stopPoint = if (nearest.has("lat") && nearest.has("lng"))
+            BusCard.Point(nearest.optDouble("lat"), nearest.optDouble("lng"), nearest.optString("name")) else null
+        if (stopPoint != null) lastBusStop = SiuBus.Stop(
             nearest.optLong("code"), nearest.optString("name"),
             nearest.optDouble("lat"), nearest.optDouble("lng"), nearest.optDouble("distance_m"),
         )
-        if (rows.isEmpty()) return "Parada mais perto: ${nearest.optString("name")} (${nearest.optInt("distance_m")} m). " +
-            "Nenhuma previsão de ônibus agora no SIU."
-        return "Ônibus perto de você agora:\n" + rows.joinToString("\n") { arrivalLine(it.a, it.stop, it.dist) }
+        val card = buildCard(
+            locationLabel = "Parada mais perto: ${nearest.optString("name")} (${fmtDist(nearest.optInt("distance_m"))})",
+            user = user, stop = stopPoint, destination = null,
+            inputs = rows.map { CardInput(it.a, it.stop, it.dist, it.code) },
+            queriedAt = root.optString("queried_at"),
+            emptyNote = if (rows.isEmpty()) "Nenhuma previsão de ônibus agora no SIU." else "",
+        )
+        if (rows.isEmpty()) return BusResult(
+            "Parada mais perto: ${nearest.optString("name")} (${nearest.optInt("distance_m")} m). " +
+                "Nenhuma previsão de ônibus agora no SIU.", card,
+        )
+        return BusResult(
+            "Ônibus perto de você agora:\n" + rows.joinToString("\n") { arrivalLine(it.a, it.stop, it.dist) },
+            card,
+        )
     }
 
-    private suspend fun busLineText(line: String, lat: Double, lng: Double): String {
+    private suspend fun busLineText(line: String, lat: Double, lng: Double): BusResult {
         val root = JSONObject(SiuBus.lineNearbyJson(line, lat, lng, limit = 12))
         val rows = arrivalsOf(root.optJSONArray("arrivals"))
             .distinctBy { "${it.optString("stop_name")}|${it.optString("direction")}|${it.optString("forecast")}" }
             .take(6)
-        if (rows.isEmpty()) return root.optString("note").ifBlank {
-            "Nenhuma previsão da linha $line nas paradas próximas de você agora."
+        val user = BusCard.Point(lat, lng, "Você está aqui")
+        val first = rows.firstOrNull()
+        val stopPoint = if (first != null && first.has("stop_lat") && first.has("stop_lng"))
+            BusCard.Point(first.optDouble("stop_lat"), first.optDouble("stop_lng"), first.optString("stop_name")) else null
+        val vehicles = arrivalsOf(root.optJSONArray("live_vehicles")).mapNotNull { v ->
+            if (!v.has("lat") || !v.has("lng")) null else SiuBus.Vehicle(
+                v.optString("line"), v.optString("vehicle"),
+                v.optDouble("lat"), v.optDouble("lng"), v.optInt("distance_from_you_m"),
+            )
         }
+        val card = buildCard(
+            locationLabel = first?.let { "Parada ${it.optString("stop_name")} (${fmtDist(it.optInt("stop_distance_m"))})" }
+                ?: "Sua localização",
+            user = user, stop = stopPoint, destination = null,
+            inputs = rows.map {
+                CardInput(it, it.optString("stop_name"), it.optInt("stop_distance_m"), it.optLong("stop"))
+            },
+            queriedAt = root.optString("queried_at"),
+            emptyNote = if (rows.isEmpty()) root.optString("note")
+                .ifBlank { "Nenhuma previsão da linha $line nas paradas próximas de você agora." } else "",
+            prefetchedVehicles = vehicles,
+        )
+        if (rows.isEmpty()) return BusResult(card.emptyNote, card)
         val title = rows.first().let { it.optString("line") + if (it.optString("line_name").isBlank()) "" else " " + it.optString("line_name") }
-        return "Linha $title perto de você:\n" + rows.joinToString("\n") {
-            arrivalLine(it, it.optString("stop_name"), it.optInt("stop_distance_m"))
-        }
+        return BusResult(
+            "Linha $title perto de você:\n" + rows.joinToString("\n") {
+                arrivalLine(it, it.optString("stop_name"), it.optInt("stop_distance_m"))
+            }, card,
+        )
     }
 
-    private suspend fun busDestinationText(destination: String, line: String?, lat: Double, lng: Double): String {
+    private suspend fun busDestinationText(destination: String, line: String?, lat: Double, lng: Double): BusResult {
         val root = JSONObject(
             SiuBus.toDestinationJson(
                 destination = destination, destLat = null, destLng = null,
@@ -409,40 +595,89 @@ object BrainCommands {
         val destName = dest?.optString("name")?.takeIf { it.isNotBlank() } ?: destination
         val destAddr = dest?.optString("address")?.takeIf { it.isNotBlank() }
         val options = arrivalsOf(root.optJSONArray("options")).take(6)
-        if (options.isEmpty()) return "Nenhum ônibus perto de você com previsão agora passa por $destName" +
-            (if (destAddr != null) " ($destAddr)" else "") + ". Tente de novo em alguns minutos."
-        return "Para $destName" + (if (destAddr != null) " ($destAddr)" else "") + ", perto de você:\n" +
-            options.joinToString("\n") { a ->
-                arrivalLine(a, a.optString("stop_name"), a.optInt("stop_distance_m")) +
-                    a.optString("near_destination_stop").takeIf { it.isNotBlank() }
-                        ?.let { " · desça perto de $it" }.orEmpty()
-            }
+        val user = BusCard.Point(lat, lng, "Você está aqui")
+        val destPoint = if (dest != null && dest.has("lat") && dest.has("lng"))
+            BusCard.Point(dest.optDouble("lat"), dest.optDouble("lng"), destName) else null
+        val first = options.firstOrNull()
+        val stopPoint = if (first != null && first.has("stop_lat") && first.has("stop_lng"))
+            BusCard.Point(first.optDouble("stop_lat"), first.optDouble("stop_lng"), first.optString("stop_name")) else null
+        val card = buildCard(
+            locationLabel = "Destino: $destName",
+            user = user, stop = stopPoint, destination = destPoint,
+            inputs = options.map { a ->
+                CardInput(
+                    a, a.optString("stop_name"), a.optInt("stop_distance_m"), a.optLong("stop"),
+                    destinationFallback = destName,
+                    extraNote = a.optString("near_destination_stop").takeIf { it.isNotBlank() }
+                        ?.let { "desça perto de $it" },
+                )
+            },
+            queriedAt = root.optString("queried_at"),
+            emptyNote = if (options.isEmpty())
+                "Nenhum ônibus perto de você com previsão agora passa por $destName." else "",
+        )
+        if (options.isEmpty()) return BusResult(
+            "Nenhum ônibus perto de você com previsão agora passa por $destName" +
+                (if (destAddr != null) " ($destAddr)" else "") + ". Tente de novo em alguns minutos.", card,
+        )
+        return BusResult(
+            "Para $destName" + (if (destAddr != null) " ($destAddr)" else "") + ", perto de você:\n" +
+                options.joinToString("\n") { a ->
+                    arrivalLine(a, a.optString("stop_name"), a.optInt("stop_distance_m")) +
+                        a.optString("near_destination_stop").takeIf { it.isNotBlank() }
+                            ?.let { " · desça perto de $it" }.orEmpty()
+                }, card,
+        )
     }
 
-    private suspend fun busStopText(query: String, line: String?, lat: Double?, lng: Double?): String {
+    private suspend fun busStopText(query: String, line: String?, lat: Double?, lng: Double?): BusResult {
         val root = JSONObject(
             SiuBus.stopLookupJson(query, null, lat, lng, Graph.prefs.googleMapsKey.trim(), limit = 3)
         )
         val single = root.optJSONObject("stop")
         val stops = if (single != null) listOf(single) else arrivalsOf(root.optJSONArray("stops"))
-        if (stops.isEmpty()) return "Não encontrei uma parada perto de \"$query\" no SIU. Tente a rua, avenida ou um ponto de referência."
-        val s = stops.first()
-        var arrivals = arrivalsOf(s.optJSONArray("arrivals"))
+        val user = if (lat != null && lng != null) BusCard.Point(lat, lng, "Você está aqui") else null
+        if (stops.isEmpty()) return BusResult(
+            "Não encontrei uma parada perto de \"$query\" no SIU. Tente a rua, avenida ou um ponto de referência.",
+            buildCard("Parada: $query", user, null, null, emptyList(), "",
+                "Não encontrei uma parada perto de \"$query\" no SIU."),
+        )
+        val st = stops.first()
+        var arrivals = arrivalsOf(st.optJSONArray("arrivals"))
         if (!line.isNullOrBlank()) {
             val wanted = line.trimStart('0')
             arrivals = arrivals.filter { it.optString("line").trimStart('0') == wanted }
         }
-        val dist = if (s.has("distance_m")) " (${s.optInt("distance_m")} m)" else ""
-        if (s.has("lat") && s.has("lng")) lastBusStop = SiuBus.Stop(
-            s.optLong("code"), s.optString("name"), s.optDouble("lat"), s.optDouble("lng"),
-            if (s.has("distance_m")) s.optDouble("distance_m") else 0.0,
+        val dist = if (st.has("distance_m")) " (${st.optInt("distance_m")} m)" else ""
+        val stopPoint = if (st.has("lat") && st.has("lng"))
+            BusCard.Point(st.optDouble("lat"), st.optDouble("lng"), st.optString("name")) else null
+        if (stopPoint != null) lastBusStop = SiuBus.Stop(
+            st.optLong("code"), st.optString("name"), st.optDouble("lat"), st.optDouble("lng"),
+            if (st.has("distance_m")) st.optDouble("distance_m") else 0.0,
         )
-        val head = "Parada ${s.optString("name")} (${s.optLong("code")})$dist"
-        if (arrivals.isEmpty()) return "$head: nenhuma previsão" +
-            (if (line.isNullOrBlank()) "" else " da linha $line") + " agora no SIU."
+        val shown = arrivals.take(8)
+        val card = buildCard(
+            locationLabel = "Parada ${st.optString("name")} (${st.optLong("code")})$dist",
+            user = user, stop = stopPoint, destination = null,
+            inputs = shown.map {
+                CardInput(it, st.optString("name"),
+                    if (st.has("distance_m")) st.optInt("distance_m") else null, st.optLong("code"))
+            },
+            queriedAt = st.optString("queried_at"),
+            emptyNote = if (shown.isEmpty()) "Nenhuma previsão" +
+                (if (line.isNullOrBlank()) "" else " da linha $line") + " agora no SIU." else "",
+        )
+        val head = "Parada ${st.optString("name")} (${st.optLong("code")})$dist"
+        if (arrivals.isEmpty()) return BusResult(
+            "$head: nenhuma previsão" + (if (line.isNullOrBlank()) "" else " da linha $line") + " agora no SIU.",
+            card,
+        )
         val alt = stops.drop(1).take(2).map { it.optString("name") }.filter { it.isNotBlank() }
-        return head + ":\n" + arrivals.take(8).joinToString("\n") { arrivalLine(it) } +
-            (if (alt.isEmpty()) "" else "\nOutras paradas perto: " + alt.joinToString(" · "))
+        return BusResult(
+            head + ":\n" + shown.joinToString("\n") { arrivalLine(it) } +
+                (if (alt.isEmpty()) "" else "\nOutras paradas perto: " + alt.joinToString(" · ")),
+            card,
+        )
     }
 
     private fun ajuda(): Hybrid.Reply {

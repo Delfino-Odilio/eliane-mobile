@@ -67,8 +67,10 @@ object Hybrid {
 
     /** (role, content) pairs from a chat's visible messages, oldest first. */
     fun historyOf(chat: Chat): List<Pair<String, String>> = chat.messages.mapNotNull { m ->
-        val text = m.parts.filter { it.type == "text" && it.raw.str("synthetic") != "true" }
-            .joinToString("\n\n") { it.text }.trim()
+        val text = BusCard.strip(
+            m.parts.filter { it.type == "text" && it.raw.str("synthetic") != "true" }
+                .joinToString("\n\n") { it.text }.trim(),
+        )
         if (text.isBlank()) null else (if (m.info.isUser) "user" else "assistant") to text
     }
 

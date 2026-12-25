@@ -368,7 +368,33 @@ object SiuBus {
 
     // ---------- live vehicles ----------
 
-    private data class Vehicle(val line: String, val vehicle: String, val lat: Double, val lng: Double, val distanceM: Int)
+    data class Vehicle(val line: String, val vehicle: String, val lat: Double, val lng: Double, val distanceM: Int, val itinerary: Long = 0L)
+
+    /**
+     * Live vehicle positions for a few itineraries (the map on the bus card), from the
+     * same V3/retornaVeiculosMapa endpoint the SIU app uses. Best-effort: an itinerary
+     * that fails simply contributes no vehicle, never an error for the whole answer.
+     */
+    suspend fun liveVehicles(itineraries: List<Long>, lat: Double, lng: Double): List<Vehicle> {
+        val its = itineraries.filter { it > 0 }.distinct().take(4)
+        if (its.isEmpty()) return emptyList()
+        return parallelMap(its, 4) { it ->
+            runCatching { vehicles(it, lat, lng) }.getOrDefault(emptyList())
+                .map { v -> v.copy(itinerary = it) }
+        }.flatten().distinctBy { it.vehicle to it.line }.sortedBy { it.distanceM }.take(8)
+    }
+
+    /**
+     * Ordered route polyline for one itinerary (V3/buscarItinerario), downsampled for
+     * drawing on the card map. Empty when the SIU has no geometry for it.
+     */
+    suspend fun routePoints(itinerary: Long, maxPoints: Int = 90): List<Pair<Double, Double>> {
+        val g = geometry(itinerary) ?: return emptyList()
+        val pts = g.points.map { it.second to it.first } // (lat, lng)
+        if (pts.size <= maxPoints) return pts
+        val step = pts.size.toDouble() / maxPoints
+        return (0 until maxPoints).map { pts[(it * step).toInt().coerceIn(0, pts.lastIndex)] } + pts.last()
+    }
 
     private suspend fun vehicles(itinerary: Long, lat: Double, lng: Double): List<Vehicle> {
         val d = get("V3/retornaVeiculosMapa/$itinerary/$USER/$CITY/retornoJSONVeiculos")

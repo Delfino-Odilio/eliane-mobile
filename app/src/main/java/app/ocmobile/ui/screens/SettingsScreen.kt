@@ -184,6 +184,53 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                 SettingsRow("Plugins, lembretes, tarefas e diagnóstico", subtitle = "Central da Eliane: integrações, automações, conhecimento e estado", chevron = true, onClick = { nav.push(Route.Centers) })
                 SettingsRow("Conversas, memória e personalidade", subtitle = "Pesquisar, renomear, fixar, arquivar, memória inteligente, backup e atualização", chevron = true, onClick = { nav.push(Route.Evolution) })
             }
+            app.ocmobile.ui.components.SectionLabel("Ônibus Teresina — novidade")
+            SettingsGroup {
+                var busOn by remember { mutableStateOf(app.ocmobile.data.Plugins.enabled("onibus")) }
+                SettingsRow(
+                    "Ônibus Teresina (SIU) ao vivo",
+                    subtitle = if (busOn)
+                        "Ativo, sem comando: pergunte “qual ônibus tá perto de mim?” — cartão Controle de Ônibus com mapa e tabela do SIU"
+                    else "Desligado: ligue para perguntar ônibus perto, linha, destino e parada naturalmente",
+                    icon = Ic.Pin,
+                    trailing = {
+                        OcSwitch(busOn) {
+                            busOn = it
+                            app.ocmobile.data.Plugins.setEnabled("onibus", it)
+                        }
+                    },
+                )
+                SettingsRow(
+                    "Localização e alertas de ônibus",
+                    subtitle = when {
+                        !app.ocmobile.data.BusPermissions.hasLocation() ->
+                            "Localização não permitida: ela pede na hora da pergunta, ou permita em Ferramentas do telefone"
+                        !app.ocmobile.data.BusPermissions.gpsOn() ->
+                            "Localização permitida, mas o GPS do celular está desligado"
+                        app.ocmobile.data.BusPermissions.preciseLocation() ->
+                            "Localização precisa permitida" +
+                                if (app.ocmobile.data.BusPermissions.hasNotifications()) " · notificações de alerta permitidas"
+                                else " · notificações de alerta desligadas"
+                        else ->
+                            "Localização aproximada permitida (busca mais larga)" +
+                                if (app.ocmobile.data.BusPermissions.hasNotifications()) " · notificações de alerta permitidas"
+                                else " · notificações de alerta desligadas"
+                    },
+                    icon = Ic.Bell, chevron = true, onClick = { nav.push(Route.PhoneTools) },
+                )
+                SettingsRow(
+                    "Como perguntar",
+                    subtitle = "“ônibus 202 tá onde?” · “qual vai para o INSS?” · “próximos na parada da Fripisa” · “me avisa quando o 202 estiver perto” · “atualiza a previsão”",
+                    icon = Ic.Chat, chevron = true, onClick = { nav.push(Route.Centers) },
+                )
+            }
+            Txt(
+                "Novidade da beta-5: a resposta de ônibus vem com mapa, tabela de linhas e texto organizado, " +
+                    "alimentados ao vivo pelos endpoints do SIU Mobile/TACOM. Permissão de localização só é pedida " +
+                    "quando a pergunta precisa dela; parada pelo nome não pede GPS.",
+                Modifier.padding(horizontal = 20.dp).padding(top = 10.dp),
+                size = 13.sp, color = c.textDim, lineHeight = 19.sp, raw = true,
+            )
             app.ocmobile.ui.components.SectionLabel("GitHub")
             GitHubSettingsCard(nav)
             app.ocmobile.ui.components.SectionLabel("Appearance")

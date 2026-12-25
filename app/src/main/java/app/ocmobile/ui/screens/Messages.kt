@@ -216,7 +216,7 @@ fun AssistantBlock(m: ChatMessage, last: Boolean, onImage: (String) -> Unit, onL
         "card" -> Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(Oc.round(18.dp)).background(c.surface).border(1.dp, c.border, Oc.round(18.dp)).padding(14.dp)
         else -> Modifier.fillMaxWidth().padding(horizontal = 20.dp)
     }
-    val textAll = parts.filter { it.type == "text" }.joinToString("\n\n") { it.text }
+    val textAll = app.ocmobile.data.BusCard.strip(parts.filter { it.type == "text" }.joinToString("\n\n") { it.text })
     val boxed = look.reply != "plain"
     @Composable fun Actions() {
         // the buttons under a reply slide out smoothly instead of jerking the chat when the reply ends
@@ -282,9 +282,19 @@ fun AssistantBlock(m: ChatMessage, last: Boolean, onImage: (String) -> Unit, onL
             val p = seg[0]
             when (p.type) {
                 "text" -> if (p.text.isNotBlank()) androidx.compose.runtime.key(p.id) {
-                    // while it's typed, the block grows smoothly instead of jumping a line at a time; also in the last
-                    // reply after it ends, since the typing finishes a moment later than the reply
-                    androidx.compose.foundation.text.selection.SelectionContainer(if (running || last) Modifier.animateContentSize(androidx.compose.animation.core.spring(stiffness = 600f)) else Modifier) { Markdown(smoothText(p.text, running), cards = Graph.prefs.replyCards) }
+                    val bus = app.ocmobile.data.BusCard.parse(p.text)
+                    if (bus.card != null) {
+                        // Controle de Ônibus card above, organized text below;
+                        // a payload that fails to parse falls back to text only.
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            app.ocmobile.ui.components.BusCardView(bus.card)
+                            Markdown(bus.text, cards = Graph.prefs.replyCards)
+                        }
+                    } else {
+                        // while it's typed, the block grows smoothly instead of jumping a line at a time; also in the last
+                        // reply after it ends, since the typing finishes a moment later than the reply
+                        androidx.compose.foundation.text.selection.SelectionContainer(if (running || last) Modifier.animateContentSize(androidx.compose.animation.core.spring(stiffness = 600f)) else Modifier) { Markdown(smoothText(bus.text, running), cards = Graph.prefs.replyCards) }
+                    }
                 }
                 "reasoning" -> if (p.text.isNotBlank()) ReasoningBlock(p)
                 "tool" -> ToolCard(p, onImage)

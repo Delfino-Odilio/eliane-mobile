@@ -320,7 +320,7 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, conversationId: St
     androidx.compose.runtime.LaunchedEffect(Unit) {
         app.ocmobile.data.Conversations.ensureLoaded()
         conversationId?.let { id ->
-            app.ocmobile.data.Conversations.get(id)?.turns?.forEach { directHistory.add(it.role to it.content) }
+            app.ocmobile.data.Conversations.get(id)?.turns?.forEach { directHistory.add(it.role to app.ocmobile.data.BusCard.strip(it.content)) }
         }
     }
 
@@ -384,10 +384,10 @@ fun VoiceMode(sessionId: String?, cloudLook: Boolean = false, conversationId: St
                     )
                 }
                 if (session == null || reply.source == app.ocmobile.data.Hybrid.onlineLabel) {
-                    directHistory.add("user" to text); directHistory.add("assistant" to reply.text)
+                    directHistory.add("user" to text); directHistory.add("assistant" to app.ocmobile.data.BusCard.strip(reply.text))
                     while (directHistory.size > 40) directHistory.removeAt(0)
                 }
-                caption = reply.text; brainLabel = reply.source
+                caption = app.ocmobile.data.BusCard.strip(reply.text); brainLabel = reply.source
                 // foreground: speak now; backgrounded: speak() holds it for the return
                 speak(reply.spoken ?: reply.text)
             } catch (e: CancellationException) {
