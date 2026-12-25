@@ -1,5 +1,6 @@
 package app.ocmobile.widgets
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -15,6 +16,7 @@ import android.graphics.Path
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
+import android.os.SystemClock
 import android.widget.RemoteViews
 import app.ocmobile.MainActivity
 import app.ocmobile.R
@@ -22,17 +24,22 @@ import app.ocmobile.data.BrainCommands
 import app.ocmobile.data.BusCard
 import app.ocmobile.data.BusPermissions
 import app.ocmobile.voice.AssistantActivity
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.tan
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -66,32 +73,92 @@ class VoiceWidgetProvider : AppWidgetProvider() {
  * permission it says so and the tap leads to the bus permission screen.
  */
 class BusWidgetProvider : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        schedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        alarmManager(context)?.cancel(refreshPendingIntent(context))
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        schedule(context)
         refresh(context, manager, ids)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH) {
+        if (intent.action == ACTION_REFRESH &&
+            intent.getStringExtra(EXTRA_TOKEN) == refreshToken(context)
+        ) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BusWidgetProvider::class.java))
-            if (ids.isNotEmpty()) refresh(context, manager, ids)
+            if (ids.isNotEmpty()) refresh(context, manager, ids) else onDisabled(context)
         }
     }
 
     private fun refresh(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        // Immediate paint (loading / permission state), then live data replaces it.
-        ids.forEach { manager.updateAppWidget(it, baseViews(context, loading = true)) }
+        val appContext = context.applicationContext
+        // Paint the last good reading immediately (never blank the widget while
+        // SIU/tiles load), then replace it with the live one.
+        ids.forEach { manager.updateAppWidget(it, baseViews(appContext, loading = true)) }
+        val shouldStart = synchronized(refreshLock) {
+            requestedIds += ids.toList()
+            if (refreshRunning) false else { refreshRunning = true; true }
+        }
+        if (!shouldStart) return
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                val views = runCatching { liveViews(context) }
-                    .getOrElse { baseViews(context, error = "SIU não respondeu. Toque em atualizar.") }
-                ids.forEach { manager.updateAppWidget(it, views) }
+                while (true) {
+                    val batch = synchronized(refreshLock) {
+                        val copy = requestedIds.toIntArray()
+                        requestedIds.clear()
+                        copy
+                    }
+                    if (batch.isEmpty()) break
+                    val views = runCatching { liveViews(appContext) }
+                        .getOrElse { baseViews(appContext, error = "SIU não respondeu. Toque em atualizar.") }
+                    batch.forEach { manager.updateAppWidget(it, views) }
+                }
             } finally {
+                synchronized(refreshLock) { refreshRunning = false }
                 pending.finish()
             }
         }
+    }
+
+    private fun schedule(context: Context) {
+        // Android's own widget period is 30 min and can be deferred for a long
+        // time. A non-wakeup inexact alarm every 15 min keeps the home screen
+        // reasonably fresh without waking a sleeping phone or polling GPS.
+        val trigger = SystemClock.elapsedRealtime() + REFRESH_INTERVAL_MS
+        alarmManager(context)?.setInexactRepeating(
+            AlarmManager.ELAPSED_REALTIME,
+            trigger,
+            REFRESH_INTERVAL_MS,
+            refreshPendingIntent(context),
+        )
+    }
+
+    private fun alarmManager(context: Context): AlarmManager? =
+        context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+
+    private fun refreshPendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        9103,
+        Intent(context, BusWidgetProvider::class.java)
+            .setAction(ACTION_REFRESH)
+            .putExtra(EXTRA_TOKEN, refreshToken(context)),
+        pendingFlags(),
+    )
+
+    private fun refreshToken(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.getString(KEY_TOKEN, null)?.takeIf { it.isNotBlank() }?.let { return it }
+        val token = UUID.randomUUID().toString()
+        prefs.edit().putString(KEY_TOKEN, token).apply()
+        return token
     }
 
     private fun openAppIntent(context: Context, line: String = ""): PendingIntent = PendingIntent.getActivity(
@@ -106,14 +173,7 @@ class BusWidgetProvider : AppWidgetProvider() {
     private fun baseViews(context: Context, loading: Boolean = false, error: String? = null): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_bus)
         views.setOnClickPendingIntent(R.id.widget_bus_root, openAppIntent(context))
-        views.setOnClickPendingIntent(
-            R.id.widget_bus_refresh,
-            PendingIntent.getBroadcast(
-                context, 9103,
-                Intent(context, BusWidgetProvider::class.java).setAction(ACTION_REFRESH),
-                pendingFlags(),
-            ),
-        )
+        views.setOnClickPendingIntent(R.id.widget_bus_refresh, refreshPendingIntent(context))
         val status = when {
             error != null -> error
             !BusPermissions.hasLocation() -> "Toque para permitir a localização e ver os ônibus perto de você"
@@ -121,10 +181,43 @@ class BusWidgetProvider : AppWidgetProvider() {
             loading -> "Consultando o SIU ao vivo…"
             else -> "Toque para abrir o Controle de Ônibus"
         }
-        views.setTextViewText(R.id.widget_bus_status, status)
-        views.setTextViewText(R.id.widget_bus_stop, "Ônibus Teresina · SIU")
-        listOf(R.id.widget_bus_row1, R.id.widget_bus_row2, R.id.widget_bus_row3, R.id.widget_bus_row4, R.id.widget_bus_row5, R.id.widget_bus_row6)
-            .forEach { views.setTextViewText(it, "") }
+        val rowIds = listOf(
+            R.id.widget_bus_row1, R.id.widget_bus_row2, R.id.widget_bus_row3,
+            R.id.widget_bus_row4, R.id.widget_bus_row5, R.id.widget_bus_row6,
+        )
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val cachedAt = prefs.getLong(KEY_UPDATED_AT, 0L)
+        val showCache = cachedAt > 0L && BusPermissions.hasLocation() && BusPermissions.gpsOn()
+        views.setTextViewText(
+            R.id.widget_bus_stop,
+            if (showCache) prefs.getString(KEY_STOP, null).orEmpty().ifBlank { "Ônibus Teresina · SIU" }
+            else "Ônibus Teresina · SIU",
+        )
+        val cachedRows = if (showCache) {
+            prefs.getString(KEY_ROWS, "").orEmpty().split(ROW_SEPARATOR).filter { it.isNotBlank() }
+        } else emptyList()
+        rowIds.forEachIndexed { i, id ->
+            val cached = cachedRows.getOrNull(i)
+            val line = cached?.substringBefore('\t').orEmpty()
+            views.setTextViewText(id, cached?.substringAfter('\t', cached).orEmpty())
+            if (line.isNotBlank()) views.setOnClickPendingIntent(id, openAppIntent(context, line))
+        }
+        if (showCache) {
+            runCatching {
+                BitmapFactory.decodeFile(File(context.cacheDir, MAP_CACHE).absolutePath)
+            }.getOrNull()?.let { views.setImageViewBitmap(R.id.widget_bus_map, it) }
+        }
+        val cachedTime = if (cachedAt > 0L) {
+            SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(cachedAt))
+        } else ""
+        views.setTextViewText(
+            R.id.widget_bus_status,
+            when {
+                showCache && loading -> "Atualizando no SIU… · última leitura às $cachedTime"
+                showCache && error != null -> "$error Última leitura às $cachedTime."
+                else -> status
+            },
+        )
         return views
     }
 
@@ -132,13 +225,11 @@ class BusWidgetProvider : AppWidgetProvider() {
         if (!BusPermissions.hasLocation() || !BusPermissions.gpsOn()) return baseViews(context)
         val loc = lastKnown(context)
             ?: return baseViews(context, error = "Sem localização recente — toque para abrir e atualizar")
-        // Reuse the exact natural-question path (SIU live, card payload), so the
-        // widget can never show different/invented data from the chat answer.
-        val reply = withTimeoutOrNull(25_000) {
-            BrainCommands.handle("qual ônibus tá perto de mim?")
-        } ?: return baseViews(context, error = "SIU demorou — toque em atualizar")
-        val parsed = BusCard.parse(reply.text)
-        val card = parsed.card ?: return baseViews(context, error = parsed.text.lineSequence().firstOrNull().orEmpty())
+        // Same SIU nearby/card builder as the natural chat answer, but fed the
+        // widget's last-known fix directly: no UI permission wait, no fresh GPS.
+        val card = withTimeoutOrNull(20_000) {
+            BrainCommands.widgetBusCard(loc.latitude, loc.longitude)
+        } ?: return baseViews(context, error = "SIU demorou — toque em atualizar.")
         val views = baseViews(context)
         views.setTextViewText(
             R.id.widget_bus_stop,
@@ -162,13 +253,45 @@ class BusWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(rowIds[i], openAppIntent(context, r.line))
         }
+        // Clear stale per-line taps inherited from the cached paint.
+        rowIds.drop(card.rows.take(6).size).forEach {
+            views.setTextViewText(it, "")
+            views.setOnClickPendingIntent(it, openAppIntent(context))
+        }
         if (card.rows.isEmpty()) {
             views.setTextViewText(R.id.widget_bus_row1, card.emptyNote.ifBlank { "Nenhuma previsão agora no SIU" })
         }
         val time = SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(card.updatedAt))
         views.setTextViewText(R.id.widget_bus_status, "SIU ao vivo · atualizado às $time · toque num ônibus para ver onde está")
-        mapBitmap(card, loc)?.let { views.setImageViewBitmap(R.id.widget_bus_map, it) }
+        val bitmap = mapBitmap(card, loc)
+        bitmap?.let { views.setImageViewBitmap(R.id.widget_bus_map, it) }
+        saveCache(context, card, bitmap)
         return views
+    }
+
+    private fun saveCache(context: Context, card: BusCard.Data, bitmap: Bitmap?) {
+        // Persist only the already-rendered summary (no coordinates/API data),
+        // so a refresh/process restart paints instantly instead of going blank.
+        val renderedRows = card.rows.take(6).map { r ->
+            val dir = when (r.direction) {
+                "indo para o centro" -> "→ centro"
+                "saindo do centro" -> "→ bairro"
+                else -> r.destination
+            }
+            "${r.line}\t🚌 ${r.line}  $dir  ·  ${r.status}  ·  ${r.scheduled}  ·  ${r.location}"
+        }.ifEmpty {
+            listOf("\t" + card.emptyNote.ifBlank { "Nenhuma previsão agora no SIU" })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_STOP, card.locationLabel.ifBlank { "Ônibus perto de você" })
+            .putString(KEY_ROWS, renderedRows.joinToString(ROW_SEPARATOR))
+            .putLong(KEY_UPDATED_AT, card.updatedAt)
+            .apply()
+        if (bitmap != null) runCatching {
+            File(context.cacheDir, MAP_CACHE).outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 90, it)
+            }
+        }
     }
 
     /** Last known fix only (never wakes GPS from the widget): newest provider wins. */
@@ -206,16 +329,23 @@ class BusWidgetProvider : AppWidgetProvider() {
         // OSM tile under the pins (best effort; schematic grid when offline).
         val tileX = floor(cx / 256.0).toInt()
         val tileY = floor(cy / 256.0).toInt()
+        val tiles = coroutineScope {
+            (-1..1).flatMap { dx -> (-1..0).map { dy -> dx to dy } }.map { (dx, dy) ->
+                async(Dispatchers.IO) {
+                    val tile = runCatching {
+                        val conn = URL("https://tile.openstreetmap.org/$zoom/${tileX + dx}/${tileY + dy}.png")
+                            .openConnection() as HttpURLConnection
+                        conn.connectTimeout = 2_500
+                        conn.readTimeout = 2_500
+                        conn.setRequestProperty("User-Agent", "Eliane Android bus widget")
+                        conn.inputStream.use { BitmapFactory.decodeStream(it) }
+                    }.getOrNull()
+                    Triple(dx, dy, tile)
+                }
+            }.awaitAll()
+        }
         var drewTile = false
-        for (dx in -1..1) for (dy in -1..0) {
-            val tile = runCatching {
-                val conn = URL("https://tile.openstreetmap.org/$zoom/${tileX + dx}/${tileY + dy}.png")
-                    .openConnection() as HttpURLConnection
-                conn.connectTimeout = 4_000
-                conn.readTimeout = 4_000
-                conn.setRequestProperty("User-Agent", "Eliane Android bus widget")
-                conn.inputStream.use { BitmapFactory.decodeStream(it) }
-            }.getOrNull()
+        tiles.forEach { (dx, dy, tile) ->
             if (tile != null) {
                 val left = ((tileX + dx) * 256.0 - cx + size / 2).toFloat()
                 val top = ((tileY + dy) * 256.0 - cy + size / 4).toFloat()
@@ -259,5 +389,17 @@ class BusWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "app.ocmobile.action.BUS_WIDGET_REFRESH"
+        private const val EXTRA_TOKEN = "eliane_bus_widget_token"
+        private const val PREFS = "bus_widget"
+        private const val KEY_TOKEN = "refresh_token"
+        private const val KEY_STOP = "last_stop"
+        private const val KEY_ROWS = "last_rows"
+        private const val KEY_UPDATED_AT = "last_updated_at"
+        private const val MAP_CACHE = "bus_widget_map.png"
+        private const val ROW_SEPARATOR = "\u001f"
+        private const val REFRESH_INTERVAL_MS = 15 * 60_000L
+        private val refreshLock = Any()
+        private val requestedIds = linkedSetOf<Int>()
+        private var refreshRunning = false
     }
 }

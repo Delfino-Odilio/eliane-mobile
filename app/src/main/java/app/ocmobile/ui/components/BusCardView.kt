@@ -171,15 +171,18 @@ fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
         Box(
             Modifier.fillMaxWidth().height(214.dp).clip(RoundedCornerShape(14.dp))
                 .border(1.dp, PanelLine, RoundedCornerShape(14.dp))
-                // Pinch + two-finger move on the map itself. One finger is left
-                // alone (tap opens the external map, drag scrolls the chat),
-                // so the card never steals the conversation scroll.
+                // One finger drags the map after the touch slop; two fingers
+                // pinch/pan. A short tap still opens the external map. Consuming
+                // only after slop keeps ordinary chat scrolling outside the map
+                // untouched and avoids stealing taps on the overlay buttons.
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         var prevCentroid: Offset? = null
                         var prevDistance = 0f
                         var downAt = 0L
                         var downPos = Offset.Zero
+                        var prevSingle: Offset? = null
+                        var dragging = false
                         var multi = false
                         while (true) {
                             val event = awaitPointerEvent()
@@ -202,14 +205,31 @@ fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
                                 }
                                 pressed.size == 1 -> {
                                     val change = pressed[0]
-                                    if (prevCentroid == null && !multi && downAt == 0L) {
-                                        downAt = change.uptimeMillis; downPos = change.position
+                                    if (multi) {
+                                        // One finger lifted from a pinch: continue
+                                        // panning from here without a jump/tap.
+                                        multi = false
+                                        dragging = true
+                                        downAt = 0L
+                                        prevSingle = change.position
+                                    } else {
+                                        if (downAt == 0L && prevSingle == null) {
+                                            downAt = change.uptimeMillis; downPos = change.position
+                                        }
+                                        if (!dragging &&
+                                            (change.position - downPos).getDistance() > viewConfiguration.touchSlop
+                                        ) dragging = true
+                                        if (dragging) {
+                                            prevSingle?.let { mapPan += change.position - it }
+                                            change.consume()
+                                        }
+                                        prevSingle = change.position
                                     }
                                     prevCentroid = null; prevDistance = 0f
                                 }
                                 else -> {
                                     val up = event.changes.firstOrNull()
-                                    if (!multi && up != null && downAt > 0L &&
+                                    if (!multi && !dragging && up != null && downAt > 0L &&
                                         up.uptimeMillis - downAt < 350 &&
                                         (up.position - downPos).getDistance() < 24f
                                     ) {
@@ -224,7 +244,8 @@ fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
                                             )
                                         }
                                     }
-                                    prevCentroid = null; prevDistance = 0f; downAt = 0L; multi = false
+                                    prevCentroid = null; prevDistance = 0f; downAt = 0L
+                                    prevSingle = null; dragging = false; multi = false
                                 }
                             }
                         }
@@ -253,12 +274,7 @@ fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Column(
-                Modifier.align(Alignment.TopEnd).padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                MapButton("+") { mapScale = (mapScale * 1.4f).coerceAtMost(4f) }
-                MapButton("−") { mapScale = (mapScale / 1.4f).coerceAtLeast(0.6f) }
+            Box(Modifier.align(Alignment.TopEnd).padding(10.dp)) {
                 MapButton("◎") { mapScale = 1f; mapPan = Offset.Zero }
             }
             Txt(

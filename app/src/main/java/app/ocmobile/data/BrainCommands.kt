@@ -39,6 +39,23 @@ object BrainCommands {
         return BusCard.parse(reply.text).card
     }
 
+    /**
+     * Widget-only nearby card from an already-known fix. This deliberately skips
+     * the chat permission/location flow: a home-screen broadcast must never wait
+     * for a UI prompt or a fresh GPS fix before it can paint live SIU rows.
+     */
+    suspend fun widgetBusCard(lat: Double, lng: Double): BusCard.Data? {
+        if (!Plugins.enabled("onibus")) return null
+        val result = busNearbyText(lat, lng, null)
+        val card = result.card?.copy(refreshText = "qual ônibus tá perto de mim?") ?: return null
+        lastBusIntent = BusIntent.Intent(BusIntent.Kind.NEARBY)
+        lastBusAnswer = result.text
+        lastBusAt = System.currentTimeMillis()
+        lastBusCard = card
+        lastBusCardAt = card.updatedAt
+        return card
+    }
+
     /** Organized plain text plus the rich card payload (null = text only). */
     private data class BusResult(val text: String, val card: BusCard.Data? = null)
     private fun norm(s: String): String = java.text.Normalizer.normalize(s.lowercase().trim(), java.text.Normalizer.Form.NFD)
