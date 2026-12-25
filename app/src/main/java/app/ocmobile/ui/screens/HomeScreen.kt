@@ -385,12 +385,13 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                             // right after setup OpenCode may still be starting: the message waits on the home screen
                             // (the input shows it's busy) instead of flying off into an empty chat that hangs
                             if (!Graph.devices.isRemote && Graph.runtime.state.value !is app.ocmobile.runtime.RuntimeState.Running) {
-                                kotlinx.coroutines.withTimeoutOrNull(180_000) { Graph.runtime.state.first { it is app.ocmobile.runtime.RuntimeState.Running } }
-                                    ?: throw IllegalStateException(app.ocmobile.data.I18n.t("OpenCode is still starting, try again in a moment"))
+                                runCatching { Graph.runtime.startServer() }
+                                kotlinx.coroutines.withTimeoutOrNull(75_000) { Graph.runtime.state.first { it is app.ocmobile.runtime.RuntimeState.Running } }
+                                    ?: throw IllegalStateException("O servidor local não iniciou em 75 s. Veja Configurações → Servidor local → Log, ou troque para o cérebro online em /provedor. Sua mensagem voltou para o campo.")
                             }
                             if (!app.ocmobile.data.MegaSearch.ready(null)) throw app.ocmobile.data.MegaSearch.Cancelled()
-                            val s = kotlinx.coroutines.withTimeoutOrNull(60_000) { Graph.chats.createSession(dir) }
-                                ?: throw IllegalStateException(app.ocmobile.data.I18n.t("OpenCode didn't answer, try again in a moment"))
+                            val s = kotlinx.coroutines.withTimeoutOrNull(30_000) { Graph.chats.createSession(dir) }
+                                ?: throw IllegalStateException("O OpenCode não respondeu ao criar a conversa (servidor ocupado/iniciando). Sua mensagem voltou para o campo: tente de novo ou use o cérebro online em /provedor.")
                             flightText = text
                             val flight = launch { prog.animateTo(1f, androidx.compose.animation.core.tween(Mo.SCREEN, easing = Mo.Out)) }
                             if (ghost) Graph.chats.markIncognito(s.id)
@@ -398,7 +399,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                             // answer, waiting for it here left the home screen faded out with the bubble stuck in the corner.
                             // A send that fails or hangs shows in the chat as "didn't go, send again".
                             Graph.scope.launch {
-                                runCatching { kotlinx.coroutines.withTimeout(90_000) { Graph.chats.send(ctx, s.id, text, atts) } }.onFailure { e ->
+                                runCatching { kotlinx.coroutines.withTimeout(60_000) { Graph.chats.send(ctx, s.id, text, atts) } }.onFailure { e ->
                                     val msg = if (e is kotlinx.coroutines.TimeoutCancellationException) app.ocmobile.data.I18n.t("OpenCode didn't answer, try again in a moment") else e.message
                                     Graph.chats.stalled.update { it + (s.id to app.ocmobile.data.ChatHub.Stall(text, atts, msg)) }
                                 }

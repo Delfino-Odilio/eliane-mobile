@@ -46,8 +46,10 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     /** Free-limit notice kept after the turn is stopped, until the user chooses what to do. */
     val limitNotices = MutableStateFlow<Map<String, RetryInfo>>(emptyMap())
     private val limitStoppedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val retrySince = java.util.concurrent.ConcurrentHashMap<String, Long>()
     fun dismissLimit(id: String) { limitNotices.update { it - id } }
     private fun stopForLimit(id: String, info: RetryInfo) {
+        retrySince.remove(id)
         limitNotices.update { it + (id to info) }
         retries.update { it - id }
         statuses.update { it - id }
@@ -359,13 +361,18 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                     val a = st.obj("action")
                     val msg = st.str("message") ?: "Retrying…"
                     val nextAt = st.str("next")?.toLongOrNull()
-                    val longWait = nextAt != null && nextAt - System.currentTimeMillis() > 5 * 60_000L
+                    val now = System.currentTimeMillis()
+                    val longWait = nextAt != null && nextAt - now > 5 * 60_000L
+                    val since = retrySince.getOrPut(id) { now }
+                    val hardLimit = Regex("(?i)free (tier|usage|plan)|usage limit|daily limit|quota|insufficient.*credit|limit (reached|exceeded)|exceeded.*limit").containsMatchIn(msg)
                     val capped = when {
-                        msg.contains("Free usage", ignoreCase = true) -> prefs.providerId
+                        msg.contains("Free usage", ignoreCase = true) || hardLimit -> prefs.providerId
                         msg.contains(ToolCallFix.COPILOT_CAPPED) && prefs.providerId == FreeModels.COPILOT_ID -> FreeModels.COPILOT_ID
                         // A short 429/rate-limit retry is normal provider behaviour and
-                        // must keep retrying; only a long limit wait stops the turn.
-                        longWait && Limits.isLimit(null, msg) -> prefs.providerId
+                        // must keep retrying; a long wait, or 90 s of limit retries with
+                        // no first text, is the used-up allowance: stop and offer a way out
+                        // instead of "thinking" forever behind the provider queue.
+                        (longWait || now - since > 90_000L) && Limits.isLimit(null, msg) -> prefs.providerId
                         else -> null
                     }
                     val info = RetryInfo(msg, a?.str("label"), a?.str("link"), a?.str("title"), st.str("next")?.toLongOrNull(), capped)
@@ -374,9 +381,9 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                     // switching models is the user's choice: stop now, keep the
                     // notice and the message, let them pick free/online/stop.
                     if (capped != null) stopForLimit(id, info) else retries.update { it + (id to info) }
-                } else retries.update { it - id }
+                } else { retrySince.remove(id); retries.update { it - id } }
             }
-            "session.idle" -> p.str("sessionID")?.let { id -> val was = statuses.value[id]; statuses.update { it - id }; saveBusy(); if (was != null) finished(id) }
+            "session.idle" -> p.str("sessionID")?.let { id -> val was = statuses.value[id]; retrySince.remove(id); statuses.update { it - id }; saveBusy(); if (was != null) finished(id) }
             "permission.asked" -> {
                 val r = parsePermission(p)
                 // the mode already allows this: answer ourselves, don't bother the user (old sessions, agent rules)
@@ -405,7 +412,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 val capped = when {
                     msg?.contains("Free usage", ignoreCase = true) == true -> prefs.providerId
                     msg?.contains(ToolCallFix.COPILOT_CAPPED) == true && prefs.providerId == FreeModels.COPILOT_ID -> FreeModels.COPILOT_ID
-                    msg != null && Regex("(?i)free (tier|usage|plan)|usage limit|daily limit|quota.*(exceeded|exhausted)|insufficient.*credit").containsMatchIn(msg) -> prefs.providerId
+                    msg != null && Regex("(?i)free (tier|usage|plan)|usage limit|daily limit|quota|insufficient.*credit|rate.?limit|too many requests|\\b429\\b|limit (reached|exceeded)|exceeded.*limit").containsMatchIn(msg) -> prefs.providerId
                     else -> null
                 }
                 if (sid != null && msg != null && capped != null) {
@@ -485,11 +492,16 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
 
     /** [internal]: a message the app sends itself during a Mega search (a hint from a card, "write the report"). */
     suspend fun send(ctx: Context, sessionId: String, text: String, atts: List<Attachment>, keepParts: List<JsonObject> = emptyList(), internal: Boolean = false, context: String? = null, light: Boolean = false) {
+        // "certo"/"oi" after a bus answer must not inherit the full agent
+        // (system+tools+memory) just because the chat screen sends directly:
+        // simple conversational text always takes the light path.
+        val effectiveLight = light || (!internal && atts.isEmpty() && keepParts.isEmpty() && Hybrid.isSimple(text))
         // a new message makes an undo final (OpenCode drops the reverted messages then)
         Rewind.undone.remove(sessionId)
         if (!internal) { ChatModels.sent(sessionId); continued.remove(sessionId) }
         val typed = text
         stalled.update { it - sessionId }
+        retrySince.remove(sessionId)
         if (!internal) dismissLimit(sessionId)
         lastError.remove(sessionId)
         // a Mega search: the risk notice on the first one, its instructions and web rules on every message
@@ -508,14 +520,18 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         }
         val ruleKey = prefs.permissionMode + "/" + prefs.memoryOn(sessionId) + "/" + prefs.memoryEnabled + "/" + Team.mode + Team.always.sorted() + Team.pool + prefs.teamMembers.hashCode() +
             (if (mega != null) "/mega/" + MegaSearch.ruleKey(sessionId) else "")
-        if (ruled[sessionId] != ruleKey) runCatching {
+        if (ruled[sessionId] != ruleKey) {
             val rules = (permissionRules(sessionId = sessionId) ?: JsonArray(emptyList())) + mega?.rules.orEmpty()
-            api.setSessionPermission(sessionId, dir, JsonArray(rules))
-            ruled[sessionId] = ruleKey
+            // a busy proot must not hold "thinking… wait" for the HTTP read timeout
+            // before the message even goes out: rules are re-sent next message if this misses
+            val set = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(8_000) { api.setSessionPermission(sessionId, dir, JsonArray(rules)); true }
+            }.getOrNull()
+            if (set == true) ruled[sessionId] = ruleKey
         }
         val text = expandSlash(mega?.text ?: text)
         // fresh memory goes into the instructions before the request (the agent may have changed it in the last reply)
-        if (!light && prefs.memoryEnabled && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.sync() }
+        if (!effectiveLight && prefs.memoryEnabled && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.sync() }
         try {
             // a regular chat keeps its files in a folder of its own: what was sent in, what the agent made
             val space = workspace(sessionId)
@@ -535,31 +551,48 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 } else attParts.forEach { add(it) }
             }
             // agent team: helpers in the config and a note to the main agent on how to use them
-            val team = if (light) null else if (Team.on) run { Team.sync(); Team.instruction() } else Team.instruction()
+            val team = if (effectiveLight) null else if (Team.on) run { Team.sync(); Team.instruction() } else Team.instruction()
             // in the Eliane look the agent is the Eliane cloud (Persona), unless turned off
             // anonymous chat: tell the agent not to remember anything from it
             val anon = if (isIncognito(sessionId)) "This is an anonymous chat. Do not save anything from it to memory, notes or files outside the task." else null // i18n-ignore
-            val memory = if (!light && prefs.memoryOn(sessionId) && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.systemBlock() } else null
+            val memory = if (!effectiveLight && prefs.memoryOn(sessionId) && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.systemBlock() } else null
             // Simple message ("certo", "oi", short question): the full system
             // (persona+toolbox+team+memory+plan/ask/plot/charts) plus every tool
             // schema made the local model think ~30s before the first word.
             // Light = short persona + user instructions only, tools off,
             // lowest reasoning variant the model actually offers.
-            val lightVariant = if (!light) null else {
+            val lightVariant = if (!effectiveLight) null else {
                 val have = Graph.catalog.model(prefs.providerId, prefs.modelId)?.variantNames.orEmpty()
                 listOf("none", "minimal", "low").firstOrNull { it in have } ?: prefs.variant
             }
-            api.promptAsync(
-                sessionId, dir, parts, mega?.provider ?: prefs.providerId, mega?.model ?: prefs.modelId, prefs.agent,
-                if (mega?.model != null) "" else lightVariant ?: prefs.variant,
-                if (light) listOfNotNull(Persona.shortInstruction().takeUnless { Instructions.replacesPersona() }, Instructions.block(), anon).joinToString("\n\n").ifBlank { null }
-                else listOfNotNull(Persona.instruction().takeUnless { Instructions.replacesPersona() }, Instructions.block(), app.ocmobile.runtime.Toolbox.instruction(), team, anon, memory, mega?.system, space?.let(::workspaceInstruction), PLAN_INSTRUCTION, NARRATE_INSTRUCTION, SECTIONS_INSTRUCTION.takeIf { prefs.replyCards }, ASK_INSTRUCTION, Plot.INSTRUCTION, app.ocmobile.ui.components.Charts.INSTRUCTION).joinToString("\n\n").ifBlank { null },
-                toolsOff = light,
-            )
-            if (!internal) {
-                val replies = chat(sessionId).messages.count { !it.info.isUser }
-                Graph.scope.launch { watchStart(sessionId, dir, replies, typed, atts) }
+            val repliesBefore = chat(sessionId).messages.count { !it.info.isUser }
+            val busyBefore = statuses.value.containsKey(sessionId)
+            val completedBefore = chat(sessionId).messages.count { !it.info.isUser && it.info.time.completed != null }
+            // prompt_async normally answers 204 at once. If a busy/limited server
+            // does not even confirm the send, do not sit in "thinking… wait" for the
+            // 180 s HTTP read timeout: keep the bubble + message, offer recovery,
+            // and let watchStart clear the card if the server did accept it after all.
+            val accepted = try {
+                kotlinx.coroutines.withTimeoutOrNull(35_000) {
+                    api.promptAsync(
+                        sessionId, dir, parts, mega?.provider ?: prefs.providerId, mega?.model ?: prefs.modelId, prefs.agent,
+                        if (mega?.model != null) "" else lightVariant ?: prefs.variant,
+                        if (effectiveLight) listOfNotNull(Persona.shortInstruction().takeUnless { Instructions.replacesPersona() }, Instructions.block(), anon).joinToString("\n\n").ifBlank { null }
+                        else listOfNotNull(Persona.instruction().takeUnless { Instructions.replacesPersona() }, Instructions.block(), app.ocmobile.runtime.Toolbox.instruction(), team, anon, memory, mega?.system, space?.let(::workspaceInstruction), PLAN_INSTRUCTION, NARRATE_INSTRUCTION, SECTIONS_INSTRUCTION.takeIf { prefs.replyCards }, ASK_INSTRUCTION, Plot.INSTRUCTION, app.ocmobile.ui.components.Charts.INSTRUCTION).joinToString("\n\n").ifBlank { null },
+                        toolsOff = effectiveLight,
+                    )
+                    true
+                }
+            } catch (e: Exception) {
+                val m = (e.message ?: "").lowercase()
+                if (m.contains("timeout") || m.contains("timed out") || m.contains("socket")) null else throw e
             }
+            if (accepted == null && internal) throw IllegalStateException("O servidor local não confirmou o envio em 35 s (ocupado ou preso no limite/fila do modelo).")
+            if (accepted == null && !internal) {
+                stalled.update { it + (sessionId to Stall(typed, atts,
+                    "O servidor local não confirmou o envio em 35 s. Ele pode estar ocupado, iniciando ou preso no limite/fila do modelo grátis. Sua mensagem ficou preservada.")) }
+            }
+            if (!internal) Graph.scope.launch { watchStart(sessionId, dir, repliesBefore, typed, atts, effectiveLight, busyBefore, completedBefore) }
         } catch (e: Exception) {
             localId?.let { chat(sessionId).dropLocal(it) }
             throw e
@@ -571,19 +604,94 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
      * a model that fails before it answers) used to leave an empty black chat. Twice it asks the server itself,
      * and if there is still nothing, the chat says so and offers to send the message again.
      */
-    private suspend fun watchStart(id: String, dir: String?, repliesBefore: Int, typed: String, atts: List<Attachment>) {
-        fun started() = statuses.value.containsKey(id) || chat(id).messages.count { !it.info.isUser } > repliesBefore
-        for (wait in listOf(8_000L, 17_000L)) {
-            // an error before any reply ends the wait at once: the card instead of a blank chat and a toast
-            kotlinx.coroutines.withTimeoutOrNull(wait) { while (!(lastError.containsKey(id) && !statuses.value.containsKey(id))) kotlinx.coroutines.delay(500) }
-            if (stoppedByHand(id)) return
-            if (lastError.containsKey(id) && chat(id).messages.count { !it.info.isUser } <= repliesBefore) break
-            if (started()) return
-            runCatching { api.statuses(dir)[id]?.str("type")?.takeIf { it != "idle" }?.let { t -> statuses.update { it + (id to t) } } }
-            runCatching { chat(id).load() }
-            if (started()) return
+    private suspend fun watchStart(id: String, dir: String?, repliesBefore: Int, typed: String, atts: List<Attachment>, light: Boolean = false, busyBefore: Boolean = false, completedBefore: Int = 0) {
+        var startedAt = System.currentTimeMillis()
+        var queued = busyBefore
+        var lastProgressAt = startedAt
+        var lastShape = ""
+        var sawReply = false
+        fun fresh() = chat(id).messages.filter { !it.info.isUser }.drop(repliesBefore)
+        fun shape(): String {
+            val f = fresh()
+            return f.size.toString() + ":" + f.sumOf { m ->
+                m.parts.sumOf { p -> p.text.length + if (p.type == "tool") 1000 else 0 } +
+                    if (m.info.time.completed != null) 100_000 else 0
+            }.toString()
         }
-        stalled.update { it + (id to Stall(typed, atts, lastError[id]?.let(::readable))) }
+        fun hasTextOrTool() = fresh().any { m -> m.parts.any { p ->
+            (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" || p.type == "reasoning"
+        } }
+        fun toolRunning() = fresh().any { m -> m.parts.any { p ->
+            p.type == "tool" && p.raw.obj("state")?.str("status") in setOf("running", "pending")
+        } }
+        while (true) {
+            if (stoppedByHand(id) || limitNotices.value.containsKey(id)) return
+            val now = System.currentTimeMillis()
+            val busy = statuses.value.containsKey(id)
+            // queued behind an earlier legit turn: its clock starts when that
+            // turn ends, and the watchdog must not abort the earlier work
+            val completedNow = chat(id).messages.count { !it.info.isUser && it.info.time.completed != null }
+            if (queued && fresh().isEmpty() && (!busy || completedNow > completedBefore)) { queued = false; startedAt = now; lastProgressAt = now }
+            val replies = fresh()
+            if (replies.isNotEmpty()) sawReply = true
+            val sh = shape()
+            if (sh != lastShape) { lastShape = sh; lastProgressAt = now }
+            // it did start after all (e.g. a send the server confirmed late):
+            // the recovery card must not offer a duplicate resend
+            if (busy || sawReply) stalled.update { it - id }
+            if (!busy && sawReply) return
+            // answer complete and stable but status never went idle: end it
+            if (busy && sawReply && !toolRunning() && fresh().any { it.info.time.completed != null } &&
+                now - lastProgressAt > 15_000L) {
+                runCatching { api.abort(id, dir) }
+                statuses.update { it - id }; retries.update { it - id }; retrySince.remove(id); saveBusy()
+                return
+            }
+            val err = lastError[id]
+            if (err != null && !busy && !sawReply) {
+                if (Limits.isLimit(null, err)) {
+                    stopForLimit(id, RetryInfo(err, null, null, null, null, prefs.providerId)); return
+                }
+                break
+            }
+            // limit retries that keep rolling without a first text: same way out
+            val retry = retries.value[id]
+            if (retry != null && Limits.isLimit(null, retry.message) &&
+                now - (retrySince[id] ?: startedAt) > 90_000L && !hasTextOrTool()) {
+                stopForLimit(id, retry.copy(cappedProvider = prefs.providerId)); return
+            }
+            if (!busy && !sawReply && now - startedAt > 25_000L) {
+                // ask the server itself once before declaring it never started
+                runCatching { api.statuses(dir)[id]?.str("type")?.takeIf { it != "idle" }?.let { t -> statuses.update { it + (id to t) } } }
+                runCatching { chat(id).load() }
+                if (statuses.value.containsKey(id) || fresh().isNotEmpty()) continue
+                break
+            }
+            // Started, but the model/provider never returned a first text/tool:
+            // free-model queue or used-up allowance is the usual cause. Give a
+            // slow free model real grace, then stop the turn and offer recovery
+            // instead of "thinking" forever.
+            if (busy && !queued && !hasTextOrTool() && now - startedAt > if (light) 50_000L else 75_000L) {
+                runCatching { api.abort(id, dir) }
+                statuses.update { it - id }; retries.update { it - id }; retrySince.remove(id); saveBusy()
+                stalled.update { it + (id to Stall(typed, atts,
+                    "O modelo não devolveu nem o primeiro texto. Causa provável: limite grátis acabado ou fila do provedor (Big Pickle/modelo free), não a sua mensagem. Parei esse turno e preservei o texto: tente de novo, troque para outro modelo grátis ou use o cérebro online.")) }
+                return
+            }
+            // Progress happened, then nothing at all changed for 5 minutes and
+            // no tool is running: a hung turn, not a long task.
+            if (busy && !queued && sawReply && !toolRunning() && now - lastProgressAt > 300_000L) {
+                runCatching { api.abort(id, dir) }
+                statuses.update { it - id }; retries.update { it - id }; retrySince.remove(id); saveBusy()
+                stalled.update { it + (id to Stall(typed, atts,
+                    "A resposta parou de avançar por 5 minutos e parei esse turno para não ficar pensando sem fim. O que já apareceu ficou no chat; sua mensagem está preservada para tentar de novo, trocar de modelo grátis ou usar o online.")) }
+                return
+            }
+            delay(500)
+        }
+        if (stoppedByHand(id) || limitNotices.value.containsKey(id)) return
+        stalled.update { it + (id to Stall(typed, atts, lastError[id]?.let(::readable)
+            ?: "A mensagem chegou ao servidor local, mas o agente não começou. Causa provável: servidor ocupado/iniciando, sessão presa ou limite/fila do modelo grátis. Sua mensagem ficou preservada.")) }
     }
 
     /**
@@ -687,6 +795,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     /** The stop button: quietly, with no error sound, no double knock, no sad or happy cloud. */
     suspend fun stop(id: String) {
         stoppedAt[id] = System.currentTimeMillis()
+        retrySince.remove(id)
         retries.update { it - id }
         statuses.update { it - id }
         saveBusy()
@@ -761,7 +870,11 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 else -> return false
             }
             dismissLimit(id)
-            edit(Graph.app, id, last, text, emptyList())
+            stalled.update { it - id }
+            // a stalled send may only exist as the local draft bubble: edit()
+            // would refuse it, so resend the preserved text directly
+            if (last.id.startsWith("zzzz-")) { chats[id]?.dropLocal(last.id); send(Graph.app, id, text, emptyList()) }
+            else edit(Graph.app, id, last, text, emptyList())
             return true
         } catch (e: Exception) {
             toasts.tryEmit(e.message ?: "Could not switch the model")

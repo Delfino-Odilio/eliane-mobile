@@ -325,7 +325,10 @@ object Hybrid {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val noReply = isSimple(text) && (e.message ?: "").let { it.contains("demorou para começar") || it.contains("não respondeu") }
+            // fresh-session retry only when the send never started; if the
+            // provider was busy/queued/limited, a fresh session hits the same
+            // wall and just doubles the "thinking" wait
+            val noReply = isSimple(text) && (e.message ?: "").contains("não começou")
             // A limit must never be retried in a fresh session: same capped
             // provider, another long wait. The notice card offers the choice.
             if ((e.message ?: "").contains("Limite grátis")) throw e
@@ -394,12 +397,14 @@ object Hybrid {
         // part is what broke the server insert (Drizzle part) after bus replies.
         val simple = isSimple(text)
         val already = injectedContext.getOrPut(id) { java.util.Collections.synchronizedSet(HashSet()) }
-        val missing = history.map { it.first to BusCard.strip(it.second).trim().take(if (simple) 300 else 700) }
+        // "certo" after a bus answer needs no context at all: inheriting the
+        // bus listing/card context only makes the free model think longer
+        val missing = if (simple) emptyList() else history.map { it.first to BusCard.strip(it.second).trim().take(700) }
             .filter { it.second.isNotBlank() && it.second !in serverTexts && contextKey(it.first, it.second) !in already }
-            .distinctBy { it.first to it.second }.takeLast(if (simple) 2 else 8)
+            .distinctBy { it.first to it.second }.takeLast(8)
         val contextBlock = if (missing.isEmpty()) null else buildString {
             append("Contexto da conversa até aqui (continue daí, sem repetir):\n")
-            var budget = if (simple) 700 else 3_500
+            var budget = 3_500
             for ((role, content) in missing) {
                 val line = (if (role == "user") "Usuário: " else "Eliane: ") + content.take(budget) + "\n"
                 append(line); budget -= line.length
@@ -433,6 +438,7 @@ object Hybrid {
             val fresh = chat.messages.drop(beforeCount).filter { !it.info.isUser }
             if (!visible && fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }) {
                 visible = true; firstVisibleAt = System.currentTimeMillis(); onVisible()
+                if (simple) deadline = firstVisibleAt + 30_000 // first text landed: let it finish
             }
             // stream the whole time, not only until the first visible chunk: every
             // change of the text so far goes out, so voice/home never freeze mid-reply
@@ -449,9 +455,22 @@ object Hybrid {
                 "Limite grátis do modelo local acabou. Parei o turno para não ficar trabalhando à toa — sua mensagem ficou preservada. Toque em Opções gratuitas para trocar de modelo e reenviar, ou use o cérebro online em /provedor.")
             // never became busy and nothing arrived: the send died silently — fail in
             // ~90s with a spoken error instead of Thinking for the full 15 minutes
-            if (!visible && System.currentTimeMillis() - sentAt > if (simple) 12_000 else 25_000) {
+            // First-text grace depends on what the server says: busy/retry =
+            // provider queue or free limit (a slow free model gets real time,
+            // then a clear limit/queue error, no fresh-session retry into the
+            // same wall); never busy = the send died, fail fast and recover once.
+            val firstTextLimit = when {
+                busy && simple -> 35_000L
+                busy -> 60_000L
+                simple -> 15_000L
+                else -> 25_000L
+            }
+            if (!visible && System.currentTimeMillis() - sentAt > firstTextLimit) {
                 runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
-                throw IllegalStateException("O cérebro local demorou para começar (modelo/provedor sem retorno). Parei esse turno para não travar o chat — tente de novo, escolha um modelo mais rápido ou troque para o online em /provedor.")
+                throw IllegalStateException(
+                    if (busy) "O modelo local não devolveu nem o primeiro texto — causa provável: limite grátis acabado ou fila do provedor (Big Pickle/modelo free). Parei esse turno, sua mensagem ficou preservada: toque em Opções gratuitas para trocar de modelo, ou use o cérebro online em /provedor."
+                    else "O cérebro local não começou esse turno (servidor/sessão sem retorno). Vou tentar uma vez em sessão nova."
+                )
             }
             // Tool loop guard: many tool steps with no final answer = stop, keep partial.
             val toolSteps = fresh.flatMap { it.parts }.count { it.type == "tool" }

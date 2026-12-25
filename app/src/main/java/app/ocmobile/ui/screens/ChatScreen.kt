@@ -480,7 +480,25 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                             if (stall != null && !busy && !sendingNow) StallCard(stall, onAgain = {
                                 Graph.chats.stalled.value = Graph.chats.stalled.value - id
                                 stick = true
-                                scope.launch { runCatching { hub.send(ctx, id, stall.text, stall.atts) }.onFailure { hub.toasts.tryEmit(it.message ?: "Send failed") } }
+                                scope.launch {
+                                    runCatching { Graph.chats.stop(id) }
+                                    runCatching { hub.send(ctx, id, stall.text, stall.atts) }.onFailure { hub.toasts.tryEmit(it.message ?: "Não consegui reenviar") }
+                                }
+                            }, onFree = {
+                                stick = true
+                                scope.launch {
+                                    val ok = runCatching { Graph.chats.continueWithFree(id, Graph.prefs.providerId) }.getOrDefault(false)
+                                    if (!ok) nav.push(app.ocmobile.ui.Route.Login)
+                                }
+                            }, onOnline = {
+                                if (app.ocmobile.data.Hybrid.switchBrain("online")) {
+                                    Graph.chats.stalled.value = Graph.chats.stalled.value - id
+                                    state.text = stall.text
+                                    hub.toasts.tryEmit("Cérebro online ligado — sua mensagem voltou para o campo, toque em enviar.")
+                                } else {
+                                    state.text = stall.text
+                                    nav.push(app.ocmobile.ui.Route.OpenRouter)
+                                }
                             }, onHide = { Graph.chats.stalled.value = Graph.chats.stalled.value - id })
                         }
                     }
@@ -893,15 +911,17 @@ private fun DiffSheet(id: String, directory: String?, onDismiss: () -> Unit) {
 
 /** The message went out but the agent never started on it. */
 @Composable
-private fun StallCard(s: app.ocmobile.data.ChatHub.Stall, onAgain: () -> Unit, onHide: () -> Unit) {
+private fun StallCard(s: app.ocmobile.data.ChatHub.Stall, onAgain: () -> Unit, onFree: () -> Unit = {}, onOnline: () -> Unit = {}, onHide: () -> Unit) {
     app.ocmobile.ui.components.Notice(
-        Ic.Warning, "The reply didn't start",
-        "The message reached the server, but the agent never began on it. Send it again, or pick another model if it keeps happening.",
+        Ic.Warning, "O OpenCode não respondeu",
+        "Parei esse turno para não ficar pensando sem fim. Sua mensagem ficou preservada: tente de novo, troque para outro modelo grátis ou use o cérebro online.",
         app.ocmobile.ui.components.Tone.Wait, Modifier.padding(top = 12.dp),
         details = s.error,
         actions = {
-            app.ocmobile.ui.components.NoticeButton("Send again", onAgain, primary = true)
-            app.ocmobile.ui.components.NoticeButton("Hide", onHide)
+            app.ocmobile.ui.components.NoticeButton("Tentar de novo", onAgain, primary = true)
+            app.ocmobile.ui.components.NoticeButton("Opções gratuitas", onFree)
+            app.ocmobile.ui.components.NoticeButton("Usar online", onOnline)
+            app.ocmobile.ui.components.NoticeButton("Ocultar", onHide)
         },
     )
 }
