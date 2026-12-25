@@ -2,7 +2,10 @@ package app.ocmobile.data
 
 import app.ocmobile.Graph
 import app.ocmobile.runtime.RuntimeState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Chat/voice commands for Eliane's two brains, answered by the app itself (no model call):
@@ -40,12 +43,16 @@ object BrainCommands {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
             setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/onibus", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins")
-        return VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) || VOICE_SWITCH.matches(t) ||
-            VOICE_SWAP_PROVIDER.matches(t) || VOICE_LIST_MODELS.matches(t) || VOICE_MODEL_SWITCH.matches(t)
+        // Natural bus questions are answered by the app too (chat + voice), before either
+        // brain: the UI uses this to show/save the turn like a command turn.
+        return BusIntent.parse(text) != null || VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) ||
+            VOICE_SWITCH.matches(t) || VOICE_SWAP_PROVIDER.matches(t) || VOICE_LIST_MODELS.matches(t) ||
+            VOICE_MODEL_SWITCH.matches(t)
     }
 
     /** Runs the command, or null when [text] is not one. */
     suspend fun handle(text: String): Hybrid.Reply? {
+        BusIntent.parse(text)?.let { return busNatural(it) }
         if (!isCommand(text)) return null
         val t = norm(text)
         val cmd = t.substringBefore(' ')
@@ -145,38 +152,188 @@ object BrainCommands {
         return Hybrid.Reply("Tarefa criada: $arg", Hybrid.onlineLabel)
     }
     /**
-     * /onibus: SIU Teresina sem passar pelo cérebro — busca a parada pelo nome/rua/referência
-     * e mostra as próximas previsões. Só o comando explícito entra aqui; frase normal sobre
-     * ônibus continua indo para a IA (que, na local, tem as ferramentas bus_* do telefone).
-     * Qualquer falha vira mensagem clara, nunca trava o chat.
+     * Ônibus Teresina (SIU ao vivo), ativo por padrão e por pergunta natural — sem comando:
+     * "qual ônibus tá perto de mim?", "ônibus 202 tá onde?", "qual vai para o INSS?",
+     * "próximos na parada da Fripisa", "me avisa quando o 202 estiver perto da parada…".
+     * Answered here, before the local/online brain, in chat and voice alike. Any failure
+     * (GPS off, permission denied, SIU down) becomes a clear message, never a stuck chat.
      */
-    private suspend fun onibus(arg: String): Hybrid.Reply {
+    private suspend fun busNatural(intent: BusIntent.Intent): Hybrid.Reply {
         val label = "SIU Teresina · ônibus ao vivo"
-        if (arg.isBlank()) return Hybrid.Reply(
-            "Ônibus de Teresina (SIU ao vivo): /onibus <rua, ponto ou referência> — ex.: /onibus Fripisa, /onibus INSS. " +
-                "/onibus alertas lista suas paradas favoritas. Com a IA local, peça em frase normal: “quais ônibus perto de mim vão para o Centro?”",
+        if (!Plugins.enabled("onibus")) return Hybrid.Reply(
+            "O plugin Ônibus Teresina está desligado. Ligue em Configurações → Plugins, lembretes, tarefas e diagnóstico e pergunte de novo.",
             label,
         )
-        if (arg.lowercase() in setOf("alertas", "favoritas", "favoritos")) {
-            val alerts = BusAlerts.list()
-            if (alerts.isEmpty()) return Hybrid.Reply("Nenhuma parada favorita ainda. Peça à IA local: “me avisa quando o ônibus estiver chegando na parada da Fripisa”.", label)
-            return Hybrid.Reply("Paradas favoritas:\n" + alerts.joinToString("\n") {
-                "• ${it.stopName} (parada ${it.stopCode})" + (if (it.line.isBlank()) " — qualquer linha" else " — linha ${it.line}") +
-                    " · alerta a ${it.thresholdMin} min" + (if (it.enabled) "" else " · desligado")
-            }, label)
-        }
-        val text = runCatching {
-            val stop = SiuBus.resolveStop(arg, Graph.prefs.googleMapsKey.trim())
-                ?: return@runCatching "Não encontrei uma parada perto de \"$arg\" no SIU. Tente a rua, avenida ou um ponto de referência."
-            val fc = SiuBus.arrivals(stop.code)
-            if (fc.arrivals.isEmpty()) return@runCatching "Parada ${stop.name} (${stop.code}): nenhuma previsão agora no SIU."
-            val lines = fc.arrivals.take(10).joinToString("\n") { a ->
-                "• ${a.line}" + (if (a.lineName.isBlank()) "" else " ${a.lineName}") + " — ${a.forecast}" +
-                    (if (a.realtime) " (ao vivo)" else " (horário programado)")
+        val text = try {
+            when (intent.kind) {
+                BusIntent.Kind.ALERTS -> busAlertsText()
+                BusIntent.Kind.NEARBY -> {
+                    val pos = PhoneBridge.busLocation()
+                    if (intent.stopQuery != null) busStopText(intent.stopQuery, intent.line, pos.latitude, pos.longitude)
+                    else busNearbyText(pos.latitude, pos.longitude, intent.line)
+                }
+                BusIntent.Kind.LINE -> {
+                    val pos = PhoneBridge.busLocation()
+                    busLineText(intent.line.orEmpty(), pos.latitude, pos.longitude)
+                }
+                BusIntent.Kind.DESTINATION -> {
+                    val pos = PhoneBridge.busLocation()
+                    busDestinationText(intent.destination.orEmpty(), intent.line, pos.latitude, pos.longitude)
+                }
+                BusIntent.Kind.STOP -> {
+                    val pos = PhoneBridge.busLocationOrNull()
+                    busStopText(intent.stopQuery.orEmpty(), intent.line, pos?.latitude, pos?.longitude)
+                }
+                BusIntent.Kind.ALERT -> busAlertAddText(intent)
             }
-            "Próximos ônibus — ${stop.name} (parada ${stop.code}):\n$lines"
-        }.getOrElse { "Não consegui falar com o SIU agora (${it.message ?: "sem conexão"}). Tente de novo em instantes." }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message?.takeIf { it.isNotBlank() }
+                ?: "Não consegui falar com o SIU agora. Tente de novo em instantes."
+        }
         return Hybrid.Reply(text, label)
+    }
+
+    /** Hidden compatibility for the old explicit form; never shown in help/tips. */
+    private suspend fun onibus(arg: String): Hybrid.Reply = when {
+        arg.isBlank() -> busNatural(BusIntent.Intent(BusIntent.Kind.NEARBY))
+        arg.lowercase() in setOf("alertas", "favoritas", "favoritos") ->
+            busNatural(BusIntent.Intent(BusIntent.Kind.ALERTS))
+        else -> busNatural(BusIntent.Intent(BusIntent.Kind.STOP, stopQuery = arg))
+    }
+
+    private fun busAlertsText(): String {
+        val alerts = BusAlerts.list()
+        if (alerts.isEmpty()) return "Nenhuma parada favorita ainda. Diga, por exemplo: “me avisa quando o ônibus 202 estiver perto da parada do Fripisa”."
+        return "Paradas favoritas:\n" + alerts.joinToString("\n") {
+            "• ${it.stopName} (parada ${it.stopCode})" +
+                (if (it.line.isBlank()) " — qualquer linha" else " — linha ${it.line}") +
+                " · alerta a ${it.thresholdMin} min" + (if (it.enabled) "" else " · desligado")
+        }
+    }
+
+    private suspend fun busAlertAddText(intent: BusIntent.Intent): String {
+        val key = Graph.prefs.googleMapsKey.trim()
+        val stop = if (intent.stopQuery != null) {
+            val pos = PhoneBridge.busLocationOrNull()
+            SiuBus.resolveStop(intent.stopQuery, key, pos?.latitude, pos?.longitude)
+                ?: return "Não encontrei uma parada perto de \"${intent.stopQuery}\" no SIU. Tente a rua, avenida ou um ponto de referência."
+        } else {
+            val pos = PhoneBridge.busLocation()
+            SiuBus.nearbyStops(pos.latitude, pos.longitude).firstOrNull()
+                ?: return "Não encontrei parada perto de você no SIU agora."
+        }
+        val alert = BusAlerts.add(stop.code, stop.name, intent.line.orEmpty(), intent.thresholdMin)
+        BusAlerts.start()
+        return "Pronto, vou te avisar quando " +
+            (if (alert.line.isBlank()) "um ônibus" else "o ônibus ${alert.line}") +
+            " estiver a ${alert.thresholdMin} min ou menos da parada ${alert.stopName} (${alert.stopCode}). " +
+            "O alerta funciona com a Eliane rodando em segundo plano."
+    }
+
+    private fun forecastText(a: JSONObject): String {
+        val forecast = a.optString("forecast")
+        if (!a.optBoolean("real_time")) return "$forecast (horário programado)"
+        val min = if (a.has("minutes")) a.optInt("minutes") else null
+        return when {
+            min == null -> forecast.ifBlank { "chegando" }
+            min <= 0 -> "chegando agora"
+            min == 1 -> "em 1 minuto"
+            else -> "em $min minutos"
+        }
+    }
+
+    private fun arrivalLine(a: JSONObject, stopName: String? = null, distanceM: Int? = null): String {
+        val line = a.optString("line")
+        val name = a.optString("line_name")
+        val direction = a.optString("direction")
+        return buildString {
+            append("• ").append(line)
+            if (name.isNotBlank()) append(" ").append(name)
+            append(" — ").append(forecastText(a))
+            if (direction.isNotBlank() && direction != "direção desconhecida") append(" · ").append(direction)
+            if (!stopName.isNullOrBlank()) append(" · parada ").append(stopName)
+            if (distanceM != null) append(" (").append(distanceM).append(" m de você)")
+        }
+    }
+
+    private fun arrivalsOf(arr: JSONArray?): List<JSONObject> =
+        if (arr == null) emptyList() else (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+
+    private suspend fun busNearbyText(lat: Double, lng: Double, line: String?): String {
+        val root = JSONObject(SiuBus.nearbyJson(lat, lng, limit = 4, radiusM = null, withArrivals = true, lineFilter = line))
+        val stops = arrivalsOf(root.optJSONArray("stops"))
+        if (stops.isEmpty()) return "Não encontrei paradas perto de você no SIU agora."
+        data class Row(val a: JSONObject, val stop: String, val dist: Int)
+        val rows = stops.flatMap { s ->
+            arrivalsOf(s.optJSONArray("arrivals")).map { Row(it, s.optString("name"), s.optInt("distance_m")) }
+        }.distinctBy { "${it.a.optString("line")}|${it.stop}|${it.a.optString("forecast")}" }
+            .sortedWith(compareBy({ if (it.a.optBoolean("real_time")) 0 else 1 },
+                { if (it.a.has("minutes")) it.a.optInt("minutes") else Int.MAX_VALUE }, { it.dist }))
+            .take(8)
+        val nearest = stops.first()
+        if (rows.isEmpty()) return "Parada mais perto: ${nearest.optString("name")} (${nearest.optInt("distance_m")} m). " +
+            "Nenhuma previsão de ônibus agora no SIU."
+        return "Ônibus perto de você agora:\n" + rows.joinToString("\n") { arrivalLine(it.a, it.stop, it.dist) }
+    }
+
+    private suspend fun busLineText(line: String, lat: Double, lng: Double): String {
+        val root = JSONObject(SiuBus.lineNearbyJson(line, lat, lng, limit = 12))
+        val rows = arrivalsOf(root.optJSONArray("arrivals"))
+            .distinctBy { "${it.optString("stop_name")}|${it.optString("direction")}|${it.optString("forecast")}" }
+            .take(6)
+        if (rows.isEmpty()) return root.optString("note").ifBlank {
+            "Nenhuma previsão da linha $line nas paradas próximas de você agora."
+        }
+        val title = rows.first().let { it.optString("line") + if (it.optString("line_name").isBlank()) "" else " " + it.optString("line_name") }
+        return "Linha $title perto de você:\n" + rows.joinToString("\n") {
+            arrivalLine(it, it.optString("stop_name"), it.optInt("stop_distance_m"))
+        }
+    }
+
+    private suspend fun busDestinationText(destination: String, line: String?, lat: Double, lng: Double): String {
+        val root = JSONObject(
+            SiuBus.toDestinationJson(
+                destination = destination, destLat = null, destLng = null,
+                originLat = lat, originLng = lng, originQuery = null, lineQuery = line,
+                maxWalkM = 1000, destRadiusM = 800, googleKey = Graph.prefs.googleMapsKey.trim(),
+            )
+        )
+        val dest = root.optJSONObject("destination")
+        val destName = dest?.optString("name")?.takeIf { it.isNotBlank() } ?: destination
+        val destAddr = dest?.optString("address")?.takeIf { it.isNotBlank() }
+        val options = arrivalsOf(root.optJSONArray("options")).take(6)
+        if (options.isEmpty()) return "Nenhum ônibus perto de você com previsão agora passa por $destName" +
+            (if (destAddr != null) " ($destAddr)" else "") + ". Tente de novo em alguns minutos."
+        return "Para $destName" + (if (destAddr != null) " ($destAddr)" else "") + ", perto de você:\n" +
+            options.joinToString("\n") { a ->
+                arrivalLine(a, a.optString("stop_name"), a.optInt("stop_distance_m")) +
+                    a.optString("near_destination_stop").takeIf { it.isNotBlank() }
+                        ?.let { " · desça perto de $it" }.orEmpty()
+            }
+    }
+
+    private suspend fun busStopText(query: String, line: String?, lat: Double?, lng: Double?): String {
+        val root = JSONObject(
+            SiuBus.stopLookupJson(query, null, lat, lng, Graph.prefs.googleMapsKey.trim(), limit = 3)
+        )
+        val single = root.optJSONObject("stop")
+        val stops = if (single != null) listOf(single) else arrivalsOf(root.optJSONArray("stops"))
+        if (stops.isEmpty()) return "Não encontrei uma parada perto de \"$query\" no SIU. Tente a rua, avenida ou um ponto de referência."
+        val s = stops.first()
+        var arrivals = arrivalsOf(s.optJSONArray("arrivals"))
+        if (!line.isNullOrBlank()) {
+            val wanted = line.trimStart('0')
+            arrivals = arrivals.filter { it.optString("line").trimStart('0') == wanted }
+        }
+        val dist = if (s.has("distance_m")) " (${s.optInt("distance_m")} m)" else ""
+        val head = "Parada ${s.optString("name")} (${s.optLong("code")})$dist"
+        if (arrivals.isEmpty()) return "$head: nenhuma previsão" +
+            (if (line.isNullOrBlank()) "" else " da linha $line") + " agora no SIU."
+        val alt = stops.drop(1).take(2).map { it.optString("name") }.filter { it.isNotBlank() }
+        return head + ":\n" + arrivals.take(8).joinToString("\n") { arrivalLine(it) } +
+            (if (alt.isEmpty()) "" else "\nOutras paradas perto: " + alt.joinToString(" · "))
     }
 
     private fun ajuda(): Hybrid.Reply {
@@ -198,7 +355,9 @@ object BrainCommands {
             • /models online <nome> — troca o modelo online
             • /models local <nome> — troca o modelo local
             • /arquivos — pasta autorizada (SAF) · /arquivos listar [pasta] · /arquivos ler <arquivo>
-            • /onibus <rua, ponto ou referência> — próximos ônibus do SIU Teresina na parada · /onibus alertas lista as favoritas
+            • Ônibus Teresina, sem comando: pergunte "qual ônibus tá perto de mim?", "ônibus 202 tá onde?",
+              "qual ônibus vai para o INSS?", "próximos na parada da Fripisa" ou
+              "me avisa quando o 202 estiver perto da parada do Fripisa"
 
             Agora quem responde: $mode.
             Dica: os botões IA local / Online / Auto acima do campo de mensagem trocam de cérebro num toque, levando o contexto da conversa.

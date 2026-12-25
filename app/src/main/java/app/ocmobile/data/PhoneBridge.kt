@@ -488,6 +488,18 @@ object PhoneBridge {
         ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    /** Current GPS for the natural bus answers, with a clear pt-BR error. */
+    internal suspend fun busLocation(): Location {
+        if (!hasLocationPermission()) error(
+            "Preciso da sua localização para ver os ônibus perto de você. Permita em Configurações → Ferramentas do telefone → Localização e pergunte de novo."
+        )
+        return currentLocation() ?: error("Não consegui pegar sua localização agora. Veja se o GPS/localização do celular está ligado e tente de novo.")
+    }
+
+    /** GPS when already permitted (only to bias a named-stop search); never blocks it. */
+    internal suspend fun busLocationOrNull(): Location? =
+        if (!hasLocationPermission()) null else runCatching { currentLocation() }.getOrNull()
+
     private suspend fun requireLocation(): Location {
         if (!hasLocationPermission()) error("Location permission is not granted. Ask the user to open the app, go to Settings → Phone tools → Location and allow it, then try again.")
         return currentLocation() ?: error("Could not get the phone's location. Make sure location (GPS) is on and try again.")

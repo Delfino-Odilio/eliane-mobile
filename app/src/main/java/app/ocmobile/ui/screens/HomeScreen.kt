@@ -282,7 +282,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             // A code chat shows its folder and branch here, as in the chat; a tap picks another folder.
             if (code && Graph.prefs.composerChips) Box(Modifier.padding(bottom = 6.dp)) { ComposerChips(Graph.prefs.currentDir, git = !Graph.devices.isRemote) { picker = true } }
             // brain toggle lives as the small button in the top bar (BrainTopButton), not a big bar here
-            if (!code && !ghost) Txt("Dica: botão de cérebro no topo troca local/online · /ajuda comandos · /models modelo", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
+            if (!code && !ghost) Txt("Dica: pergunte “qual ônibus tá perto de mim?” · botão de cérebro troca local/online · /ajuda", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
             ComposerHost(
                 state = state, nav = nav, busy = sending, dashed = ghost,
                 placeholder = if (code) "Describe a task" else if (Oc.look.id.kimiLike) "Ask anything" else "Chat with OpenCode…",
