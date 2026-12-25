@@ -3,6 +3,7 @@ package app.ocmobile.data
 import app.ocmobile.Graph
 import app.ocmobile.runtime.RuntimeState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -464,7 +465,7 @@ object BrainCommands {
         val anchor = user ?: stop
         // Vehicles + route in parallel with a ceiling: map extras never hold the table.
         val (vehicles, route) = kotlinx.coroutines.coroutineScope {
-            val vehiclesJob = kotlinx.coroutines.async {
+            val vehiclesJob = async {
                 prefetchedVehicles.ifEmpty {
                     if (anchor == null) emptyList() else runCatching {
                         kotlinx.coroutines.withTimeoutOrNull(3_500) {
@@ -476,7 +477,7 @@ object BrainCommands {
                     }.getOrDefault(emptyList())
                 }
             }
-            val routeJob = kotlinx.coroutines.async {
+            val routeJob = async {
                 runCatching {
                     kotlinx.coroutines.withTimeoutOrNull(3_500) {
                         inputs.firstNotNullOfOrNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } }

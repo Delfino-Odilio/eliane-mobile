@@ -5,6 +5,7 @@ import app.ocmobile.api.arr
 import app.ocmobile.api.obj
 import app.ocmobile.api.str
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -179,7 +180,7 @@ object Places {
         // Attempts in parallel, best guess wins ties: serial geocoding was a
         // fixed tax on every destination, whatever the bairro/rua.
         val results = kotlinx.coroutines.coroutineScope {
-            attempts.map { a -> kotlinx.coroutines.async(kotlinx.coroutines.Dispatchers.IO) {
+            attempts.map { a -> async(Dispatchers.IO) {
                 runCatching { nominatimSearch(a, biasLat, biasLng) }.getOrNull()
             } }.map { it.await() }
         }
