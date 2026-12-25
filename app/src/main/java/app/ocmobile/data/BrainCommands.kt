@@ -30,6 +30,7 @@ object BrainCommands {
 
     /** updatedAt of the newest bus card: only that one auto-refreshes on screen. */
     @Volatile var lastBusCardAt: Long = 0L
+    @Volatile var focusBusLine: String = ""
         private set
 
     /** Re-asks the SIU for [refreshText] and returns the fresh card, or null. */
@@ -444,6 +445,8 @@ object BrainCommands {
         val stopCode: Long = 0L,
         val destinationFallback: String? = null,
         val extraNote: String? = null,
+        val stopLat: Double = 0.0,
+        val stopLng: Double = 0.0,
     )
 
     /**
@@ -487,14 +490,15 @@ object BrainCommands {
             }
             vehiclesJob.await() to routeJob.await()
         }
+        val unusedVehicles = vehicles.toMutableList()
         val rows = inputs.map { input ->
             val a = input.a
-            val vehicle = vehicles.firstOrNull {
+            val vehicle = (unusedVehicles.firstOrNull {
                 it.vehicle.isNotBlank() && it.vehicle == a.optString("vehicle")
-            } ?: vehicles.firstOrNull {
+            } ?: unusedVehicles.firstOrNull {
                 it.line.isNotBlank() && it.line.trimStart('0') == a.optString("line").trimStart('0') &&
                     (a.optLong("itinerary") == 0L || it.itinerary == 0L || it.itinerary == a.optLong("itinerary"))
-            }
+            }).also { if (it != null) unusedVehicles.remove(it) }
             val location = when {
                 a.optBoolean("real_time") && a.has("minutes") && a.optInt("minutes") <= 0 -> "No ponto"
                 vehicle != null && user != null -> "A ${fmtDist(vehicle.distanceM)} de você"
@@ -520,6 +524,12 @@ object BrainCommands {
                 notes = notes,
                 stopCode = input.stopCode,
                 stopName = input.stopName.orEmpty(),
+                direction = a.optString("direction"),
+                vehicleId = vehicle?.vehicle ?: a.optString("vehicle"),
+                vehicleLat = vehicle?.lat ?: 0.0,
+                vehicleLng = vehicle?.lng ?: 0.0,
+                stopLat = input.stopLat.takeIf { it != 0.0 } ?: a.optDouble("stop_lat"),
+                stopLng = input.stopLng.takeIf { it != 0.0 } ?: a.optDouble("stop_lng"),
             )
         }
         // Pre-calculate routes seen here: next destination question is cache-fast.
@@ -544,7 +554,7 @@ object BrainCommands {
     }
 
     private suspend fun busNearbyText(lat: Double, lng: Double, line: String?): BusResult {
-        val root = JSONObject(SiuBus.nearbyJson(lat, lng, limit = 4, radiusM = null, withArrivals = true, lineFilter = line))
+        val root = JSONObject(SiuBus.nearbyJson(lat, lng, limit = 6, radiusM = null, withArrivals = true, lineFilter = line))
         val stops = arrivalsOf(root.optJSONArray("stops"))
         val user = BusCard.Point(lat, lng, "Você está aqui")
         if (stops.isEmpty()) return BusResult(
@@ -552,15 +562,21 @@ object BrainCommands {
             buildCard("Sua localização", user, null, null, emptyList(), root.optString("queried_at"),
                 "Nenhuma parada perto de você no SIU agora."),
         )
-        data class Row(val a: JSONObject, val stop: String, val dist: Int, val code: Long)
+        data class Row(val a: JSONObject, val stop: String, val dist: Int, val code: Long,
+                       val lat: Double, val lng: Double)
+        // Complete list both ways: centro-bound first, then bairro-bound, each by
+        // minutes. Card table scrolls; spoken/text answer stays the top few.
         val rows = stops.flatMap { st ->
             arrivalsOf(st.optJSONArray("arrivals")).map {
-                Row(it, st.optString("name"), st.optInt("distance_m"), st.optLong("code"))
+                Row(it, st.optString("name"), st.optInt("distance_m"), st.optLong("code"),
+                    st.optDouble("lat"), st.optDouble("lng"))
             }
-        }.distinctBy { "${it.a.optString("line")}|${it.stop}|${it.a.optString("forecast")}" }
-            .sortedWith(compareBy({ if (it.a.optBoolean("real_time")) 0 else 1 },
+        }.distinctBy { "${it.a.optString("line")}|${it.stop}|${it.a.optString("direction")}|${it.a.optString("forecast")}|${it.a.optString("vehicle")}" }
+            .sortedWith(compareBy(
+                { if (it.a.optString("direction") == "indo para o centro") 0 else 1 },
+                { if (it.a.optBoolean("real_time")) 0 else 1 },
                 { if (it.a.has("minutes")) it.a.optInt("minutes") else Int.MAX_VALUE }, { it.dist }))
-            .take(8)
+            .take(24)
         val nearest = stops.first()
         val stopPoint = if (nearest.has("lat") && nearest.has("lng"))
             BusCard.Point(nearest.optDouble("lat"), nearest.optDouble("lng"), nearest.optString("name")) else null
@@ -571,7 +587,7 @@ object BrainCommands {
         val card = buildCard(
             locationLabel = "Parada mais perto: ${nearest.optString("name")} (${fmtDist(nearest.optInt("distance_m"))})",
             user = user, stop = stopPoint, destination = null,
-            inputs = rows.map { CardInput(it.a, it.stop, it.dist, it.code) },
+            inputs = rows.map { CardInput(it.a, it.stop, it.dist, it.code, stopLat = it.lat, stopLng = it.lng) },
             queriedAt = root.optString("queried_at"),
             emptyNote = if (rows.isEmpty()) "Nenhuma previsão de ônibus agora no SIU." else "",
         )
@@ -580,7 +596,8 @@ object BrainCommands {
                 "Nenhuma previsão de ônibus agora no SIU.", card,
         )
         return BusResult(
-            "Ônibus perto de você agora:\n" + rows.joinToString("\n") { arrivalLine(it.a, it.stop, it.dist) },
+            "Ônibus perto de você agora (indo ao centro e voltando ao bairro; toque numa linha da tabela para ver onde está):\n" +
+                rows.take(8).joinToString("\n") { arrivalLine(it.a, it.stop, it.dist) },
             card,
         )
     }
@@ -589,7 +606,7 @@ object BrainCommands {
         val root = JSONObject(SiuBus.lineNearbyJson(line, lat, lng, limit = 12))
         val rows = arrivalsOf(root.optJSONArray("arrivals"))
             .distinctBy { "${it.optString("stop_name")}|${it.optString("direction")}|${it.optString("forecast")}" }
-            .take(6)
+            .take(12)
         val user = BusCard.Point(lat, lng, "Você está aqui")
         val first = rows.firstOrNull()
         val stopPoint = if (first != null && first.has("stop_lat") && first.has("stop_lng"))
@@ -632,7 +649,7 @@ object BrainCommands {
         val dest = root.optJSONObject("destination")
         val destName = dest?.optString("name")?.takeIf { it.isNotBlank() } ?: destination
         val destAddr = dest?.optString("address")?.takeIf { it.isNotBlank() }
-        val options = arrivalsOf(root.optJSONArray("options")).take(6)
+        val options = arrivalsOf(root.optJSONArray("options")).take(12)
         val user = BusCard.Point(lat, lng, "Você está aqui")
         val destPoint = if (dest != null && dest.has("lat") && dest.has("lng"))
             BusCard.Point(dest.optDouble("lat"), dest.optDouble("lng"), destName) else null
@@ -693,7 +710,7 @@ object BrainCommands {
             st.optLong("code"), st.optString("name"), st.optDouble("lat"), st.optDouble("lng"),
             if (st.has("distance_m")) st.optDouble("distance_m") else 0.0,
         )
-        val shown = arrivals.take(8)
+        val shown = arrivals.take(16)
         val card = buildCard(
             locationLabel = "Parada ${st.optString("name")} (${st.optLong("code")})$dist",
             user = user, stop = stopPoint, destination = null,

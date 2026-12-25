@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +59,7 @@ import app.ocmobile.data.BrainCommands
 import app.ocmobile.data.BusPermissions
 import app.ocmobile.ui.theme.Ic
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -94,28 +97,37 @@ fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
     var refreshing by remember { mutableStateOf(false) }
     var mapScale by remember { mutableFloatStateOf(1f) }
     var mapPan by remember { mutableStateOf(Offset.Zero) }
+    var selected by remember(initial.updatedAt) { mutableStateOf<BusCard.Row?>(null) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     suspend fun refreshNow() {
         if (refreshing || data.refreshText.isBlank()) return
         refreshing = true
         try {
             BrainCommands.refreshBusCard(data.refreshText)?.let { fresh ->
-                if (fresh.updatedAt >= data.updatedAt) data = fresh
+                if (fresh.updatedAt >= data.updatedAt) {
+                    data = fresh
+                    selected?.let { old ->
+                        selected = fresh.rows.firstOrNull {
+                            it.line == old.line && it.vehicleId.isNotBlank() && it.vehicleId == old.vehicleId
+                        } ?: fresh.rows.firstOrNull { it.line == old.line && it.stopCode == old.stopCode }
+                    }
+                }
             }
         } finally { refreshing = false }
     }
     LaunchedEffect(initial.updatedAt) {
         if (initial.refreshText.isBlank()) return@LaunchedEffect
         while (true) {
-            kotlinx.coroutines.delay(20_000)
+            kotlinx.coroutines.delay(30_000)
             val newest = BrainCommands.lastBusCardAt == 0L || data.updatedAt >= BrainCommands.lastBusCardAt
             val freshEnough = System.currentTimeMillis() - initial.updatedAt < 15 * 60_000
-            if (newest && freshEnough &&
+            // Never compete with a chat/voice turn in flight: SIU refresh waits.
+            if (newest && freshEnough && Graph.chats.statuses.value.isEmpty() &&
                 lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
             ) refreshNow()
         }
     }
-    val first = data.rows.firstOrNull()
+    val first = selected ?: data.rows.firstOrNull()
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Navy)
             .border(1.dp, PanelLine, RoundedCornerShape(18.dp)).padding(12.dp),
@@ -219,7 +231,7 @@ fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
                     }
                 },
         ) {
-            BusMap(data, mapScale, mapPan, Modifier.fillMaxSize())
+            BusMap(data, mapScale, mapPan, Modifier.fillMaxSize(), selected)
             if (first != null) {
                 Row(
                     Modifier.align(Alignment.TopStart).padding(10.dp)
@@ -233,8 +245,11 @@ fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
                         Txt("Ônibus ${first.line}", size = 15.sp, color = Color(0xFF0B2A52),
                             weight = FontWeight.Bold, raw = true)
                         Txt(first.location, size = 12.sp, color = Color(0xFF33506E), raw = true)
-                        Txt(first.notes.substringBefore(" · "), size = 12.sp,
-                            color = Color(0xFF33506E), raw = true)
+                        Txt(
+                            listOf(first.direction, first.notes.substringBefore(" · "))
+                                .filter { it.isNotBlank() }.distinct().joinToString(" · "),
+                            size = 12.sp, color = Color(0xFF33506E), raw = true,
+                        )
                     }
                 }
             }
@@ -277,7 +292,42 @@ fun BusCardView(initial: BusCard.Data, modifier: Modifier = Modifier) {
             }
         }
         // Table (scrolls sideways on a phone, like the reference design)
-        BusTable(data)
+        Txt("Toque num ônibus da lista para ver onde ele está no mapa · role para baixo para ver todos (centro e bairro)",
+            size = 11.sp, color = SoftText, raw = true)
+        BusTable(data, selected) { row ->
+            selected = row; mapScale = 1.6f; mapPan = Offset.Zero
+        }
+        selected?.let { r ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Panel)
+                    .border(1.dp, Accent, RoundedCornerShape(12.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Txt("Ônibus ${r.line} · ${r.destination}", size = 15.sp, color = Color.White,
+                    weight = FontWeight.Bold, raw = true)
+                Txt(
+                    listOf(
+                        r.direction.takeIf { it.isNotBlank() },
+                        r.status.takeIf { it != "—" },
+                        r.location.takeIf { it != "—" },
+                    ).filterNotNull().joinToString(" · ").ifBlank { "Sem posição ao vivo no SIU agora" },
+                    size = 13.sp, color = SoftText, raw = true,
+                )
+                Txt(
+                    when {
+                        r.vehicleLat != 0.0 ->
+                            "Posição atual do veículo no mapa" +
+                                if (r.vehicleId.isNotBlank()) " · veículo ${r.vehicleId}" else ""
+                        r.stopLat != 0.0 ->
+                            "SIU sem posição do veículo agora; mapa focado na parada ${r.stopName}"
+                        else -> "SIU sem coordenadas deste ônibus agora; previsão: ${r.notes}"
+                    },
+                    size = 12.sp, color = SoftText, raw = true,
+                )
+                Txt("Parada: ${r.stopName.ifBlank { "—" }} · ${r.notes}",
+                    size = 12.sp, color = SoftText, raw = true)
+            }
+        }
 
         // Footer
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -353,7 +403,7 @@ private fun BusGlyph(modifier: Modifier, color: Color) {
 }
 
 @Composable
-private fun BusTable(data: BusCard.Data) {
+private fun BusTable(data: BusCard.Data, selected: BusCard.Row?, onSelect: (BusCard.Row) -> Unit) {
     val widths = listOf(58.dp, 132.dp, 104.dp, 92.dp, 104.dp, 138.dp, 210.dp)
     val headers = listOf(
         "Linha", "Destino", "Horário Previsto", "Horário Real",
@@ -371,6 +421,7 @@ private fun BusTable(data: BusCard.Data) {
                 }
             }
         }
+        Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
         if (data.rows.isEmpty()) {
             Box(Modifier.width(widths.sumOf { it.value.toDouble() }.dp).padding(14.dp)) {
                 Txt(
@@ -381,9 +432,14 @@ private fun BusTable(data: BusCard.Data) {
         }
         data.rows.forEachIndexed { index, r ->
             val cells = listOf(r.line, r.destination, r.scheduled, r.real, r.status, r.location, r.notes)
+            val isSel = selected != null && r.line == selected.line &&
+                r.vehicleId == selected.vehicleId && r.stopCode == selected.stopCode &&
+                r.scheduled == selected.scheduled
             Row(
-                Modifier.background(if (index == 0) Color(0xFF0A3A75) else Color.Transparent)
-                    .border(0.5.dp, PanelLine.copy(alpha = 0.45f)),
+                Modifier.background(
+                    if (isSel) Color(0xFF0B5ED7) else if (index == 0) Color(0xFF0A3A75)
+                    else Color.Transparent,
+                ).border(0.5.dp, PanelLine.copy(alpha = 0.45f)).clickable { onSelect(r) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 cells.forEachIndexed { i, cell ->
@@ -415,6 +471,7 @@ private fun BusTable(data: BusCard.Data) {
                 }
             }
         }
+        }
     }
 }
 
@@ -431,7 +488,15 @@ private fun worldY(lat: Double, zoom: Int): Double {
     return (1.0 - ln(tan(rad) + 1.0 / cos(rad)) / PI) / 2.0 * 256.0 * 2.0.pow(zoom)
 }
 
-private suspend fun fetchTile(key: TileKey): ImageBitmap? = withContext(Dispatchers.IO) {
+private val tileCache = java.util.Collections.synchronizedMap(
+    object : LinkedHashMap<TileKey, ImageBitmap>(128, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<TileKey, ImageBitmap>) = size > 96
+    },
+)
+
+private suspend fun fetchTile(key: TileKey): ImageBitmap? {
+    tileCache[key]?.let { return it }
+    val bmp = withContext(Dispatchers.IO) {
     runCatching {
         val conn = URL("https://tile.openstreetmap.org/${key.z}/${key.x}/${key.y}.png")
             .openConnection() as HttpURLConnection
@@ -442,13 +507,26 @@ private suspend fun fetchTile(key: TileKey): ImageBitmap? = withContext(Dispatch
             BitmapFactory.decodeStream(input)?.asImageBitmap()
         }
     }.getOrNull()
+    }
+    if (bmp != null) tileCache[key] = bmp
+    return bmp
 }
 
 @Composable
-private fun BusMap(data: BusCard.Data, userScale: Float, pan: Offset, modifier: Modifier = Modifier) {
-    val points = remember(data) {
-        listOfNotNull(data.user, data.stop, data.destination) + data.vehicles +
-            data.route.filterIndexed { i, _ -> i % 6 == 0 }
+private fun BusMap(data: BusCard.Data, userScale: Float, pan: Offset, modifier: Modifier = Modifier, selected: BusCard.Row? = null) {
+    val focus = remember(selected) {
+        selected?.let {
+            when {
+                it.vehicleLat != 0.0 -> BusCard.Point(it.vehicleLat, it.vehicleLng, "Ônibus ${it.line}")
+                it.stopLat != 0.0 -> BusCard.Point(it.stopLat, it.stopLng, it.stopName)
+                else -> null
+            }
+        }
+    }
+    val points = remember(data, focus) {
+        if (focus != null) listOfNotNull(focus, data.user) else
+            listOfNotNull(data.user, data.stop, data.destination) + data.vehicles +
+                data.route.filterIndexed { i, _ -> i % 6 == 0 }
     }
     val center = remember(points) {
         if (points.isEmpty()) BusCard.Point(-5.0907, -42.8105, "Centro de Teresina")
@@ -484,8 +562,13 @@ private fun BusMap(data: BusCard.Data, userScale: Float, pan: Offset, modifier: 
                 if (x in 0 until maxTile && y in 0 until maxTile) TileKey(zoom, x, y) else null
             }
         }
-        val loaded = mutableMapOf<TileKey, ImageBitmap>()
-        for (key in keys) fetchTile(key)?.let { loaded[key] = it; tiles = loaded.toMap() }
+        // Parallel + cached: sequential 25-tile reload on every SIU refresh was
+        // competing with chat streaming for network/CPU on the phone.
+        val loaded = kotlinx.coroutines.coroutineScope {
+            keys.map { key -> async { key to fetchTile(key) } }
+                .mapNotNull { val (k, v) = it.await(); v?.let { k to it } }.toMap()
+        }
+        tiles = loaded
     }
     val measurer = rememberTextMeasurer()
     Canvas(modifier.background(Color(0xFFDCE8DD))) {
@@ -567,6 +650,11 @@ private fun BusMap(data: BusCard.Data, userScale: Float, pan: Offset, modifier: 
             )
             drawCircle(Color.White, 4f, Offset(o.x - 8f, o.y + 11f))
             drawCircle(Color.White, 4f, Offset(o.x + 8f, o.y + 11f))
+        }
+        focus?.let { fp ->
+            val o = project(fp)
+            drawCircle(Color(0xFFFFC400), 34f, o, style = Stroke(width = 6f))
+            drawCircle(Color.White, 40f, o, style = Stroke(width = 2f))
         }
         data.user?.let { u ->
             val o = project(u)

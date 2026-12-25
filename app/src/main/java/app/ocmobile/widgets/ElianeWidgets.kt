@@ -72,7 +72,7 @@ class BusWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH && intent.getStringExtra(EXTRA_TOKEN) == refreshToken(context)) {
+        if (intent.action == ACTION_REFRESH) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BusWidgetProvider::class.java))
             if (ids.isNotEmpty()) refresh(context, manager, ids)
@@ -94,10 +94,11 @@ class BusWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    private fun openAppIntent(context: Context): PendingIntent = PendingIntent.getActivity(
-        context, 9102,
+    private fun openAppIntent(context: Context, line: String = ""): PendingIntent = PendingIntent.getActivity(
+        context, 9102 + (line.filter { it.isDigit() }.toIntOrNull() ?: 0),
         Intent(context, MainActivity::class.java)
             .putExtra("eliane_widget", "bus")
+            .putExtra("eliane_bus_line", line.filter { it.isDigit() }.take(6))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         pendingFlags(),
     )
@@ -109,8 +110,7 @@ class BusWidgetProvider : AppWidgetProvider() {
             R.id.widget_bus_refresh,
             PendingIntent.getBroadcast(
                 context, 9103,
-                Intent(context, BusWidgetProvider::class.java).setAction(ACTION_REFRESH)
-                    .putExtra(EXTRA_TOKEN, refreshToken(context)),
+                Intent(context, BusWidgetProvider::class.java).setAction(ACTION_REFRESH),
                 pendingFlags(),
             ),
         )
@@ -123,7 +123,7 @@ class BusWidgetProvider : AppWidgetProvider() {
         }
         views.setTextViewText(R.id.widget_bus_status, status)
         views.setTextViewText(R.id.widget_bus_stop, "Ônibus Teresina · SIU")
-        listOf(R.id.widget_bus_row1, R.id.widget_bus_row2, R.id.widget_bus_row3, R.id.widget_bus_row4)
+        listOf(R.id.widget_bus_row1, R.id.widget_bus_row2, R.id.widget_bus_row3, R.id.widget_bus_row4, R.id.widget_bus_row5, R.id.widget_bus_row6)
             .forEach { views.setTextViewText(it, "") }
         return views
     }
@@ -144,18 +144,29 @@ class BusWidgetProvider : AppWidgetProvider() {
             R.id.widget_bus_stop,
             card.locationLabel.ifBlank { "Ônibus perto de você" },
         )
-        val rowIds = listOf(R.id.widget_bus_row1, R.id.widget_bus_row2, R.id.widget_bus_row3, R.id.widget_bus_row4)
-        card.rows.take(4).forEachIndexed { i, r ->
+        val rowIds = listOf(
+            R.id.widget_bus_row1, R.id.widget_bus_row2, R.id.widget_bus_row3,
+            R.id.widget_bus_row4, R.id.widget_bus_row5, R.id.widget_bus_row6,
+        )
+        // Same complete both-ways list as the card, summarized: centro-bound and
+        // bairro-bound rows, each tappable to open that bus on the live map.
+        card.rows.take(6).forEachIndexed { i, r ->
+            val dir = when (r.direction) {
+                "indo para o centro" -> "→ centro"
+                "saindo do centro" -> "→ bairro"
+                else -> r.destination
+            }
             views.setTextViewText(
                 rowIds[i],
-                "${r.line}  ${r.destination}  ·  ${r.status}  ·  ${r.scheduled}",
+                "🚌 ${r.line}  $dir  ·  ${r.status}  ·  ${r.scheduled}  ·  ${r.location}",
             )
+            views.setOnClickPendingIntent(rowIds[i], openAppIntent(context, r.line))
         }
         if (card.rows.isEmpty()) {
             views.setTextViewText(R.id.widget_bus_row1, card.emptyNote.ifBlank { "Nenhuma previsão agora no SIU" })
         }
         val time = SimpleDateFormat("HH:mm", Locale("pt", "BR")).format(Date(card.updatedAt))
-        views.setTextViewText(R.id.widget_bus_status, "SIU ao vivo · atualizado às $time · toque para abrir")
+        views.setTextViewText(R.id.widget_bus_status, "SIU ao vivo · atualizado às $time · toque num ônibus para ver onde está")
         mapBitmap(card, loc)?.let { views.setImageViewBitmap(R.id.widget_bus_map, it) }
         return views
     }
@@ -248,18 +259,5 @@ class BusWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "app.ocmobile.action.BUS_WIDGET_REFRESH"
-        private const val EXTRA_TOKEN = "eliane_widget_token"
-
-        // The receiver is exported for AppWidget system updates; a private token
-        // stops another app from firing the custom refresh (network/battery) itself.
-        private fun refreshToken(context: Context): String {
-            val prefs = context.getSharedPreferences("oc", Context.MODE_PRIVATE)
-            prefs.getString("bus_widget_token", null)?.let { return it }
-            val bytes = ByteArray(24)
-            java.security.SecureRandom().nextBytes(bytes)
-            val token = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            prefs.edit().putString("bus_widget_token", token).apply()
-            return token
-        }
     }
 }

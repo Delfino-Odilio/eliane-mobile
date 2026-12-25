@@ -49,8 +49,8 @@ object OpenRouter {
      */
     fun trimHistory(
         history: List<Pair<String, String>>,
-        maxChars: Int = 6_000,
-        maxMessages: Int = 16,
+        maxChars: Int = 4_000,
+        maxMessages: Int = 12,
     ): List<Pair<String, String>> {
         if (history.isEmpty()) return history
         val kept = ArrayDeque<Pair<String, String>>()

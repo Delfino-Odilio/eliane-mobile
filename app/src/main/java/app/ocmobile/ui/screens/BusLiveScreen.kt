@@ -45,13 +45,8 @@ fun BusLiveScreen(nav: Nav) {
     var text by remember { mutableStateOf("") }
     var card by remember { mutableStateOf<BusCard.Data?>(null) }
 
-    // Real-time screen: re-query every 20s while open (card refreshes itself too).
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(20_000)
-            rev++
-        }
-    }
+    // Card auto-refreshes itself; a second screen timer doubled SIU traffic and
+    // competed with chat/voice, so it is gone. Manual Atualizar bumps rev.
     LaunchedEffect(rev) {
         loading = true
         val problem = BusPermissions.ensureLocation()
@@ -59,7 +54,10 @@ fun BusLiveScreen(nav: Nav) {
             text = problem
             card = null
         } else {
-            val reply = runCatching { BrainCommands.handle("qual ônibus tá perto de mim?") }.getOrNull()
+            val focus = BrainCommands.focusBusLine.also { BrainCommands.focusBusLine = "" }
+            val reply = runCatching {
+                BrainCommands.handle(if (focus.isBlank()) "qual ônibus tá perto de mim?" else "ônibus $focus tá onde?")
+            }.getOrNull()
             val parsed = reply?.let { BusCard.parse(it.text) }
             text = parsed?.text ?: "Não consegui falar com o SIU agora. Toque em Atualizar para tentar de novo."
             card = parsed?.card

@@ -30,6 +30,12 @@ object BusCard {
         val notes: String,
         val stopCode: Long = 0L,
         val stopName: String = "",
+        val direction: String = "",
+        val vehicleId: String = "",
+        val vehicleLat: Double = 0.0,
+        val vehicleLng: Double = 0.0,
+        val stopLat: Double = 0.0,
+        val stopLng: Double = 0.0,
     )
 
     data class Data(
@@ -121,7 +127,10 @@ object BusCard {
                         .put("scheduled", r.scheduled).put("real", r.real)
                         .put("status", r.status).put("location", r.location)
                         .put("notes", r.notes).put("stopCode", r.stopCode)
-                        .put("stopName", r.stopName),
+                        .put("stopName", r.stopName).put("direction", r.direction)
+                        .put("vehicleId", r.vehicleId)
+                        .put("vehicleLat", r.vehicleLat).put("vehicleLng", r.vehicleLng)
+                        .put("stopLat", r.stopLat).put("stopLng", r.stopLng),
                 )
             }
         })
@@ -143,6 +152,12 @@ object BusCard {
                 notes = r.optString("notes").ifBlank { "—" },
                 stopCode = r.optLong("stopCode"),
                 stopName = r.optString("stopName"),
+                direction = r.optString("direction"),
+                vehicleId = r.optString("vehicleId"),
+                vehicleLat = r.optDouble("vehicleLat"),
+                vehicleLng = r.optDouble("vehicleLng"),
+                stopLat = r.optDouble("stopLat"),
+                stopLng = r.optDouble("stopLng"),
             )
         }
         return Data(

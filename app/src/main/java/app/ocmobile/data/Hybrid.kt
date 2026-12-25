@@ -67,7 +67,7 @@ object Hybrid {
     }
 
     /** (role, content) pairs from a chat's visible messages, oldest first. */
-    fun historyOf(chat: Chat): List<Pair<String, String>> = chat.messages.mapNotNull { m ->
+    fun historyOf(chat: Chat): List<Pair<String, String>> = chat.messages.takeLast(24).mapNotNull { m ->
         val text = BusCard.strip(
             m.parts.filter { it.type == "text" && it.raw.str("synthetic") != "true" }
                 .joinToString("\n\n") { it.text }.trim(),
@@ -319,7 +319,7 @@ object Hybrid {
         val beforeCount = chat.messages.size
         // context sync: turns the local session never saw (answered by the online brain)
         // travel as a hidden part, so switching brains keeps the whole conversation
-        val serverTexts = chat.messages.filter { !it.id.startsWith("zzzz-") }
+        val serverTexts = chat.messages.takeLast(40).filter { !it.id.startsWith("zzzz-") }
             .flatMap { m -> m.parts.filter { it.type == "text" }.map { BusCard.strip(it.text).trim() } }.toHashSet()
         // Compact + stripped: a bus-card payload or a giant answer in this hidden
         // part is what broke the server insert (Drizzle part) after bus replies.
@@ -344,7 +344,7 @@ object Hybrid {
         var wasBusy = Graph.chats.statuses.value[id] != null
         val deadline = System.currentTimeMillis() + 15 * 60_000
         while (System.currentTimeMillis() < deadline) {
-            val fresh = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
+            val fresh = chat.messages.drop(beforeCount).filter { !it.info.isUser }
             if (!visible && fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }) {
                 visible = true; onVisible()
             }
@@ -377,7 +377,7 @@ object Hybrid {
         }
         // last chunk may have landed during the settle delay above; the spoken answer
         // is every fresh message, not only the last one
-        val finalText = chat.messages.filter { it.id !in beforeIds && !it.info.isUser }
+        val finalText = chat.messages.drop(beforeCount).filter { !it.info.isUser }
             .flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text }
         val answer = finalText.trim().ifBlank {
             reply?.parts?.filter { it.type == "text" }?.joinToString("\n\n") { it.text }?.trim().orEmpty()

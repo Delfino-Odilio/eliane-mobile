@@ -53,13 +53,17 @@
         android:contentDescription="Mapa dos ônibus perto de você"
         android:scaleType="centerCrop" />
     <TextView android:id="@+id/widget_bus_row1" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13sp" />
+        android:ellipsize="end" android:maxLines="1" android:paddingVertical="3dp" android:textColor="#FFFFFF" android:textSize="13sp" />
     <TextView android:id="@+id/widget_bus_row2" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13sp" />
+        android:ellipsize="end" android:maxLines="1" android:paddingVertical="3dp" android:textColor="#FFFFFF" android:textSize="13sp" />
     <TextView android:id="@+id/widget_bus_row3" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13sp" />
+        android:ellipsize="end" android:maxLines="1" android:paddingVertical="3dp" android:textColor="#FFFFFF" android:textSize="13sp" />
     <TextView android:id="@+id/widget_bus_row4" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:ellipsize="end" android:maxLines="1" android:textColor="#FFFFFF" android:textSize="13sp" />
+        android:ellipsize="end" android:maxLines="1" android:paddingVertical="3dp" android:textColor="#FFFFFF" android:textSize="13sp" />
+    <TextView android:id="@+id/widget_bus_row5" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:ellipsize="end" android:maxLines="1" android:paddingVertical="3dp" android:textColor="#FFFFFF" android:textSize="13sp" />
+    <TextView android:id="@+id/widget_bus_row6" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:ellipsize="end" android:maxLines="1" android:paddingVertical="3dp" android:textColor="#FFFFFF" android:textSize="13sp" />
     <TextView
         android:id="@+id/widget_bus_status"
         android:layout_width="match_parent"
