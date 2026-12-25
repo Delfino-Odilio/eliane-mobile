@@ -2,11 +2,16 @@ package app.ocmobile.ui.screens
 
 import app.ocmobile.ui.theme.screenBackdrop
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -20,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -27,10 +33,14 @@ import androidx.compose.ui.unit.sp
 import app.ocmobile.Graph
 import app.ocmobile.api.obj
 import app.ocmobile.api.str
+import app.ocmobile.data.BusAlerts
+import app.ocmobile.data.I18n
 import app.ocmobile.data.PhoneBridge
 import app.ocmobile.ui.Nav
 import app.ocmobile.ui.components.IconBtn
+import app.ocmobile.ui.components.OcDialog
 import app.ocmobile.ui.components.OcSwitch
+import app.ocmobile.ui.components.OcTextField
 import app.ocmobile.ui.components.SectionLabel
 import app.ocmobile.ui.components.SettingsGroup
 import app.ocmobile.ui.components.SettingsRow
@@ -49,10 +59,21 @@ fun PhoneToolsScreen(nav: Nav) {
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
     var rev by remember { mutableIntStateOf(0) }
+    var showKey by remember { mutableStateOf(false) }
     LaunchedEffect(prefs.phoneTools, rev) {
         status = runCatching { Graph.api.mcpStatus().obj(PhoneBridge.NAME)?.str("status") }.getOrNull()
     }
     val off = prefs.phoneToolsOff.split(',').filter { it.isNotBlank() }.toSet()
+    var locGranted by remember {
+        mutableStateOf(
+            ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val askLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        locGranted = ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
 
     Column(Modifier.fillMaxSize().screenBackdrop("PhoneToolsScreen1")) {
         TopBar("Phone tools", left = { IconBtn(Ic.Back, { nav.pop() }) })
@@ -75,6 +96,72 @@ fun PhoneToolsScreen(nav: Nav) {
                 )
             }
             if (prefs.phoneTools) {
+                SettingsGroup {
+                    SettingsRow(
+                        "Location", icon = Ic.Pin,
+                        subtitle = if (locGranted) "Allowed: nearby buses and phone location" else "Not allowed: tap to allow",
+                        onClick = {
+                            if (locGranted) ctx.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            ) else askLocation.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        },
+                    )
+                }
+                SettingsGroup {
+                    SettingsRow(
+                        "Google Maps API key", icon = Ic.Key,
+                        subtitle = if (prefs.googleMapsKey.isBlank()) "Optional: not set, using free OpenStreetMap search" else "Set: Google Maps helps find addresses and places",
+                        onClick = { showKey = true },
+                    )
+                }
+                if (showKey) {
+                    var draft by remember { mutableStateOf(prefs.googleMapsKey) }
+                    OcDialog("Google Maps API key", { showKey = false }, "Save", {
+                        prefs.googleMapsKey = draft.trim(); showKey = false
+                    }) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Txt(
+                                "Optional. Google Maps Geocoding and Places make address and landmark searches more accurate in Teresina. Without a key, the app uses OpenStreetMap's free search. Create a key in Google Cloud Console with Geocoding API and Places API (New) enabled.",
+                                size = 14.sp, color = c.textDim, lineHeight = 20.sp,
+                            )
+                            OcTextField(draft, { draft = it }, placeholder = "Paste your Google Maps API key", mono = true)
+                        }
+                    }
+                }
+                SectionLabel("Favourite stops and alerts")
+                val alerts = remember(prefs.busAlertsJson) { BusAlerts.list() }
+                if (alerts.isEmpty()) {
+                    SettingsGroup {
+                        SettingsRow(
+                            "No favourite stops yet", icon = Ic.Bell,
+                            subtitle = "Ask the assistant: “notify me when bus 202 is near the Fripisa stop”",
+                        )
+                    }
+                } else {
+                    SettingsGroup {
+                        alerts.forEach { alert ->
+                            SettingsRow(
+                                title = alert.stopName.ifBlank { I18n.t("Stop ${alert.stopCode}") },
+                                subtitle = listOf(
+                                    if (alert.line.isBlank()) I18n.t("Any line") else I18n.t("Line") + " " + alert.line,
+                                    I18n.t("Alerts at ${alert.thresholdMin} min or less"),
+                                    I18n.t("Stop ${alert.stopCode}"),
+                                ).joinToString(" · "),
+                                icon = Ic.Bell,
+                                trailing = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        OcSwitch(alert.enabled) { BusAlerts.setEnabled(alert.id, it) }
+                                        IconBtn(Ic.Trash, { BusAlerts.remove(alert.id) })
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                Txt(
+                    "Alerts use the live SIU forecasts while the app is running in the background and notify when the bus is a few minutes away.",
+                    Modifier.padding(horizontal = 20.dp).padding(top = 10.dp), size = 13.sp, color = c.textDim, lineHeight = 19.sp,
+                )
                 SectionLabel("Tools")
                 SettingsGroup {
                     PhoneBridge.all.forEach { t ->

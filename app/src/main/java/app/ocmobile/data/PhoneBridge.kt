@@ -13,12 +13,15 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import app.ocmobile.Graph
@@ -36,6 +39,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -247,6 +251,7 @@ object PhoneBridge {
 
     private fun JsonObject.s(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString || it.content != "null" }?.content
     private fun JsonObject.i(k: String) = (this[k] as? JsonPrimitive)?.intOrNull ?: s(k)?.toDoubleOrNull()?.toInt()
+    private fun JsonObject.d(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull ?: s(k)?.toDoubleOrNull()
 
     private val ctx: Context get() = Graph.app
 
@@ -340,12 +345,198 @@ object PhoneBridge {
                 withContext(Dispatchers.Main) { ctx.startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 "The share sheet is open."
             },
+            Tool("location", "Location", "Get the phone's current location (latitude, longitude, accuracy and age).",
+                schema()) { locationJson() },
+            Tool("buses_nearby", "Nearby buses", "Find bus stops near the user in Teresina and the next buses arriving at each stop, using the live SIU/TACOM data.",
+                schema(emptyList(),
+                    "lat" to ("number" to "Latitude; omit both lat and lng to use the phone's current location"),
+                    "lng" to ("number" to "Longitude; omit both lat and lng to use the phone's current location"),
+                    "limit" to ("integer" to "How many of the closest stops to return, 1-10 (default 5)"),
+                    "radius_m" to ("integer" to "Only stops within this distance in metres"),
+                    "line" to ("string" to "Only show arrivals of this line number, e.g. 0519"),
+                    "arrivals" to ("boolean" to "Include the next bus forecasts for each stop (default true)"),
+                )) { a ->
+                val latArg = a.d("lat")
+                val lngArg = a.d("lng")
+                val pos = if (latArg != null && lngArg != null) null else requireLocation()
+                val lat = latArg ?: pos!!.latitude
+                val lng = lngArg ?: pos!!.longitude
+                val withArrivals = a.s("arrivals")?.lowercase() != "false"
+                SiuBus.nearbyJson(
+                    lat = lat, lng = lng,
+                    limit = a.i("limit") ?: 5,
+                    radiusM = a.i("radius_m"),
+                    withArrivals = withArrivals,
+                    lineFilter = a.s("line"),
+                )
+            },
+            Tool("bus_stop_arrivals", "Bus stop arrivals", "Next buses arriving at a SIU bus stop in Teresina, and the lines that serve it.",
+                schema(listOf("stop"),
+                    "stop" to ("integer" to "SIU stop code, as returned by buses_nearby"),
+                    "line" to ("string" to "Only show arrivals of this line number, e.g. 0519"),
+                )) { a ->
+                val stop = a.i("stop") ?: error("stop is required")
+                SiuBus.stopJson(stop.toLong(), a.s("line"))
+            },
+            Tool("bus_line", "Bus line", "Where a bus line is near the user in Teresina: next arrivals at nearby stops, whether the bus is heading towards or away from downtown, stop street names, and live vehicle positions. Accepts a line number like 202 or 0202, or a name like Santa Maria. A forecast like SAÍDA: 13:40 with real_time=false is a scheduled departure, not a live bus; only real_time=true (X Minutos) is a bus actually being tracked.",
+                schema(listOf("line"),
+                    "line" to ("string" to "Line number (e.g. 0202) or line name (e.g. Santa Maria)"),
+                    "lat" to ("number" to "Latitude; omit both lat and lng to use the phone's current location"),
+                    "lng" to ("number" to "Longitude; omit both lat and lng to use the phone's current location"),
+                    "limit" to ("integer" to "How many stop/arrival rows to return, 1-30 (default 12)"),
+                )) { a ->
+                val line = a.s("line")?.trim()?.takeIf { it.isNotEmpty() } ?: error("Informe a linha.")
+                val latArg = a.d("lat")
+                val lngArg = a.d("lng")
+                val pos = if (latArg != null && lngArg != null) null else requireLocation()
+                SiuBus.lineNearbyJson(line, latArg ?: pos!!.latitude, lngArg ?: pos!!.longitude, a.i("limit") ?: 12)
+            },
+            Tool("bus_to_destination", "Buses to a destination", "Which buses near the user go to a destination in Teresina (neighborhood, street, address or landmark such as INSS, Santa Maria or Centro). Checks each line's route to see if it passes near the destination ahead, and returns the best stop, ETA and direction. real_time=false (SAÍDA: HH:MM) is a scheduled departure, not a live bus. If the destination name is ambiguous (several INSS branches, shops), the result shows which address was used: tell the user the address or ask for the street/bairro to confirm.",
+                schema(listOf("destination"),
+                    "destination" to ("string" to "Destination name, address or landmark in Teresina"),
+                    "lat" to ("number" to "Origin latitude; omit to use the phone's current location or origin"),
+                    "lng" to ("number" to "Origin longitude; omit to use the phone's current location or origin"),
+                    "origin" to ("string" to "Optional starting point name/address when not using the phone's location"),
+                    "line" to ("string" to "Optional line number or name to restrict results"),
+                    "max_walk_m" to ("integer" to "Search stops within this many metres of the origin (default 1000)"),
+                    "dest_radius_m" to ("integer" to "How close the route must pass to the destination, in metres (default 800)"),
+                )) { a ->
+                val dest = a.s("destination")?.trim()?.takeIf { it.isNotEmpty() } ?: error("Informe o destino.")
+                val latArg = a.d("lat")
+                val lngArg = a.d("lng")
+                val originQuery = a.s("origin")?.trim()?.takeIf { it.isNotEmpty() }
+                val pos = if (latArg != null && lngArg != null) null else if (originQuery != null) null else requireLocation()
+                SiuBus.toDestinationJson(
+                    destination = dest, destLat = null, destLng = null,
+                    originLat = latArg ?: pos?.latitude, originLng = lngArg ?: pos?.longitude,
+                    originQuery = originQuery, lineQuery = a.s("line"),
+                    maxWalkM = a.i("max_walk_m") ?: 1000, destRadiusM = a.i("dest_radius_m") ?: 800,
+                    googleKey = Graph.prefs.googleMapsKey.trim(),
+                )
+            },
+            Tool("bus_stop_search", "Find bus stop", "Find bus stops by street, avenue, landmark or place name in Teresina (Fripisa, INSS, Miguel Rosa), or by SIU stop code, with the lines that serve them and next arrivals. With no query, lists stops near the phone.",
+                schema(emptyList(),
+                    "query" to ("string" to "Street, avenue, landmark or place name"),
+                    "stop" to ("integer" to "SIU stop code"),
+                    "lat" to ("number" to "Latitude to look near; omit to use the phone's location"),
+                    "lng" to ("number" to "Longitude to look near; omit to use the phone's location"),
+                    "limit" to ("integer" to "How many stops to return, 1-10 (default 5)"),
+                )) { a ->
+                val query = a.s("query")?.trim()?.takeIf { it.isNotEmpty() }
+                val stopArg = a.i("stop")?.toLong()
+                val latArg = a.d("lat")
+                val lngArg = a.d("lng")
+                val needsLocation = query == null && stopArg == null
+                val pos = if (!needsLocation || (latArg != null && lngArg != null)) null else requireLocation()
+                SiuBus.stopLookupJson(
+                    query = query, stopCode = stopArg,
+                    lat = latArg ?: pos?.latitude, lng = lngArg ?: pos?.longitude,
+                    googleKey = Graph.prefs.googleMapsKey.trim(), limit = a.i("limit") ?: 5,
+                )
+            },
+            Tool("bus_alert_add", "Add bus alert", "Save a favourite stop (optionally for one line) and notify on the phone when the bus is close (within a few minutes) according to live SIU forecasts.",
+                schema(emptyList(),
+                    "stop" to ("integer" to "SIU stop code; if omitted, give query or let the phone's location pick the nearest stop"),
+                    "query" to ("string" to "Street, avenue, landmark or place name (e.g. Fripisa, INSS) to pick the closest stop"),
+                    "line" to ("string" to "Only alert for this line number or name; omit for any line"),
+                    "threshold_min" to ("integer" to "Notify when the bus is this many minutes away or less, 1-60 (default 8)"),
+                    "lat" to ("number" to "Optional latitude of a point to pick the nearest stop"),
+                    "lng" to ("number" to "Optional longitude of a point to pick the nearest stop"),
+                )) { a ->
+                val key = Graph.prefs.googleMapsKey.trim()
+                val stopArg = a.i("stop")?.toLong()
+                val query = a.s("query")?.trim()?.takeIf { it.isNotEmpty() }
+                val latArg = a.d("lat")
+                val lngArg = a.d("lng")
+                val stop = when {
+                    stopArg != null -> SiuBus.stopByCode(stopArg) ?: error("Parada $stopArg não encontrada no SIU.")
+                    query != null -> SiuBus.resolveStop(query, key, latArg, lngArg) ?: error("Não encontrei uma parada perto de \"$query\".")
+                    else -> {
+                        val pos = if (latArg != null && lngArg != null) null else requireLocation()
+                        SiuBus.nearbyStops(latArg ?: pos!!.latitude, lngArg ?: pos!!.longitude).firstOrNull()
+                            ?: error("Nenhuma parada encontrada perto de você.")
+                    }
+                }
+                val alert = BusAlerts.add(stop.code, stop.name, a.s("line").orEmpty(), a.i("threshold_min") ?: 8)
+                BusAlerts.addJson(alert)
+            },
+            Tool("bus_alert_list", "Bus alerts", "List the saved favourite stops/bus alerts and the next forecasts for each.",
+                schema(emptyList(),
+                    "forecast" to ("boolean" to "Include the next forecasts for each alert (default true)"),
+                )) { a ->
+                BusAlerts.listJson(a.s("forecast")?.lowercase() != "false")
+            },
+            Tool("bus_alert_remove", "Remove bus alert", "Remove a saved bus alert/favourite stop by its id.",
+                schema(listOf("id"), "id" to ("string" to "Alert id, as returned by bus_alert_add or bus_alert_list"))) { a ->
+                val id = a.s("id")?.trim()?.takeIf { it.isNotEmpty() } ?: error("Informe o id do alerta.")
+                val exists = BusAlerts.list().any { it.id == id }
+                if (!exists) error("Alerta \"$id\" não encontrado.")
+                BusAlerts.remove(id)
+                buildJsonObject { put("removed", id); put("ok", true) }.toString()
+            },
         )
     }
 
     fun enabledTools(): List<Tool> {
         val off = Graph.prefs.phoneToolsOff.split(',').filter { it.isNotBlank() }.toSet()
         return all.filter { it.name !in off }
+    }
+
+    // ---------- location ----------
+
+    private fun hasLocationPermission() =
+        ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private suspend fun requireLocation(): Location {
+        if (!hasLocationPermission()) error("Location permission is not granted. Ask the user to open the app, go to Settings → Phone tools → Location and allow it, then try again.")
+        return currentLocation() ?: error("Could not get the phone's location. Make sure location (GPS) is on and try again.")
+    }
+
+    /** Last fix under 30 s old, if any; otherwise asks GPS/network for a fresh one (up to 12 s), then falls back to the last known fix. */
+    private suspend fun currentLocation(): Location? = withContext(Dispatchers.Main) {
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@withContext null
+        val all = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        val last = all.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }.maxByOrNull { it.time }
+        if (last != null && System.currentTimeMillis() - last.time < 30_000) return@withContext last
+        val enabled = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .filter { p -> runCatching { lm.isProviderEnabled(p) }.getOrDefault(false) }
+        val fresh = if (enabled.isEmpty()) null else withTimeoutOrNull(12_000) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                val listener = object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        runCatching { lm.removeUpdates(this) }
+                        if (cont.isActive) cont.resume(location)
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
+                    override fun onProviderEnabled(provider: String) {}
+                    override fun onProviderDisabled(provider: String) {}
+                }
+                var requested = false
+                for (p in enabled) {
+                    runCatching { lm.requestLocationUpdates(p, 0L, 0f, listener, Looper.getMainLooper()); requested = true }
+                }
+                if (!requested) {
+                    if (cont.isActive) cont.resume(null)
+                    return@suspendCancellableCoroutine
+                }
+                cont.invokeOnCancellation { runCatching { lm.removeUpdates(listener) } }
+            }
+        }
+        fresh ?: last
+    }
+
+    private suspend fun locationJson(): String {
+        val l = requireLocation()
+        return buildJsonObject {
+            put("lat", l.latitude)
+            put("lng", l.longitude)
+            if (l.hasAccuracy()) put("accuracy_m", l.accuracy.toDouble())
+            put("provider", l.provider ?: "")
+            put("age_s", ((System.currentTimeMillis() - l.time) / 1000).coerceAtLeast(0))
+            put("time", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(l.time)))
+        }.toString()
     }
 
     // ---------- implementations ----------

@@ -11,6 +11,7 @@ import app.ocmobile.data.Brain
 import app.ocmobile.data.Catalog
 import app.ocmobile.data.LiveNotify
 import app.ocmobile.data.PhoneBridge
+import app.ocmobile.data.BusAlerts
 import app.ocmobile.data.Devices
 import app.ocmobile.data.ChatHub
 import app.ocmobile.data.Memory
@@ -97,6 +98,7 @@ object Graph {
         Sync.start(a)
         Scheduler.load(a)
         PhoneBridge.start()
+        BusAlerts.start()
         LiveNotify.start()
         // the server is up: connect the "phone" MCP to it (the config entry changes only when needed)
         scope.launch { runtime.state.collect { if (it is app.ocmobile.runtime.RuntimeState.Running) PhoneBridge.register() } }

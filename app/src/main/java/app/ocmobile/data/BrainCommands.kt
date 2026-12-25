@@ -39,7 +39,7 @@ object BrainCommands {
     fun isCommand(text: String): Boolean {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
-            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins")
+            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/onibus", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins")
         return VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) || VOICE_SWITCH.matches(t) ||
             VOICE_SWAP_PROVIDER.matches(t) || VOICE_LIST_MODELS.matches(t) || VOICE_MODEL_SWITCH.matches(t)
     }
@@ -57,6 +57,7 @@ object BrainCommands {
                 Plugins.catalog.filter { it.real && Plugins.enabled(it.id) }.joinToString(", ") { it.name } +
                 ". Google/Telegram/WhatsApp aguardam OAuth/API oficial da sua conta — nada fingido como conectado.", Hybrid.onlineLabel)
             cmd == "/arquivos" -> arquivos(text.trim().substringAfter(' ', "").trim())
+            cmd == "/onibus" -> onibus(text.trim().substringAfter(' ', "").trim())
             cmd in setOf("/ajuda", "/help", "/comandos") || VOICE_AJUDA.matches(t) -> ajuda()
             cmd in setOf("/models", "/modelos", "/modelo") -> models(arg)
             VOICE_LIST_MODELS.matches(t) -> models("")
@@ -143,6 +144,41 @@ object BrainCommands {
         Centers.addTask(arg)
         return Hybrid.Reply("Tarefa criada: $arg", Hybrid.onlineLabel)
     }
+    /**
+     * /onibus: SIU Teresina sem passar pelo cérebro — busca a parada pelo nome/rua/referência
+     * e mostra as próximas previsões. Só o comando explícito entra aqui; frase normal sobre
+     * ônibus continua indo para a IA (que, na local, tem as ferramentas bus_* do telefone).
+     * Qualquer falha vira mensagem clara, nunca trava o chat.
+     */
+    private suspend fun onibus(arg: String): Hybrid.Reply {
+        val label = "SIU Teresina · ônibus ao vivo"
+        if (arg.isBlank()) return Hybrid.Reply(
+            "Ônibus de Teresina (SIU ao vivo): /onibus <rua, ponto ou referência> — ex.: /onibus Fripisa, /onibus INSS. " +
+                "/onibus alertas lista suas paradas favoritas. Com a IA local, peça em frase normal: “quais ônibus perto de mim vão para o Centro?”",
+            label,
+        )
+        if (arg.lowercase() in setOf("alertas", "favoritas", "favoritos")) {
+            val alerts = BusAlerts.list()
+            if (alerts.isEmpty()) return Hybrid.Reply("Nenhuma parada favorita ainda. Peça à IA local: “me avisa quando o ônibus estiver chegando na parada da Fripisa”.", label)
+            return Hybrid.Reply("Paradas favoritas:\n" + alerts.joinToString("\n") {
+                "• ${it.stopName} (parada ${it.stopCode})" + (if (it.line.isBlank()) " — qualquer linha" else " — linha ${it.line}") +
+                    " · alerta a ${it.thresholdMin} min" + (if (it.enabled) "" else " · desligado")
+            }, label)
+        }
+        val text = runCatching {
+            val stop = SiuBus.resolveStop(arg, Graph.prefs.googleMapsKey.trim())
+                ?: return@runCatching "Não encontrei uma parada perto de \"$arg\" no SIU. Tente a rua, avenida ou um ponto de referência."
+            val fc = SiuBus.arrivals(stop.code)
+            if (fc.arrivals.isEmpty()) return@runCatching "Parada ${stop.name} (${stop.code}): nenhuma previsão agora no SIU."
+            val lines = fc.arrivals.take(10).joinToString("\n") { a ->
+                "• ${a.line}" + (if (a.lineName.isBlank()) "" else " ${a.lineName}") + " — ${a.forecast}" +
+                    (if (a.realtime) " (ao vivo)" else " (horário programado)")
+            }
+            "Próximos ônibus — ${stop.name} (parada ${stop.code}):\n$lines"
+        }.getOrElse { "Não consegui falar com o SIU agora (${it.message ?: "sem conexão"}). Tente de novo em instantes." }
+        return Hybrid.Reply(text, label)
+    }
+
     private fun ajuda(): Hybrid.Reply {
         val mode = when (Graph.prefs.brainMode) {
             "local" -> "IA local"
@@ -162,6 +198,7 @@ object BrainCommands {
             • /models online <nome> — troca o modelo online
             • /models local <nome> — troca o modelo local
             • /arquivos — pasta autorizada (SAF) · /arquivos listar [pasta] · /arquivos ler <arquivo>
+            • /onibus <rua, ponto ou referência> — próximos ônibus do SIU Teresina na parada · /onibus alertas lista as favoritas
 
             Agora quem responde: $mode.
             Dica: os botões IA local / Online / Auto acima do campo de mensagem trocam de cérebro num toque, levando o contexto da conversa.

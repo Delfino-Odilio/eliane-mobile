@@ -26,6 +26,7 @@ object Plugins {
         Plugin("lembretes", "Lembretes e tarefas", "Produtividade", "Alarmes e notificações locais, sem internet.", true, ""),
         Plugin("conhecimento", "Base de conhecimento", "Produtividade", "Documentos autorizados pesquisáveis.", true, ""),
         Plugin("backup", "Backup e atualização", "Sistema", "Backup JSON e atualização pelo GitHub Releases.", true, ""),
+        Plugin("onibus", "Ônibus Teresina (SIU)", "Transporte", "Ônibus ao vivo do SIU: paradas perto, linha, destino e alerta de chegada. Comando /onibus.", true, ""),
         Plugin("gmail", "Gmail", "Google", "Conector preparado.", false, "Depende de OAuth do Google com sua conta."),
         Plugin("calendar", "Google Calendar", "Google", "Conector preparado.", false, "Depende de OAuth do Google com sua conta."),
         Plugin("drive", "Google Drive", "Google", "Conector preparado.", false, "Depende de OAuth do Google com sua conta."),
