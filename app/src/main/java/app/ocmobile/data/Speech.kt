@@ -122,7 +122,7 @@ object Speech {
      */
     fun firstStableChunk(streamed: String): String? {
         val clean = speakable(streamed)
-        if (clean.length <= 380) return null
+        if (clean.length <= 180) return null
         return chunks(clean).firstOrNull()
     }
 

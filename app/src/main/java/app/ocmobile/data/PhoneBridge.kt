@@ -498,22 +498,28 @@ object PhoneBridge {
 
     /** GPS when already permitted (only to bias a named-stop search); never blocks it. */
     internal suspend fun busLocationOrNull(): Location? =
-        if (!hasLocationPermission()) null else runCatching { currentLocation() }.getOrNull()
+        if (!hasLocationPermission()) null else runCatching { lastKnownLocation() }.getOrNull()
 
     private suspend fun requireLocation(): Location {
         if (!hasLocationPermission()) error("Location permission is not granted. Ask the user to open the app, go to Settings → Phone tools → Location and allow it, then try again.")
         return currentLocation() ?: error("Could not get the phone's location. Make sure location (GPS) is on and try again.")
     }
 
-    /** Last fix under 30 s old, if any; otherwise asks GPS/network for a fresh one (up to 12 s), then falls back to the last known fix. */
+    private fun lastKnownLocation(): Location? {
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        val all = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        return all.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }.maxByOrNull { it.time }
+    }
+
+    /** Recent accurate fix wins; otherwise a SHORT fresh wait (GPS used to eat the whole 12 s bus budget). */
     private suspend fun currentLocation(): Location? = withContext(Dispatchers.Main) {
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return@withContext null
-        val all = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
-        val last = all.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }.maxByOrNull { it.time }
-        if (last != null && System.currentTimeMillis() - last.time < 30_000) return@withContext last
+        val last = lastKnownLocation()
+        if (last != null && System.currentTimeMillis() - last.time < 180_000 &&
+            (!last.hasAccuracy() || last.accuracy <= 120f)) return@withContext last
         val enabled = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
             .filter { p -> runCatching { lm.isProviderEnabled(p) }.getOrDefault(false) }
-        val fresh = if (enabled.isEmpty()) null else withTimeoutOrNull(12_000) {
+        val fresh = if (enabled.isEmpty()) null else withTimeoutOrNull(if (last != null) 3_000 else 8_000) {
             suspendCancellableCoroutine<Location?> { cont ->
                 val listener = object : LocationListener {
                     override fun onLocationChanged(location: Location) {

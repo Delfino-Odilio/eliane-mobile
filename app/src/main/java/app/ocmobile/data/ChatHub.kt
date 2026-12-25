@@ -180,7 +180,12 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         runCatching { app.ocmobile.runtime.Storage.deleteTree(Graph.paths.host("$CHAT_DIR/$id")) }
     }
 
+    @Volatile private var lastRefreshSessionsAt = 0L
+
     suspend fun refreshSessions() {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastRefreshSessionsAt < 5_000 && sessions.value.isNotEmpty()) return
+        lastRefreshSessionsAt = nowMs
         try {
             // OpenCode answers per project: without a folder it leaves out the sessions of git repositories
             // (each repo is a project of its own), so every project is also asked by its folder
@@ -441,7 +446,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     fun setChatMemory(sessionId: String, on: Boolean) { prefs.setChatMemory(sessionId, on); ruled.remove(sessionId) }
 
     /** [internal]: a message the app sends itself during a Mega search (a hint from a card, "write the report"). */
-    suspend fun send(ctx: Context, sessionId: String, text: String, atts: List<Attachment>, keepParts: List<JsonObject> = emptyList(), internal: Boolean = false, context: String? = null) {
+    suspend fun send(ctx: Context, sessionId: String, text: String, atts: List<Attachment>, keepParts: List<JsonObject> = emptyList(), internal: Boolean = false, context: String? = null, light: Boolean = false) {
         // a new message makes an undo final (OpenCode drops the reverted messages then)
         Rewind.undone.remove(sessionId)
         if (!internal) { ChatModels.sent(sessionId); continued.remove(sessionId) }
@@ -471,7 +476,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         }
         val text = expandSlash(mega?.text ?: text)
         // fresh memory goes into the instructions before the request (the agent may have changed it in the last reply)
-        if (prefs.memoryEnabled && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.sync() }
+        if (!light && prefs.memoryEnabled && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.sync() }
         try {
             // a regular chat keeps its files in a folder of its own: what was sent in, what the agent made
             val space = workspace(sessionId)
@@ -491,14 +496,26 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 } else attParts.forEach { add(it) }
             }
             // agent team: helpers in the config and a note to the main agent on how to use them
-            val team = if (Team.on) run { Team.sync(); Team.instruction() } else Team.instruction()
+            val team = if (light) null else if (Team.on) run { Team.sync(); Team.instruction() } else Team.instruction()
             // in the Eliane look the agent is the Eliane cloud (Persona), unless turned off
             // anonymous chat: tell the agent not to remember anything from it
             val anon = if (isIncognito(sessionId)) "This is an anonymous chat. Do not save anything from it to memory, notes or files outside the task." else null // i18n-ignore
-            val memory = if (prefs.memoryOn(sessionId) && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.systemBlock() } else null
+            val memory = if (!light && prefs.memoryOn(sessionId) && !Graph.devices.isRemote) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Memory.systemBlock() } else null
+            // Simple message ("certo", "oi", short question): the full system
+            // (persona+toolbox+team+memory+plan/ask/plot/charts) plus every tool
+            // schema made the local model think ~30s before the first word.
+            // Light = short persona + user instructions only, tools off,
+            // lowest reasoning variant the model actually offers.
+            val lightVariant = if (!light) null else {
+                val have = Graph.catalog.model(prefs.providerId, prefs.modelId)?.variantNames.orEmpty()
+                listOf("none", "minimal", "low").firstOrNull { it in have } ?: prefs.variant
+            }
             api.promptAsync(
-                sessionId, dir, parts, mega?.provider ?: prefs.providerId, mega?.model ?: prefs.modelId, prefs.agent, if (mega?.model != null) "" else prefs.variant,
-                listOfNotNull(Persona.instruction().takeUnless { Instructions.replacesPersona() }, Instructions.block(), app.ocmobile.runtime.Toolbox.instruction(), team, anon, memory, mega?.system, space?.let(::workspaceInstruction), PLAN_INSTRUCTION, NARRATE_INSTRUCTION, SECTIONS_INSTRUCTION.takeIf { prefs.replyCards }, ASK_INSTRUCTION, Plot.INSTRUCTION, app.ocmobile.ui.components.Charts.INSTRUCTION).joinToString("\n\n").ifBlank { null },
+                sessionId, dir, parts, mega?.provider ?: prefs.providerId, mega?.model ?: prefs.modelId, prefs.agent,
+                if (mega?.model != null) "" else lightVariant ?: prefs.variant,
+                if (light) listOfNotNull(Persona.shortInstruction().takeUnless { Instructions.replacesPersona() }, Instructions.block(), anon).joinToString("\n\n").ifBlank { null }
+                else listOfNotNull(Persona.instruction().takeUnless { Instructions.replacesPersona() }, Instructions.block(), app.ocmobile.runtime.Toolbox.instruction(), team, anon, memory, mega?.system, space?.let(::workspaceInstruction), PLAN_INSTRUCTION, NARRATE_INSTRUCTION, SECTIONS_INSTRUCTION.takeIf { prefs.replyCards }, ASK_INSTRUCTION, Plot.INSTRUCTION, app.ocmobile.ui.components.Charts.INSTRUCTION).joinToString("\n\n").ifBlank { null },
+                toolsOff = light,
             )
             if (!internal) {
                 val replies = chat(sessionId).messages.count { !it.info.isUser }

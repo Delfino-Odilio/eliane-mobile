@@ -260,6 +260,7 @@ class OpenCodeApi(private val prefs: Prefs) {
         agent: String?,
         variant: String?,
         system: String? = null,
+        toolsOff: Boolean = false,
     ) {
         val body = buildJsonObject {
             if (!providerID.isNullOrBlank() && !modelID.isNullOrBlank()) {
@@ -268,6 +269,8 @@ class OpenCodeApi(private val prefs: Prefs) {
             if (!agent.isNullOrBlank()) put("agent", agent)
             if (!variant.isNullOrBlank()) put("variant", variant)
             if (!system.isNullOrBlank()) put("system", system)
+            // simple chat: no tool schemas to load/reason over, answer directly
+            if (toolsOff) putJsonObject("tools") { put("*", false) }
             put("parts", parts)
         }
         call("POST", "/session/$id/prompt_async", dir(directory), body)

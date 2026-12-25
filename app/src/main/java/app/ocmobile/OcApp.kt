@@ -106,6 +106,6 @@ object Graph {
         Brain.install()
         Vault.restore()
         Vault.reconcileAccount()
-        scope.launch(Dispatchers.IO) { while (true) { Vault.save(); Vault.reconcileAccount(); delay(30_000) } }
+        scope.launch(Dispatchers.IO) { while (true) { Vault.save(); Vault.reconcileAccount(); delay(120_000) } }
     }
 }

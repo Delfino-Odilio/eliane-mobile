@@ -496,7 +496,7 @@ object BrainCommands {
             val vehiclesJob = async {
                 prefetchedVehicles.ifEmpty {
                     if (anchor == null) emptyList() else runCatching {
-                        kotlinx.coroutines.withTimeoutOrNull(3_500) {
+                        kotlinx.coroutines.withTimeoutOrNull(1_200) {
                             SiuBus.liveVehicles(
                                 inputs.mapNotNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } },
                                 anchor.lat, anchor.lng,
@@ -507,7 +507,7 @@ object BrainCommands {
             }
             val routeJob = async {
                 runCatching {
-                    kotlinx.coroutines.withTimeoutOrNull(3_500) {
+                    kotlinx.coroutines.withTimeoutOrNull(1_200) {
                         inputs.firstNotNullOfOrNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } }
                             ?.let { SiuBus.routePoints(it) }
                     }
@@ -560,7 +560,7 @@ object BrainCommands {
         // Pre-calculate routes seen here: next destination question is cache-fast.
         Graph.scope.launch {
             runCatching {
-                SiuBus.warmRoutes(inputs.mapNotNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } })
+                SiuBus.warmRoutes(inputs.mapNotNull { it.a.optLong("itinerary").takeIf { id -> id > 0 } }.distinct().take(4))
             }
         }
         return BusCard.Data(

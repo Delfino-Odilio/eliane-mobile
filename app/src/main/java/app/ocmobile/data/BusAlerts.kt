@@ -185,7 +185,8 @@ object BusAlerts {
         Graph.scope.launch {
             while (isActive) {
                 runCatching { tick() }
-                delay(POLL_MS)
+                // no active alert: don't wake every 45 s for nothing (battery)
+                delay(if (runCatching { list().any { it.enabled } }.getOrDefault(false)) POLL_MS else 300_000L)
             }
         }
     }

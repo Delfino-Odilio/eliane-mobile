@@ -51,6 +51,23 @@ object Hybrid {
 
     fun isDeviceTask(text: String): Boolean = DEVICE.containsMatchIn(text)
 
+    private val TASKY = Regex(
+        """(?i)\\b(código|codigo|programa|script|arquivo|pasta|baixa|baixar|instala|instalar|cria|criar|apaga|apagar|edita|editar|corrige|corrigir|pesquisa|pesquisar|busca|buscar|procura|procurar|analisa|analisar|resume|resumir|traduz|traduzir|escreve|escrever|calcula|calcular|planeja|monta|faz um|faça um|gera|gerar|desenha|gráfico|grafico|tabela|ônibus|onibus|linha|parada|lembrete|tarefa|email|e-mail|github|site|internet|notícia|noticia|preço|preco|clima|tempo hoje)\\b"""
+    )
+
+    /**
+     * A short conversational message ("certo", "oi", "obrigado", a brief
+     * question) that needs no tools, files or deep reasoning. These take the
+     * light local path; anything task-like keeps the full agent.
+     */
+    fun isSimple(text: String): Boolean {
+        val t = text.trim()
+        if (t.isEmpty() || t.length > 90 || '\n' in t) return false
+        if (isDeviceTask(t) || TASKY.containsMatchIn(t)) return false
+        if (t.count { it.isDigit() } > 4) return false
+        return t.split(Regex("\\s+")).size <= 12
+    }
+
     /** The label recorded for a reply message, or null for replies from before this existed. */
     fun originOf(messageId: String): String? = runCatching {
         JSONObject(Graph.prefs.brainOrigins.ifBlank { "{}" }).optString(messageId).ifBlank { null }
@@ -72,7 +89,8 @@ object Hybrid {
             m.parts.filter { it.type == "text" && it.raw.str("synthetic") != "true" }
                 .joinToString("\n\n") { it.text }.trim(),
         )
-        if (text.isBlank()) null else (if (m.info.isUser) "user" else "assistant") to text
+        // cap each turn: a giant bus listing must not ride along on every message
+        if (text.isBlank()) null else (if (m.info.isUser) "user" else "assistant") to text.take(if (m.info.isUser) 800 else 1_200)
     }
 
     /** Puts an online reply into the current chat as a normal assistant message. Main thread only. */
@@ -259,6 +277,13 @@ object Hybrid {
     // of recreating (and failing) on every message.
     private val sessionAliases = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    // Context turns already injected into a session. Bus/online replies never
+    // land in the server session, so without this the same giant context block
+    // was re-sent (and re-read by the model) on EVERY local message.
+    private val injectedContext = java.util.concurrent.ConcurrentHashMap<String, MutableSet<Int>>()
+
+    private fun contextKey(role: String, content: String) = (role + "\u0000" + content).hashCode()
+
     fun resolveSession(id: String?): String? {
         var cur = id ?: return null
         repeat(4) { cur = sessionAliases[cur] ?: return cur }
@@ -344,19 +369,22 @@ object Hybrid {
             .flatMap { m -> m.parts.filter { it.type == "text" }.map { BusCard.strip(it.text).trim() } }.toHashSet()
         // Compact + stripped: a bus-card payload or a giant answer in this hidden
         // part is what broke the server insert (Drizzle part) after bus replies.
-        val missing = history.map { it.first to BusCard.strip(it.second).trim().take(700) }
-            .filter { it.second.isNotBlank() && it.second !in serverTexts }
-            .distinctBy { it.first to it.second }.takeLast(8)
+        val simple = isSimple(text)
+        val already = injectedContext.getOrPut(id) { java.util.Collections.synchronizedSet(HashSet()) }
+        val missing = history.map { it.first to BusCard.strip(it.second).trim().take(if (simple) 300 else 700) }
+            .filter { it.second.isNotBlank() && it.second !in serverTexts && contextKey(it.first, it.second) !in already }
+            .distinctBy { it.first to it.second }.takeLast(if (simple) 2 else 8)
         val contextBlock = if (missing.isEmpty()) null else buildString {
             append("Contexto da conversa até aqui (continue daí, sem repetir):\n")
-            var budget = 3_500
+            var budget = if (simple) 700 else 3_500
             for ((role, content) in missing) {
                 val line = (if (role == "user") "Usuário: " else "Eliane: ") + content.take(budget) + "\n"
                 append(line); budget -= line.length
                 if (budget <= 0) break
             }
         }
-        Graph.chats.send(ctx, id, text, emptyList(), context = contextBlock)
+        Graph.chats.send(ctx, id, text, emptyList(), context = contextBlock, light = simple)
+        missing.forEach { already.add(contextKey(it.first, it.second)) }
         val sentAt = System.currentTimeMillis()
         var visible = false
         var lastEmitted = ""
@@ -365,7 +393,7 @@ object Hybrid {
         var wasBusy = Graph.chats.statuses.value[id] != null
         var lastChangeAt = System.currentTimeMillis()
         var lastShape = ""
-        val deadline = System.currentTimeMillis() + 90_000
+        val deadline = System.currentTimeMillis() + if (simple) 45_000 else 90_000
         while (System.currentTimeMillis() < deadline) {
             val fresh = chat.messages.drop(beforeCount).filter { !it.info.isUser }
             if (!visible && fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }) {
@@ -381,7 +409,7 @@ object Hybrid {
             if (busy) wasBusy = true
             // never became busy and nothing arrived: the send died silently — fail in
             // ~90s with a spoken error instead of Thinking for the full 15 minutes
-            if (!visible && System.currentTimeMillis() - sentAt > 35_000) {
+            if (!visible && System.currentTimeMillis() - sentAt > if (simple) 20_000 else 35_000) {
                 runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
                 throw IllegalStateException("O cérebro local demorou para começar. Parei esse turno para não travar o chat — tente de novo ou troque para o online em /provedor.")
             }

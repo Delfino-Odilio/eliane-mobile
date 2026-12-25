@@ -11,6 +11,10 @@ import app.ocmobile.Graph
 object Persona {
     val on: Boolean get() = Graph.prefs.edition == "cloud" && Graph.prefs.mascotPersona
 
+    /** One-line persona for simple messages: identity without the full brief. */
+    fun shortInstruction(): String? =
+        if (!on) null else "You are Eliane, warm and direct. Answer in the user's language, briefly." // i18n-ignore
+
     fun instruction(): String? {
         if (!on) return null
         val model = Graph.catalog.selectedLabel()

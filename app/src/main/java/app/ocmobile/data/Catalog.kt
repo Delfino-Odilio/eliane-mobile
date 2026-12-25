@@ -22,7 +22,17 @@ class Catalog(private val api: OpenCodeApi, private val prefs: Prefs, private va
         Graph.scope.launch { events.generation.collect { if (it > 0) refresh() } }
     }
 
+    @Volatile private var lastRefreshAt = 0L
+    private val refreshLock = Any()
+
     suspend fun refresh() {
+        // Coalesce duplicate refreshes (stream reconnect + Root + onResume all
+        // fire together and competed with the first reply on the local server).
+        synchronized(refreshLock) {
+            val now = System.currentTimeMillis()
+            if (now - lastRefreshAt < 5_000 && providers.value.any { it.models.isNotEmpty() }) return
+            lastRefreshAt = now
+        }
         runCatching {
             val r = api.connectedProviders()
             val list = r.providers.sortedWith(compareBy({ rank(it.id) }, { it.name }))
