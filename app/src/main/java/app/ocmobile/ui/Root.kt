@@ -283,7 +283,7 @@ private fun Shell(rt: RuntimeState) {
     LaunchedEffect(rt) {
         // One brain at a time: only auto-start the local server when local is the chosen brain,
         // and never over a stop the user asked for (userStopped): they start it again by hand
-        if (!autostarted && rt is RuntimeState.Stopped && Graph.prefs.autoStartServer && !Graph.runtime.userStopped && app.ocmobile.data.Hybrid.chosenBrain() == "local") { autostarted = true; Graph.runtime.startServer() }
+        if (!autostarted && (rt is RuntimeState.Stopped || rt is RuntimeState.Crashed) && !Graph.runtime.desiredRunning && Graph.prefs.autoStartServer && !Graph.runtime.userStopped && app.ocmobile.data.Hybrid.chosenBrain() == "local") { autostarted = true; Graph.runtime.startServer() }
     }
     LaunchedEffect(rt is RuntimeState.Running) {
         if (rt is RuntimeState.Running) { Graph.catalog.refresh(); Graph.chats.refreshSessions() }

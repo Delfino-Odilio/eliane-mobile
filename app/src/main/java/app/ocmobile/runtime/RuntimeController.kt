@@ -268,7 +268,7 @@ class RuntimeController(
                             null
                         }
                         android.util.Log.d("ocm-health", "version=$version in ${System.currentTimeMillis() - t0}ms") // i18n-ignore
-                        if (version == null) delay(500)
+                        if (version == null) delay(250)
                     }
                     val v = version
                     if (v != null) {
@@ -451,6 +451,23 @@ class RuntimeController(
                 }
             }
             logLine("Could not start server service: ${e.javaClass.simpleName} ${e.message ?: ""}") // i18n-ignore
+        }
+        // One redispatch if the service never claimed the supervisor (first
+        // start swallowed by Android), and one restart if it crashed with
+        // nobody supervising. Generation-guarded: a stop/newer start wins.
+        Graph.scope.launch {
+            delay(4_000)
+            val redispatch = synchronized(lifecycleLock) {
+                generation == gen && desiredRunning && !superviseActive && state.value is RuntimeState.Starting
+            }
+            if (redispatch) runCatching {
+                ContextCompat.startForegroundService(app, Intent(app, ServerService::class.java).setAction(ServerService.ACTION_START))
+            }
+            delay(16_000)
+            val retry = synchronized(lifecycleLock) {
+                generation == gen && !userStopped && !superviseActive && state.value is RuntimeState.Crashed
+            }
+            if (retry) startServer()
         }
     }
 

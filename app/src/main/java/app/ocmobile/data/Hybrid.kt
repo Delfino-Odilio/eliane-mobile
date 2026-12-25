@@ -207,7 +207,7 @@ object Hybrid {
                 // lands it without any restart loop.
                 Graph.scope.launch {
                     delay(1800)
-                    if (chosenBrain() == "local" && Graph.runtime.state.value is RuntimeState.Stopped)
+                    if (chosenBrain() == "local" && Graph.runtime.state.value !is RuntimeState.Running && Graph.runtime.state.value !is RuntimeState.Starting)
                         runCatching { Graph.runtime.startServer() }
                 }
             }
@@ -225,7 +225,10 @@ object Hybrid {
 
     fun prewarm() {
         val now = System.currentTimeMillis()
-        if (now - lastWarmAt < 60_000) return
+        // A failed first start must not be locked out for a minute: while the
+        // local server is not up, prewarm may retry every few seconds.
+        val localDown = chosenBrain() == "local" && Graph.runtime.state.value !is RuntimeState.Running
+        if (now - lastWarmAt < if (localDown) 5_000 else 60_000) return
         lastWarmAt = now
         if (chosenBrain() == "local") {
             if (!Graph.devices.isRemote && Graph.runtime.state.value !is RuntimeState.Running)
@@ -316,8 +319,10 @@ object Hybrid {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isDeadSession(e)) throw e
-            // Recover once, compact context only: conversation on screen is kept,
+            val noReply = isSimple(text) && (e.message ?: "").let { it.contains("demorou para começar") || it.contains("não respondeu") }
+            if (!isDeadSession(e) && !noReply) throw e
+            // Recover once (dead session or stuck/no-reply turn), compact context
+            // only, in a fresh session: conversation on screen is kept,
             // the broken server session is abandoned, never shown as a stack trace.
             val fresh = localAskOnce(ctx, text, null, onDelta, history.takeLast(8))
             if (sessionId != null && fresh.sessionId != null) sessionAliases[sessionId] = fresh.sessionId
@@ -350,10 +355,19 @@ object Hybrid {
         onVisible: () -> Unit = {},
         onSession: (String) -> Unit = {},
     ): Reply {
+        val turnT0 = System.currentTimeMillis()
         if (Graph.runtime.state.value !is RuntimeState.Running && !Graph.devices.isRemote) {
+            // Wait only for the start that is actually needed, retry the start
+            // once if it crashed, then fail clearly instead of hanging.
             Graph.runtime.startServer()
-            withTimeoutOrNull(45_000) { Graph.runtime.state.first { it is RuntimeState.Running } }
-                ?: throw IllegalStateException("O cérebro local ainda está iniciando. Tente de novo em instantes.")
+            var up = withTimeoutOrNull(30_000) { Graph.runtime.state.first { it is RuntimeState.Running || it is RuntimeState.Crashed } }
+            if (up !is RuntimeState.Running) {
+                Graph.runtime.startServer()
+                up = withTimeoutOrNull(25_000) { Graph.runtime.state.first { it is RuntimeState.Running } }
+            }
+            if (up !is RuntimeState.Running) throw IllegalStateException(
+                "O servidor local não iniciou (${Graph.runtime.state.value.javaClass.simpleName}). " +
+                "Veja Configurações → Servidor local → Log, ou troque para o online em /provedor.")
         }
         val id = sessionId ?: Graph.chats.createSession(CHAT_DIR.also {
             if (!Graph.devices.isRemote) Graph.paths.host(it).mkdirs()
@@ -383,10 +397,19 @@ object Hybrid {
                 if (budget <= 0) break
             }
         }
+        // A previous turn stuck busy/retrying would queue this message behind it
+        // forever (the "oi" that never answers): cut it and wait briefly for idle.
+        if (Graph.chats.statuses.value[id] != null) {
+            runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
+            withTimeoutOrNull(3_000) { Graph.chats.statuses.first { it[id] == null } }
+        }
         Graph.chats.send(ctx, id, text, emptyList(), context = contextBlock, light = simple)
         missing.forEach { already.add(contextKey(it.first, it.second)) }
         val sentAt = System.currentTimeMillis()
         var visible = false
+        var firstVisibleAt = 0L
+        fun timedLabel() = if (firstVisibleAt == 0L) localLabel else
+            "$localLabel · início ${(sentAt - turnT0) / 1000}s · 1º texto ${(firstVisibleAt - sentAt) / 1000}s"
         var lastEmitted = ""
         // Never wait here: a fast reply may never show a busy status, and waiting
         // for one held the answer back. The loop below watches status live.
@@ -397,21 +420,21 @@ object Hybrid {
         while (System.currentTimeMillis() < deadline) {
             val fresh = chat.messages.drop(beforeCount).filter { !it.info.isUser }
             if (!visible && fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }) {
-                visible = true; onVisible()
+                visible = true; firstVisibleAt = System.currentTimeMillis(); onVisible()
             }
             // stream the whole time, not only until the first visible chunk: every
             // change of the text so far goes out, so voice/home never freeze mid-reply
             val soFar = cleanNarration(fresh.flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text })
-            if (soFar.isNotBlank() && soFar != lastEmitted) { lastEmitted = soFar; onDelta(soFar, localLabel) }
+            if (soFar.isNotBlank() && soFar != lastEmitted) { lastEmitted = soFar; onDelta(soFar, timedLabel()) }
             val shape = soFar.length.toString() + ":" + fresh.flatMap { it.parts }.count { it.type == "tool" }
             if (shape != lastShape) { lastShape = shape; lastChangeAt = System.currentTimeMillis() }
             val busy = Graph.chats.statuses.value[id] != null
             if (busy) wasBusy = true
             // never became busy and nothing arrived: the send died silently — fail in
             // ~90s with a spoken error instead of Thinking for the full 15 minutes
-            if (!visible && System.currentTimeMillis() - sentAt > if (simple) 20_000 else 35_000) {
+            if (!visible && System.currentTimeMillis() - sentAt > if (simple) 12_000 else 25_000) {
                 runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
-                throw IllegalStateException("O cérebro local demorou para começar. Parei esse turno para não travar o chat — tente de novo ou troque para o online em /provedor.")
+                throw IllegalStateException("O cérebro local demorou para começar (modelo/provedor sem retorno). Parei esse turno para não travar o chat — tente de novo, escolha um modelo mais rápido ou troque para o online em /provedor.")
             }
             // Tool loop guard: many tool steps with no final answer = stop, keep partial.
             val toolSteps = fresh.flatMap { it.parts }.count { it.type == "tool" }
@@ -452,8 +475,8 @@ object Hybrid {
         if (answer.isBlank()) throw IllegalStateException(
             if (timedOut) "O cérebro local demorou demais e parei esse turno para não travar o chat. Tente de novo ou troque para o online em /provedor."
             else "O cérebro local não respondeu. Tente de novo.")
-        if (finalText.isNotBlank() && finalText != lastEmitted) onDelta(finalText, localLabel)
-        reply?.let { recordOrigin(it.id, localLabel) }
-        return Reply(answer, localLabel, id)
+        if (finalText.isNotBlank() && finalText != lastEmitted) onDelta(finalText, timedLabel())
+        reply?.let { recordOrigin(it.id, timedLabel()) }
+        return Reply(answer, timedLabel(), id)
     }
 }

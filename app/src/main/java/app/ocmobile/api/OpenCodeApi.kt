@@ -137,7 +137,7 @@ class OpenCodeApi(private val prefs: Prefs) {
     // ---------- server ----------
 
     /** Readiness polling: 6 s whole-call cap (was 2 s — a busy proot missed it and read as down). */
-    private val healthHttp by lazy { http.newBuilder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(5, TimeUnit.SECONDS).writeTimeout(5, TimeUnit.SECONDS).callTimeout(6, TimeUnit.SECONDS).build() }
+    private val healthHttp by lazy { http.newBuilder().connectTimeout(2, TimeUnit.SECONDS).readTimeout(2, TimeUnit.SECONDS).writeTimeout(2, TimeUnit.SECONDS).callTimeout(3, TimeUnit.SECONDS).build() }
 
     /** A server that is busy (or a slow phone) answers in seconds, not in two: the watchdogs wait that long before calling it hung. */
     private val patientHealthHttp by lazy { http.newBuilder().connectTimeout(20, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).callTimeout(25, TimeUnit.SECONDS).build() }
