@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -85,7 +86,8 @@ private val SoftText = Color(0xFFB9D6F5)
 fun BusCardView(data: BusCard.Data, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var zoomOffset by remember(data.updatedAt) { mutableIntStateOf(0) }
+    var mapScale by remember(data.updatedAt) { mutableFloatStateOf(1f) }
+    var mapPan by remember(data.updatedAt) { mutableStateOf(Offset.Zero) }
     val first = data.rows.firstOrNull()
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Navy)
@@ -130,20 +132,67 @@ fun BusCardView(data: BusCard.Data, modifier: Modifier = Modifier) {
         Box(
             Modifier.fillMaxWidth().height(214.dp).clip(RoundedCornerShape(14.dp))
                 .border(1.dp, PanelLine, RoundedCornerShape(14.dp))
-                .clickable {
-                    val target = data.stop ?: data.destination ?: data.user
-                    if (target != null) runCatching {
-                        val label = Uri.encode(target.label.ifBlank { "Ônibus Teresina" })
-                        ctx.startActivity(
-                            android.content.Intent(
-                                android.content.Intent.ACTION_VIEW,
-                                Uri.parse("geo:${target.lat},${target.lng}?q=${target.lat},${target.lng}($label)"),
-                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
+                // Pinch + two-finger move on the map itself. One finger is left
+                // alone (tap opens the external map, drag scrolls the chat),
+                // so the card never steals the conversation scroll.
+                .pointerInput(data.updatedAt) {
+                    awaitPointerEventScope {
+                        var prevCentroid: Offset? = null
+                        var prevDistance = 0f
+                        var downAt = 0L
+                        var downPos = Offset.Zero
+                        var multi = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            when {
+                                pressed.size >= 2 -> {
+                                    multi = true
+                                    val centroid = Offset(
+                                        pressed.map { it.position.x }.average().toFloat(),
+                                        pressed.map { it.position.y }.average().toFloat(),
+                                    )
+                                    val distance = (pressed[0].position - pressed[1].position).getDistance()
+                                    val pc = prevCentroid
+                                    if (pc != null && prevDistance > 0f && distance > 0f) {
+                                        mapScale = (mapScale * distance / prevDistance).coerceIn(0.6f, 4f)
+                                        mapPan += centroid - pc
+                                    }
+                                    prevCentroid = centroid; prevDistance = distance
+                                    pressed.forEach { it.consume() }
+                                }
+                                pressed.size == 1 -> {
+                                    val change = pressed[0]
+                                    if (prevCentroid == null && !multi && downAt == 0L) {
+                                        downAt = change.uptimeMillis; downPos = change.position
+                                    }
+                                    prevCentroid = null; prevDistance = 0f
+                                }
+                                else -> {
+                                    val up = event.changes.firstOrNull()
+                                    if (!multi && up != null && downAt > 0L &&
+                                        up.uptimeMillis - downAt < 350 &&
+                                        (up.position - downPos).getDistance() < 24f
+                                    ) {
+                                        val target = data.stop ?: data.destination ?: data.user
+                                        if (target != null) runCatching {
+                                            val label = Uri.encode(target.label.ifBlank { "Ônibus Teresina" })
+                                            ctx.startActivity(
+                                                android.content.Intent(
+                                                    android.content.Intent.ACTION_VIEW,
+                                                    Uri.parse("geo:${target.lat},${target.lng}?q=${target.lat},${target.lng}($label)"),
+                                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }
+                                    }
+                                    prevCentroid = null; prevDistance = 0f; downAt = 0L; multi = false
+                                }
+                            }
+                        }
                     }
                 },
         ) {
-            BusMap(data, zoomOffset, Modifier.fillMaxSize())
+            BusMap(data, mapScale, mapPan, Modifier.fillMaxSize())
             if (first != null) {
                 Row(
                     Modifier.align(Alignment.TopStart).padding(10.dp)
@@ -166,9 +215,9 @@ fun BusCardView(data: BusCard.Data, modifier: Modifier = Modifier) {
                 Modifier.align(Alignment.TopEnd).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                MapButton("+") { zoomOffset = (zoomOffset + 1).coerceAtMost(3) }
-                MapButton("−") { zoomOffset = (zoomOffset - 1).coerceAtLeast(-3) }
-                MapButton("◎") { zoomOffset = 0 }
+                MapButton("+") { mapScale = (mapScale * 1.4f).coerceAtMost(4f) }
+                MapButton("−") { mapScale = (mapScale / 1.4f).coerceAtLeast(0.6f) }
+                MapButton("◎") { mapScale = 1f; mapPan = Offset.Zero }
             }
             Txt(
                 "© OpenStreetMap", Modifier.align(Alignment.BottomEnd).padding(6.dp),
@@ -345,7 +394,7 @@ private suspend fun fetchTile(key: TileKey): ImageBitmap? = withContext(Dispatch
 }
 
 @Composable
-private fun BusMap(data: BusCard.Data, zoomOffset: Int, modifier: Modifier = Modifier) {
+private fun BusMap(data: BusCard.Data, userScale: Float, pan: Offset, modifier: Modifier = Modifier) {
     val points = remember(data) {
         listOfNotNull(data.user, data.stop, data.destination) + data.vehicles +
             data.route.filterIndexed { i, _ -> i % 6 == 0 }
@@ -371,7 +420,7 @@ private fun BusMap(data: BusCard.Data, zoomOffset: Int, modifier: Modifier = Mod
         span < 0.09 -> 13
         else -> 12
     }
-    val zoom = (baseZoom + zoomOffset).coerceIn(11, 18)
+    val zoom = baseZoom
     var tiles by remember(zoom, center) { mutableStateOf<Map<TileKey, ImageBitmap>>(emptyMap()) }
     LaunchedEffect(zoom, center) {
         // 5x5 tiles around the centre cover the card at every zoom we use.
@@ -396,11 +445,11 @@ private fun BusMap(data: BusCard.Data, zoomOffset: Int, modifier: Modifier = Mod
         val ys = points.map { worldY(it.lat, zoom) }
         val spanX = max(180.0, (xs.maxOrNull() ?: cx) - (xs.minOrNull() ?: cx))
         val spanY = max(140.0, (ys.maxOrNull() ?: cy) - (ys.minOrNull() ?: cy))
-        val scale = min(size.width / (spanX * 1.35), size.height / (spanY * 1.35))
-            .coerceIn(0.55, 3.2).toFloat()
+        val scale = (min(size.width / (spanX * 1.35), size.height / (spanY * 1.35))
+            .coerceIn(0.55, 3.2) * userScale).toFloat()
         fun project(p: BusCard.Point): Offset = Offset(
-            (size.width / 2 + (worldX(p.lng, zoom) - cx) * scale).toFloat(),
-            (size.height / 2 + (worldY(p.lat, zoom) - cy) * scale).toFloat(),
+            (size.width / 2 + pan.x + (worldX(p.lng, zoom) - cx) * scale).toFloat(),
+            (size.height / 2 + pan.y + (worldY(p.lat, zoom) - cy) * scale).toFloat(),
         )
         if (tiles.isEmpty()) {
             // Schematic fallback (offline / tiles blocked): streets grid + parks.
@@ -420,8 +469,8 @@ private fun BusMap(data: BusCard.Data, zoomOffset: Int, modifier: Modifier = Mod
         } else {
             val tilePx = (256.0 * scale).toFloat()
             for ((key, bmp) in tiles) {
-                val left = size.width / 2 + (key.x * 256.0 - cx) * scale
-                val top = size.height / 2 + (key.y * 256.0 - cy) * scale
+                val left = size.width / 2 + pan.x + (key.x * 256.0 - cx) * scale
+                val top = size.height / 2 + pan.y + (key.y * 256.0 - cy) * scale
                 if (left + tilePx < 0 || top + tilePx < 0 || left > size.width || top > size.height) continue
                 drawImage(
                     bmp,

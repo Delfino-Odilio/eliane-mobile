@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,10 +46,17 @@ import app.ocmobile.ui.theme.Oc
  */
 @Composable
 fun BetaFinalHost() {
-    if (Graph.prefs.betaFinalSeenVersion >= BETA_FINAL_VERSION.toLong()) return
+    var visible by remember { mutableStateOf(Graph.prefs.betaFinalSeenVersion < BETA_FINAL_VERSION.toLong()) }
+    if (!visible) return
     val c = Oc.c
     var step by remember { mutableIntStateOf(0) }
-    fun finish() { Graph.prefs.betaFinalSeen = true; Graph.prefs.betaFinalSeenVersion = BETA_FINAL_VERSION.toLong() }
+    fun finish() {
+        // Hide first: prefs are not Compose state, so writing them alone never
+        // recomposed this host and "Entendi!" looked dead / the popup stayed.
+        visible = false
+        Graph.prefs.betaFinalSeen = true
+        Graph.prefs.betaFinalSeenVersion = BETA_FINAL_VERSION.toLong()
+    }
     Dialog(onDismissRequest = ::finish, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(
             Modifier.fillMaxSize().background(c.scrim)
