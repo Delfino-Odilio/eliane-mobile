@@ -140,7 +140,7 @@ object Places {
             Triple(o.str("display_name") ?: q, la, lo)
         }
         if (list.isEmpty()) return null
-        val pick = if (biasLat != null && biasLng != null) list.minByOrNull { haversine(biasLat, biasLng, it.second, it.third) } else list.first()
+        val pick = (if (biasLat != null && biasLng != null) list.minByOrNull { haversine(biasLat, biasLng, it.second, it.third) } else list.first()) ?: list.first()
         val name = pick.first.substringBefore(", ").trim().ifEmpty { q.substringBefore(",").trim() }
         return Place(name, pick.first, pick.second, pick.third)
     }

@@ -10,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -697,7 +698,7 @@ object SiuBus {
         val allIts = infos.flatMap { it.third?.arrivals.orEmpty().mapNotNull { a -> a.itinerary } }.distinct()
         val geos = parallelMap(allIts, 8) { it to geometry(it) }.mapNotNull { (id, g) -> if (g != null) id to g else null }.toMap()
         val addr = if (place == null) runCatching { Places.reverse(la, lo, googleKey) }.getOrNull() else place.address
-        buildJsonObject {
+        return buildJsonObject {
             if (q != null) put("query", q)
             place?.let { p ->
                 putJsonObject("place") { put("name", p.name); put("address", p.address); put("lat", p.lat); put("lng", p.lng) }
