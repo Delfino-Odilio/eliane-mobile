@@ -14,6 +14,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // no saved state: the app was started fresh, not brought back from the background
         if (savedInstanceState == null) app.ocmobile.ui.NavMemory.startFresh()
+        // First-token latency only: warm the chosen brain while the UI draws, so the
+        // first message does not pay server-start/TLS setup. Idempotent, one brain.
+        runCatching { app.ocmobile.data.Hybrid.prewarm() }
         setContent { OcTheme { OcRoot(); app.ocmobile.ui.components.BusPermissionHost() } }
         handle(intent)
     }

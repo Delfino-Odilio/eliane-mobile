@@ -19,6 +19,15 @@ class BusIntentTest {
         assertEquals("0202", BusIntent.parse("quando passa a linha 0202?")?.line)
     }
 
+    @Test fun lineAtPlaceNatural() {
+        val a = BusIntent.parse("o 104 estive na avenida poty Velho passando pelo comércio sao braz")
+        assertEquals(BusIntent.Kind.LINE, a?.kind)
+        assertEquals("104", a?.line)
+        assertEquals(BusIntent.Kind.LINE, BusIntent.parse("104 passando pelo comércio São Braz")?.kind)
+        assertEquals(BusIntent.Kind.LINE, BusIntent.parse("o 204 está perto da Fripisa?")?.kind)
+        assertEquals(BusIntent.Kind.STOP, BusIntent.parse("ônibus passando na avenida Poty Velho")?.kind)
+    }
+
     @Test fun destinationNatural() {
         val a = BusIntent.parse("qual ônibus perto de mim vai para o INSS da zona leste?")
         assertEquals(BusIntent.Kind.DESTINATION, a?.kind)
@@ -67,5 +76,7 @@ class BusIntentTest {
         assertNull(BusIntent.parse("atualiza o aplicativo"))
         assertNull(BusIntent.parse("salva esse arquivo nos favoritos"))
         assertNull(BusIntent.parse("compartilha essa foto"))
+        assertNull(BusIntent.parse("o 104 é o número da minha casa"))
+        assertNull(BusIntent.parse("passei pela avenida Poty Velho hoje"))
     }
 }

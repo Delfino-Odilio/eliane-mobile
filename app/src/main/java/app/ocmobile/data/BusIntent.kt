@@ -42,7 +42,9 @@ object BusIntent {
         // "linha 202", "ônibus 0202", "202 tá onde", "quando passa o 202"
         val patterns = listOf(
             Regex("\\b(?:linha|onibus|bus)\\s+(?:numero\\s+)?(0?\\d{3,4})\\b"),
-            Regex("\\b(0?\\d{3,4})\\s+(?:ta|esta|vem|passa|passar|chega|chegar|parou)\\b"),
+            Regex("\\b(0?\\d{3,4})\\s+(?:ta|esta|estive|esteve|estava|estiver|vem|passa|passar|passando|passou|chega|chegar|chegando|parou)\\b"),
+            Regex("^(?:o|a)\\s+(0?\\d{3,4})\\s+(?:na|no|em|perto\\s+d[aoe])\\b"),
+            Regex("\\b(0?\\d{3,4})\\s+(?:na|no|em|perto\\s+d[aoe]|passando\\s+pel[ao])\\b"),
             Regex("\\b(?:passa|chega|vem)\\s+(?:o\\s+)?(?:onibus\\s+|linha\\s+)?(0?\\d{3,4})\\b"),
         )
         for (p in patterns) p.find(t)?.groupValues?.getOrNull(1)?.let { return it }
@@ -60,6 +62,24 @@ object BusIntent {
         for (p in patterns) {
             val v = cleanPlace(p.find(t)?.groupValues?.getOrNull(1))
             if (v != null && v !in setOf("mais perto", "mais perto de mim", "perto de mim", "perto daqui")) return v
+        }
+        return null
+    }
+
+    /** Place named with a line: "o 104 esteve na avenida Poty Velho, passando pelo comércio São Braz". */
+    private fun placeOf(t: String): String? {
+        val patterns = listOf(
+            Regex("\\bpassando\\s+(?:pel[ao]|por)\\s+(.+)$"),
+            Regex("\\b(?:estive|esteve|estava|esta|ta|passou|passando|chegando)\\s+(?:na|no|em|perto\\s+d[aoe])\\s+(.+)$"),
+            Regex("\\b0?\\d{3,4}\\s+(?:na|no|em|perto\\s+d[aoe])\\s+(.+)$"),
+            Regex("\\b(?:avenida|av|rua|praca|comercio|bairro|terminal|shopping|hospital|escola|mercado)\\s+(.+)$"),
+        )
+        for (p in patterns) {
+            val raw = p.find(t)?.groupValues?.getOrNull(1) ?: continue
+            // Keep the whole reference ("avenida poty velho passando pelo comercio sao braz")
+            // only when it came from the location verb; a bare street word is the place itself.
+            val v = cleanPlace(raw.replace(Regex("\\s+passando\\s+pel[ao]\\s+"), " perto de "))
+            if (v != null && v !in setOf("centro", "bairro", "cidade")) return v
         }
         return null
     }
@@ -130,11 +150,16 @@ object BusIntent {
         }
 
         // A named line asked about directly: "ônibus 202 tá onde?", "quando passa a linha 0202?"
-        val lineCue = Regex("\\b(ta onde|esta onde|onde esta|onde ta|quando passa|quando chega|que horas passa|perto de mim|perto daqui|proximo|proxima|chegando|passando)\\b")
+        val place = placeOf(t)
+        val lineCue = Regex("\\b(ta onde|esta onde|onde esta|onde ta|quando passa|quando chega|que horas passa|perto de mim|perto daqui|proximo|proxima|chegando|passando|passou|estive|esteve|estava|esta|ta)\\b")
             .containsMatchIn(t)
-        if (line != null && (lineCue || Regex("^(linha|onibus)\\s+0?\\d{3,4}$").containsMatchIn(t))) {
-            return Intent(Kind.LINE, line = line, stopQuery = stopOf(t))
+        if (line != null && (lineCue || place != null || Regex("^(linha|onibus)\\s+0?\\d{3,4}$").containsMatchIn(t))) {
+            return Intent(Kind.LINE, line = line, stopQuery = stopOf(t) ?: place)
         }
+        // No line named, but a bus at a named place: "ônibus passando na avenida Poty Velho".
+        if (hasBus && place != null &&
+            Regex("\\b(passando|passou|chegando|perto|onde|qual|quais|cade)\\b").containsMatchIn(t)
+        ) return Intent(Kind.STOP, stopQuery = place)
 
         // Named stop / landmark: "próximos ônibus na parada da Fripisa", "qual parada fica perto do INSS?"
         val stop = stopOf(t)

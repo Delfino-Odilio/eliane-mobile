@@ -5,6 +5,7 @@ import app.ocmobile.runtime.RuntimeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -214,6 +215,8 @@ object BrainCommands {
             effective.stopQuery == null && lastBusStop == null)
         if (needsLocation) BusPermissions.ensureLocation()?.let { return Hybrid.Reply(it, label) }
         val result = try {
+            // Direct SIU answer in a few seconds: never let a slow endpoint hold chat/voice.
+            withTimeoutOrNull(12_000) {
             when (effective.kind) {
                 BusIntent.Kind.ALERTS -> BusResult(busAlertsText())
                 BusIntent.Kind.SHARE -> BusResult(busShareText())
@@ -226,7 +229,7 @@ object BrainCommands {
                 }
                 BusIntent.Kind.LINE -> {
                     val pos = PhoneBridge.busLocation()
-                    busLineText(effective.line.orEmpty(), pos.latitude, pos.longitude)
+                    busLineText(effective.line.orEmpty(), pos.latitude, pos.longitude, effective.stopQuery)
                 }
                 BusIntent.Kind.DESTINATION -> {
                     val pos = PhoneBridge.busLocation()
@@ -239,6 +242,12 @@ object BrainCommands {
                 BusIntent.Kind.ALERT -> BusResult(busAlertAddText(effective))
                 BusIntent.Kind.REFRESH -> error("unreachable")
             }
+            } ?: BusResult(
+                if (lastBusAnswer.isNotBlank() && System.currentTimeMillis() - lastBusAt < 30 * 60_000)
+                    "O SIU demorou agora. Última previsão que peguei pode ter mudado:\n$lastBusAnswer"
+                else "O SIU demorou para responder agora. Pergunte de novo em instantes que eu confiro ao vivo.",
+                lastBusCard,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -618,8 +627,8 @@ object BrainCommands {
         )
     }
 
-    private suspend fun busLineText(line: String, lat: Double, lng: Double): BusResult {
-        val root = JSONObject(SiuBus.lineNearbyJson(line, lat, lng, limit = 12))
+    private suspend fun busLineText(line: String, lat: Double, lng: Double, place: String? = null): BusResult {
+        val root = JSONObject(SiuBus.lineNearbyJson(line, lat, lng, limit = 8))
         val rows = arrivalsOf(root.optJSONArray("arrivals"))
             .distinctBy { "${it.optString("stop_name")}|${it.optString("direction")}|${it.optString("forecast")}" }
             .take(12)
@@ -645,10 +654,16 @@ object BrainCommands {
                 .ifBlank { "Nenhuma previsão da linha $line nas paradas próximas de você agora." } else "",
             prefetchedVehicles = vehicles,
         )
-        if (rows.isEmpty()) return BusResult(card.emptyNote, card)
+        val placeNote = place?.takeIf { it.isNotBlank() }?.let {
+            "Você falou de $it. Não consigo confirmar uma passagem que já passou; conferindo a linha $line ao vivo no SIU agora:\n"
+        }.orEmpty()
+        if (rows.isEmpty()) return BusResult(placeNote + card.emptyNote, card)
         val title = rows.first().let { it.optString("line") + if (it.optString("line_name").isBlank()) "" else " " + it.optString("line_name") }
+        val vehicleNote = vehicles.minByOrNull { it.distanceM }?.let {
+            "Ônibus da linha mais perto de você agora: a ${fmtDist(it.distanceM)} (posição ao vivo do SIU).\n"
+        }.orEmpty()
         return BusResult(
-            "Linha $title perto de você:\n" + rows.joinToString("\n") {
+            placeNote + vehicleNote + "Linha $title perto de você:\n" + rows.joinToString("\n") {
                 arrivalLine(it, it.optString("stop_name"), it.optInt("stop_distance_m"))
             }, card,
         )

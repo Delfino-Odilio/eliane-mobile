@@ -203,7 +203,12 @@ object Hybrid {
      * running); online chosen = warm the OpenRouter connection and never touch local.
      * ElevenLabs TLS warms either way when its voice is on.
      */
+    @Volatile private var lastWarmAt = 0L
+
     fun prewarm() {
+        val now = System.currentTimeMillis()
+        if (now - lastWarmAt < 60_000) return
+        lastWarmAt = now
         if (chosenBrain() == "local") {
             if (!Graph.devices.isRemote && Graph.runtime.state.value !is RuntimeState.Running)
                 runCatching { Graph.runtime.startServer() }
@@ -295,6 +300,22 @@ object Hybrid {
         }
     }
 
+    /** Drops repeated tool narration ("vou conferir…", "vou verificar…") and duplicate lines. */
+    private fun cleanNarration(text: String): String {
+        val seenNarration = HashSet<String>()
+        val out = mutableListOf<String>()
+        for (line in text.lines()) {
+            val key = line.trim().lowercase()
+            if (key.isBlank()) { if (out.lastOrNull()?.isNotBlank() == true) out.add(line); continue }
+            val narration = Regex("^(vou|deixa eu|agora vou|primeiro vou)\\b.*\\b(conferir|verificar|checar|olhar|buscar|procurar|consultar)\\b")
+                .containsMatchIn(key)
+            if (narration && !seenNarration.add(key.take(48))) continue
+            if (out.lastOrNull()?.trim()?.lowercase() == key) continue
+            out.add(line)
+        }
+        return out.joinToString("\n").trim()
+    }
+
     private suspend fun localAskOnce(
         ctx: Context,
         text: String,
@@ -306,7 +327,7 @@ object Hybrid {
     ): Reply {
         if (Graph.runtime.state.value !is RuntimeState.Running && !Graph.devices.isRemote) {
             Graph.runtime.startServer()
-            withTimeoutOrNull(180_000) { Graph.runtime.state.first { it is RuntimeState.Running } }
+            withTimeoutOrNull(45_000) { Graph.runtime.state.first { it is RuntimeState.Running } }
                 ?: throw IllegalStateException("O cérebro local ainda está iniciando. Tente de novo em instantes.")
         }
         val id = sessionId ?: Graph.chats.createSession(CHAT_DIR.also {
@@ -342,7 +363,9 @@ object Hybrid {
         // Never wait here: a fast reply may never show a busy status, and waiting
         // for one held the answer back. The loop below watches status live.
         var wasBusy = Graph.chats.statuses.value[id] != null
-        val deadline = System.currentTimeMillis() + 15 * 60_000
+        var lastChangeAt = System.currentTimeMillis()
+        var lastShape = ""
+        val deadline = System.currentTimeMillis() + 90_000
         while (System.currentTimeMillis() < deadline) {
             val fresh = chat.messages.drop(beforeCount).filter { !it.info.isUser }
             if (!visible && fresh.any { m -> m.parts.any { p -> (p.type == "text" && p.text.isNotBlank()) || p.type == "tool" } }) {
@@ -350,19 +373,32 @@ object Hybrid {
             }
             // stream the whole time, not only until the first visible chunk: every
             // change of the text so far goes out, so voice/home never freeze mid-reply
-            val soFar = fresh.flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text }
+            val soFar = cleanNarration(fresh.flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text })
             if (soFar.isNotBlank() && soFar != lastEmitted) { lastEmitted = soFar; onDelta(soFar, localLabel) }
+            val shape = soFar.length.toString() + ":" + fresh.flatMap { it.parts }.count { it.type == "tool" }
+            if (shape != lastShape) { lastShape = shape; lastChangeAt = System.currentTimeMillis() }
             val busy = Graph.chats.statuses.value[id] != null
             if (busy) wasBusy = true
             // never became busy and nothing arrived: the send died silently — fail in
             // ~90s with a spoken error instead of Thinking for the full 15 minutes
-            if (!wasBusy && !visible && System.currentTimeMillis() - sentAt > 90_000)
-                throw IllegalStateException("O cérebro local não respondeu. Tente de novo.")
+            if (!visible && System.currentTimeMillis() - sentAt > 35_000) {
+                runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
+                throw IllegalStateException("O cérebro local demorou para começar. Parei esse turno para não travar o chat — tente de novo ou troque para o online em /provedor.")
+            }
+            // Tool loop guard: many tool steps with no final answer = stop, keep partial.
+            val toolSteps = fresh.flatMap { it.parts }.count { it.type == "tool" }
+            if (toolSteps >= 12 && System.currentTimeMillis() - sentAt > 45_000) break
             // a completed message is not the end while the session is still busy (tool
             // steps / follow-up messages may still come): only finish once it is idle
             val done = chat.messages.drop(beforeCount).any { !it.info.isUser && it.info.time.completed != null }
             if (!busy && (done || wasBusy)) break
-            delay(50) // event text is already in memory; a long poll only delays showing it
+            // Answer complete and unchanged for 6s but status never went idle:
+            // end the turn instead of "Trabalhando" minutes after the full reply.
+            if (done && soFar.isNotBlank() && System.currentTimeMillis() - lastChangeAt > 6_000) {
+                runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
+                break
+            }
+            delay(if (visible) 50 else 16) // first visible text fast, then relax
         }
         val reply = chat.messages.drop(beforeCount).lastOrNull { !it.info.isUser }
             ?: chat.messages.lastOrNull { !it.info.isUser && it.id !in beforeIds }
@@ -377,14 +413,17 @@ object Hybrid {
         }
         // last chunk may have landed during the settle delay above; the spoken answer
         // is every fresh message, not only the last one
-        val finalText = chat.messages.drop(beforeCount).filter { !it.info.isUser }
-            .flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text }
-        val answer = finalText.trim().ifBlank {
+        val timedOut = System.currentTimeMillis() >= deadline && Graph.chats.statuses.value[id] != null
+        if (timedOut) runCatching { withTimeoutOrNull(3_000) { Graph.chats.stop(id) } }
+        val finalText = cleanNarration(chat.messages.drop(beforeCount).filter { !it.info.isUser }
+            .flatMap { it.parts }.filter { it.type == "text" }.joinToString("\n\n") { it.text })
+        val answer = (finalText.trim() + if (timedOut && finalText.isNotBlank())
+            "\n\n(Parei esse turno porque demorou demais — isso é a resposta parcial. Peça para continuar ou tente de novo.)" else "").ifBlank {
             reply?.parts?.filter { it.type == "text" }?.joinToString("\n\n") { it.text }?.trim().orEmpty()
         }
-        if (answer.isBlank()) throw IllegalStateException("O cérebro local não respondeu. Tente de novo.")
-        if (System.currentTimeMillis() >= deadline && Graph.chats.statuses.value[id] != null)
-            throw IllegalStateException("O cérebro local demorou demais e a resposta foi cortada. Tente de novo.")
+        if (answer.isBlank()) throw IllegalStateException(
+            if (timedOut) "O cérebro local demorou demais e parei esse turno para não travar o chat. Tente de novo ou troque para o online em /provedor."
+            else "O cérebro local não respondeu. Tente de novo.")
         if (finalText.isNotBlank() && finalText != lastEmitted) onDelta(finalText, localLabel)
         reply?.let { recordOrigin(it.id, localLabel) }
         return Reply(answer, localLabel, id)

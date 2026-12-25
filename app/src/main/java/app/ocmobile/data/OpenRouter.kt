@@ -28,7 +28,7 @@ object OpenRouter {
     private const val API = "https://openrouter.ai/api/v1"
 
     private val http = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS).readTimeout(120, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
         // reuse the TLS connection across turns; ping keeps a long stream provably alive
         .connectionPool(ConnectionPool(4, 5, TimeUnit.MINUTES))
         .pingInterval(25, TimeUnit.SECONDS).build()
@@ -166,16 +166,16 @@ object OpenRouter {
         val call = http.newCall(req)
         // total cap for the whole turn (connect + streaming): a slow drip must not
         // hold the chat/voice forever; the per-read timeout alone never fires then
-        call.timeout().timeout(5, TimeUnit.MINUTES)
+        call.timeout().timeout(90, TimeUnit.SECONDS)
         // cancelling this coroutine (user stops / screen leaves) must cut the socket too
         currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
             if (cause != null) runCatching { call.cancel() }
         }
+        val out = StringBuilder()
         try {
             call.execute().use { r ->
                 if (!r.isSuccessful) throw IllegalStateException(errorOf(r.code, r.body?.string().orEmpty()))
                 val source = r.body?.source() ?: throw IllegalStateException("A OpenRouter não respondeu. Tente de novo.")
-                val out = StringBuilder()
                 var lastEmitAt = 0L
                 var sawDone = false
                 var finish: String? = null
@@ -238,7 +238,14 @@ object OpenRouter {
             // not a timeout, and must not surface as an error message
             if (!currentCoroutineContext().isActive || call.isCanceled())
                 throw CancellationException("OpenRouter request cancelled").apply { initCause(e) }
-            // OkHttp's whole-call timeout (or a socket read timeout) lands here
+            // OkHttp's whole-call timeout (or a socket read timeout) lands here:
+            // keep whatever already streamed instead of holding the UI or losing it.
+            val partial = out.toString().trim()
+            if (partial.isNotBlank()) {
+                val cut = partial + "\n\n(Parei porque o online demorou demais — resposta parcial. Peça para continuar ou tente de novo.)"
+                withContext(Dispatchers.Main) { onDelta(cut) }
+                return@withContext cut
+            }
             throw IllegalStateException("A OpenRouter demorou demais para responder. Tente de novo ou escolha outro modelo.")
         } catch (e: java.io.IOException) {
             // cancelling the call cuts the socket: same cancellation, not a failure

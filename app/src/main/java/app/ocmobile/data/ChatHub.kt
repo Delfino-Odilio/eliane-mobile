@@ -729,7 +729,7 @@ private fun workspaceInstruction(dir: String) = "This chat has its own folder, $
 
 // the tool steps stay folded until the user opens them, so the agent says in a line what it is about to do,
 // the way Claude Code and Codex narrate their work, and the chat reads as a story instead of a closed box
-private const val NARRATE_INSTRUCTION = "Before each group of tool calls, write one short sentence in the user's language saying what you are about to do and why, for example \"Let me check how the tests run.\" or \"The error comes from the parser, fixing it now.\" Keep it to one line and don't repeat it after the tools." // i18n-ignore
+private const val NARRATE_INSTRUCTION = "Do not narrate tool use repeatedly. For simple questions answer directly with no tools and no narration. For real work, at most one short sentence total before tools, never repeat 'vou conferir/verificar/checar' variants, use at most 3 tool groups, never retry the same failing tool more than once, and stop with a clear partial answer instead of looping." // i18n-ignore
 
 // "Replies with sections" on: the app frames each part that starts with a heading as a card of its own, so
 // the agent has to write those headings; without them the reply stayed one plain block (reported in the chat)
