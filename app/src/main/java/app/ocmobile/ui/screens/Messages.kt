@@ -943,7 +943,14 @@ private fun SentImages(images: List<Part>, onImage: (String) -> Unit) {
 private fun LimitCard(message: String, sessionId: String) {
     val c = Oc.c
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val next = remember { app.ocmobile.data.Limits.nextFree() }
+    var dismissed by remember(sessionId, message) { mutableStateOf(false) }
+    if (dismissed) return
+    // Free usage is capped per provider: another model of the same provider
+    // would hit the same wall, so skip that provider entirely.
+    val next = remember { app.ocmobile.data.Limits.nextFree(avoid = Graph.prefs.providerId) }
+    val lastText = Graph.chats.chat(sessionId).messages.lastOrNull { it.info.isUser }
+        ?.parts?.filter { it.type == "text" && it.raw.str("synthetic") != "true" }
+        ?.joinToString("\n") { it.text }.orEmpty()
     app.ocmobile.ui.components.Notice(
         Ic.Clock, "This model's limit is used up for now",
         "Free models have their own daily allowance on OpenCode's side. Another model usually still works, and this one comes back later.",
@@ -952,11 +959,20 @@ private fun LimitCard(message: String, sessionId: String) {
             if (next != null) app.ocmobile.ui.components.NoticeButton("Go on with ${next.third}", {
                 val p = Graph.prefs
                 p.providerId = next.first; p.modelId = next.second; p.variant = ""
-                val last = Graph.chats.chat(sessionId).messages.lastOrNull { it.info.isUser }
-                val text = last?.parts?.filter { it.type == "text" && it.raw["synthetic"]?.toString() != "true" }?.joinToString("\n") { it.text }.orEmpty()
-                if (text.isNotBlank()) Graph.scope.launch { runCatching { Graph.chats.send(ctx, sessionId, text, emptyList()) } }
+                if (lastText.isNotBlank()) Graph.scope.launch { runCatching { Graph.chats.send(ctx, sessionId, lastText, emptyList()) } }
             }, primary = true)
+            app.ocmobile.ui.components.NoticeButton("Usar online", {
+                if (lastText.isNotBlank()) Graph.chats.draft(sessionId, lastText)
+                if (app.ocmobile.data.Hybrid.switchBrain("online"))
+                    Graph.chats.toasts.tryEmit("Cérebro online ligado — sua mensagem ficou preservada no campo, toque em enviar.")
+                else Graph.chats.openRequest.value = "route:openrouter"
+            })
             app.ocmobile.ui.components.NoticeButton("Change model", { app.ocmobile.ui.components.UiRequests.pickModel++ })
+            app.ocmobile.ui.components.NoticeButton("Parar", {
+                dismissed = true
+                Graph.chats.dismissLimit(sessionId)
+                Graph.scope.launch { runCatching { Graph.chats.stop(sessionId) } }
+            }, danger = true)
         },
     )
 }

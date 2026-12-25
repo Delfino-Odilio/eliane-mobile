@@ -99,6 +99,7 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
     val sessions by hub.sessions.collectAsState()
     val statuses by hub.statuses.collectAsState()
     val retries by hub.retries.collectAsState()
+    val limitNotices by hub.limitNotices.collectAsState()
     val perms by hub.permissions.collectAsState()
     val questions by hub.questions.collectAsState()
     val session = sessions.firstOrNull { it.id == id } ?: hub.session(id)
@@ -447,7 +448,32 @@ fun ChatScreen(id: String, nav: Nav, onMenu: () -> Unit) {
                                 "Play with Eliane while you wait ›", size = 13.sp, color = c.textDim,
                                 modifier = Modifier.clip(Oc.round(8.dp)).clickable { nav.push(app.ocmobile.ui.Route.Mascot) }.padding(vertical = 4.dp),
                             )
-                            retries[id]?.let { RetryCard(it, nav, onStop = { scope.launch { runCatching { Graph.chats.stop(id) } } }) }
+                            (limitNotices[id] ?: retries[id])?.let { info ->
+                                RetryCard(info, nav,
+                                    onFree = {
+                                        scope.launch {
+                                            val ok = runCatching { Graph.chats.continueWithFree(id, info.cappedProvider) }.getOrDefault(false)
+                                            if (!ok) nav.push(app.ocmobile.ui.Route.Login)
+                                        }
+                                    },
+                                    onOnline = {
+                                        val lastText = chat.messages.lastOrNull { it.info.isUser }?.parts
+                                            ?.filter { it.type == "text" && it.raw.str("synthetic") != "true" }
+                                            ?.joinToString("\n") { it.text }.orEmpty()
+                                        if (app.ocmobile.data.Hybrid.switchBrain("online")) {
+                                            hub.dismissLimit(id)
+                                            if (lastText.isNotBlank()) state.text = lastText
+                                            hub.toasts.tryEmit("Cérebro online ligado — sua mensagem voltou para o campo, toque em enviar.")
+                                        } else {
+                                            if (lastText.isNotBlank()) state.text = lastText
+                                            nav.push(app.ocmobile.ui.Route.OpenRouter)
+                                        }
+                                    },
+                                    onStop = {
+                                        hub.dismissLimit(id)
+                                        scope.launch { runCatching { Graph.chats.stop(id) } }
+                                    })
+                            }
                             val stall = Graph.chats.stalled.collectAsState().value[id]
                             if (stall != null && !busy && !sendingNow) StallCard(stall, onAgain = {
                                 Graph.chats.stalled.value = Graph.chats.stalled.value - id
@@ -874,21 +900,21 @@ private fun StallCard(s: app.ocmobile.data.ChatHub.Stall, onAgain: () -> Unit, o
 }
 
 @Composable
-private fun RetryCard(r: app.ocmobile.data.RetryInfo, nav: Nav, onStop: () -> Unit) {
+private fun RetryCard(r: app.ocmobile.data.RetryInfo, nav: Nav, onFree: () -> Unit = {}, onOnline: () -> Unit = {}, onStop: () -> Unit) {
     val c = Oc.c
     val ctx = LocalContext.current
-    val free = r.message.contains("Free usage", ignoreCase = true)
+    val free = r.cappedProvider != null || app.ocmobile.data.Limits.isLimit(null, r.message)
     val vpn = free && app.ocmobile.runtime.Dns.onVpn(ctx)
     val dns = !free && Regex("EAI_AGAIN|ENOTFOUND|getaddrinfo").containsMatchIn(r.message) // i18n-ignore
     app.ocmobile.ui.components.Notice(
         if (free) Ic.Clock else Ic.Warning,
         if (free) "The free limit is used up" else if (dns) "No connection to the provider" else r.title ?: "The provider is not answering",
-        if (free) app.ocmobile.data.I18n.t("OpenCode's server caps the built-in free models, and waiting doesn't always help. Another free model or your own provider goes on right away.") +
+        if (free) "Parei o turno para não ficar trabalhando até a próxima tentativa. Sua mensagem ficou preservada: troque para outro modelo grátis e reenvie, use o cérebro online, ou pare aqui." +
             (if (vpn) " " + app.ocmobile.data.I18n.t("A VPN shares its address with other people, and the cap counts all of them. Add Eliane to your VPN's exceptions (split tunneling) and the free models go out from your own address while the VPN stays on.") else "")
         else if (dns) "The phone couldn't look up the provider's address. Check the internet, or turn off the VPN or Private DNS for a moment."
         else "OpenCode keeps trying by itself. Stop it to send your next message with another model.",
         app.ocmobile.ui.components.Tone.Wait, Modifier.padding(top = 12.dp),
-        meta = r.nextAt?.let { at -> {
+        meta = if (free) null else r.nextAt?.let { at -> {
             var left by androidx.compose.runtime.remember(at) { androidx.compose.runtime.mutableLongStateOf(at - System.currentTimeMillis()) }
             androidx.compose.runtime.LaunchedEffect(at) { while (left > 0) { kotlinx.coroutines.delay(1000); left = at - System.currentTimeMillis() } }
             if (left > 0) {
@@ -900,10 +926,13 @@ private fun RetryCard(r: app.ocmobile.data.RetryInfo, nav: Nav, onStop: () -> Un
         actions = {
             // the exceptions live in the VPN app; the phone's VPN page opens its settings with the gear
             if (vpn) app.ocmobile.ui.components.NoticeButton("VPN settings", { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_VPN_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } }, primary = true)
-            if (free) app.ocmobile.ui.components.NoticeButton("Free options", { nav.push(app.ocmobile.ui.Route.Login) }, primary = !vpn)
+            if (free) {
+                app.ocmobile.ui.components.NoticeButton("Opções gratuitas", onFree, primary = !vpn)
+                app.ocmobile.ui.components.NoticeButton("Usar online", onOnline)
+            }
             else app.ocmobile.ui.components.NoticeButton("Connect provider", { nav.push(app.ocmobile.ui.Route.Providers) }, primary = true)
             r.link?.let { l -> app.ocmobile.ui.components.NoticeButton(r.label?.replaceFirstChar { it.uppercase() } ?: "Open", { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(l)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) }
-            app.ocmobile.ui.components.NoticeButton("Stop", onStop, danger = true)
+            app.ocmobile.ui.components.NoticeButton(if (free) "Parar" else "Stop", onStop, danger = true)
         },
     )
 }

@@ -162,13 +162,25 @@ object BackupArchive {
 
     private fun isAutoExecutableLocation(path: String): Boolean {
         val p = "/$path/"
+        // A restored backup must not plant code OpenCode or language runtimes load
+        // automatically. Removing the executable bit is not enough for JS/TS/Python
+        // plugins, tools, agents, commands, skills, integrations or .pth hooks.
         return p.contains("/.git/hooks/") && !path.endsWith(".sample") ||
-            path.startsWith("root/.local/bin/") ||
-            path.startsWith("root/bin/") ||
-            path.startsWith("root/.config/opencode/plugin/") ||
-            path.startsWith("root/.config/opencode/plugins/") ||
-            path.startsWith("root/.config/systemd/user/") ||
-            path.startsWith("root/.local/share/systemd/user/")
+            p.contains("/.opencode/") ||
+            p.contains("/node_modules/") ||
+            path.endsWith(".pth") ||
+            path == "root/work/opencode.json" || path == "root/work/opencode.jsonc" ||
+            listOf(
+                "root/.local/bin/", "root/bin/", "root/.bun/bin/", "root/.cargo/bin/",
+                "root/.npm-global/bin/", "root/.local/share/opencode/bin/",
+                "root/.config/systemd/user/", "root/.local/share/systemd/user/",
+                "root/.config/opencode/plugin/", "root/.config/opencode/plugins/",
+                "root/.config/opencode/tool/", "root/.config/opencode/tools/",
+                "root/.config/opencode/agent/", "root/.config/opencode/agents/",
+                "root/.config/opencode/command/", "root/.config/opencode/commands/",
+                "root/.config/opencode/skill/", "root/.config/opencode/skills/",
+                "root/.config/opencode/integrations/"
+            ).any { path.startsWith(it) }
     }
 
     internal fun normalize(raw: String): String? {

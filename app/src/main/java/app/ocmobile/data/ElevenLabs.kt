@@ -130,7 +130,8 @@ object ElevenLabs {
 
     private fun register(gen: Int, call: Call) {
         synchronized(calls) { calls.getOrPut(gen) { mutableSetOf() } += call }
-        if (gen != generation.get()) call.cancel()
+        // -1 is the prefetch generation: valid until stop() cancels it
+        if (gen != -1 && gen != generation.get()) call.cancel()
     }
 
     private fun unregister(gen: Int, call: Call) {

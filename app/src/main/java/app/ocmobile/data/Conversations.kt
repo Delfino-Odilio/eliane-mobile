@@ -172,7 +172,10 @@ object Conversations {
         val conv = all.firstOrNull { it.id == id } ?: return all
         if (conv.trashed) return all // deleted chat: sending/voice never resurrects it
         val last = conv.turns.lastOrNull()
-        val duplicate = last != null && last.role == turn.role && last.content == turn.content
+        // Only an immediate retry is a duplicate; a later identical "oi"/"sim"
+        // is a real new turn and must be saved.
+        val duplicate = last != null && last.role == turn.role && last.content == turn.content &&
+            (now == 0L || now - conv.updated < 3_000)
         val updated = conv.copy(
             turns = if (duplicate) conv.turns else (conv.turns + turn).takeLast(200),
             updated = if (now > 0) now else conv.updated,

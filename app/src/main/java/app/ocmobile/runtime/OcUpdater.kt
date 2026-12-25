@@ -47,11 +47,12 @@ class OcUpdater(private val rt: RuntimeController, private val scope: CoroutineS
     val previous get() = prefs.ocPrevVersion.takeIf { it.isNotBlank() && prev.exists() }
 
     fun start() {
+        // OpenCode stays pinned until the user explicitly asks to check/update.
+        // Automatic download/switch contradicted that choice and could replace the
+        // local brain without consent; manual check() from Settings still works.
         scope.launch {
-            delay(180_000)
             while (true) {
                 dropPrevious()
-                if (System.currentTimeMillis() - prefs.ocChecked > 24 * 3600_000L) check()
                 delay(3600_000)
             }
         }

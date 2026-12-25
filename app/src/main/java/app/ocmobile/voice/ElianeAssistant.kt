@@ -79,6 +79,9 @@ class AssistantActivity : ComponentActivity() {
         setContent {
             OcTheme {
                 VoiceMode(sessionId = null, cloudLook = true) { finish() }
+                // Bus questions by voice may need location/GPS/notification permission:
+                // without this host the request had no visible screen and waited for timeout.
+                app.ocmobile.ui.components.BusPermissionHost()
             }
         }
     }

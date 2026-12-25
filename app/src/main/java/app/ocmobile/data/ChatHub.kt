@@ -43,6 +43,21 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     val loaded = MutableStateFlow(false)
     /** Why sessions are retrying: free-tier limit, provider error and so on. */
     val retries = MutableStateFlow<Map<String, RetryInfo>>(emptyMap())
+    /** Free-limit notice kept after the turn is stopped, until the user chooses what to do. */
+    val limitNotices = MutableStateFlow<Map<String, RetryInfo>>(emptyMap())
+    private val limitStoppedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    fun dismissLimit(id: String) { limitNotices.update { it - id } }
+    private fun stopForLimit(id: String, info: RetryInfo) {
+        limitNotices.update { it + (id to info) }
+        retries.update { it - id }
+        statuses.update { it - id }
+        saveBusy()
+        val now = System.currentTimeMillis()
+        if (now - (limitStoppedAt[id] ?: 0L) < 5_000) return
+        limitStoppedAt[id] = now
+        stoppedAt[id] = now
+        Graph.scope.launch { runCatching { api.abort(id, session(id)?.directory) } }
+    }
 
     /** A sent message the agent never started on: no work, no reply. What was typed comes back for "Send again". */
     class Stall(val text: String, val atts: List<Attachment>, val error: String?)
@@ -66,9 +81,13 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         val n = continued[id] ?: 0
         if (!prefs.autoContinue || n >= 3) return false
         continued[id] = n + 1
+        val lastUserId = chats[id]?.messages?.lastOrNull { it.info.isUser }?.id
         Graph.scope.launch {
             kotlinx.coroutines.withTimeoutOrNull(15_000) { statuses.first { it[id] == null } }
             delay(2000)
+            // A newer user message supersedes the cut-off turn: never inject
+            // "continue" into the new conversation turn.
+            if (chats[id]?.messages?.lastOrNull { it.info.isUser }?.id != lastUserId) return@launch
             runCatching { send(Graph.app, id, I18n.t("Continue from where you stopped."), emptyList(), internal = true) }
                 .onFailure { toasts.tryEmit(it.message ?: "Couldn't send again") }
         }
@@ -133,7 +152,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         Graph.scope.launch {
             Graph.devices.activeId.drop(1).collect {
                 chats.clear(); all.value = emptyMap(); sessions.value = emptyList(); statuses.value = emptyMap()
-                permissions.value = emptyList(); questions.value = emptyList(); retries.value = emptyMap(); loaded.value = false
+                permissions.value = emptyList(); questions.value = emptyList(); retries.value = emptyMap(); limitNotices.value = emptyMap(); loaded.value = false
             }
         }
         Graph.scope.launch { events.events.collect(::handle) }
@@ -338,11 +357,19 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 val st = p.obj("status")
                 if (t == "retry" && st != null) {
                     val a = st.obj("action")
-                    retries.update { it + (id to RetryInfo(st.str("message") ?: "Retrying…", a?.str("label"), a?.str("link"), a?.str("title"), st.str("next")?.toLongOrNull())) }
-                    if (st.str("message")?.contains("Free usage", ignoreCase = true) == true) fallToFree(id, prefs.providerId, "Zen") // i18n-ignore
-                    // a 429 from Copilot is retried by OpenCode rather than failed
-                    if (st.str("message")?.contains(ToolCallFix.COPILOT_CAPPED) == true && prefs.providerId == FreeModels.COPILOT_ID)
-                        fallToFree(id, FreeModels.COPILOT_ID, "Copilot") // i18n-ignore
+                    val msg = st.str("message") ?: "Retrying…"
+                    val capped = when {
+                        msg.contains("Free usage", ignoreCase = true) -> prefs.providerId
+                        msg.contains(ToolCallFix.COPILOT_CAPPED) && prefs.providerId == FreeModels.COPILOT_ID -> FreeModels.COPILOT_ID
+                        Limits.isLimit(null, msg) -> prefs.providerId
+                        else -> null
+                    }
+                    val info = RetryInfo(msg, a?.str("label"), a?.str("link"), a?.str("title"), st.str("next")?.toLongOrNull(), capped)
+                    // A used-up free allowance is not a reason to keep the turn
+                    // "working" until the next retry (often an hour away), and
+                    // switching models is the user's choice: stop now, keep the
+                    // notice and the message, let them pick free/online/stop.
+                    if (capped != null) stopForLimit(id, info) else retries.update { it + (id to info) }
                 } else retries.update { it - id }
             }
             "session.idle" -> p.str("sessionID")?.let { id -> val was = statuses.value[id]; statuses.update { it - id }; saveBusy(); if (was != null) finished(id) }
@@ -370,11 +397,18 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
                 if (p.str("sessionID")?.let { cutForSend[it]?.let { t -> System.currentTimeMillis() - t < 10_000 } } == true && msg?.let(::isInterrupt) != false) return
                 val cut = p.str("sessionID")
                 if (cut != null && msg != null && isCutOff(msg) && autoContinue(cut)) { toasts.tryEmit(I18n.t("The provider cut the reply off, continuing")); return }
-                if (msg != null) toasts.tryEmit(readable(msg))
-                // Copilot's month is used up: carry on with the model that needs no account
                 val sid = p.str("sessionID")
-                if (sid != null && msg?.contains(ToolCallFix.COPILOT_CAPPED) == true && prefs.providerId == FreeModels.COPILOT_ID)
-                    fallToFree(sid, FreeModels.COPILOT_ID, "Copilot")
+                val capped = when {
+                    msg?.contains("Free usage", ignoreCase = true) == true -> prefs.providerId
+                    msg?.contains(ToolCallFix.COPILOT_CAPPED) == true && prefs.providerId == FreeModels.COPILOT_ID -> FreeModels.COPILOT_ID
+                    msg != null && Limits.isLimit(p.obj("error")?.str("name"), msg) -> prefs.providerId
+                    else -> null
+                }
+                if (sid != null && msg != null && capped != null) {
+                    stopForLimit(sid, RetryInfo(msg, null, null, null, null, capped))
+                    return
+                }
+                if (msg != null) toasts.tryEmit(readable(msg))
                 if (foreground) {
                     // a double knock for a failed reply, unlike the single tick of a finished one
                     Haptics.error()
@@ -452,6 +486,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
         if (!internal) { ChatModels.sent(sessionId); continued.remove(sessionId) }
         val typed = text
         stalled.update { it - sessionId }
+        if (!internal) dismissLimit(sessionId)
         lastError.remove(sessionId)
         // a Mega search: the risk notice on the first one, its instructions and web rules on every message
         val mega = MegaSearch.prepare(sessionId, text, internal)
@@ -572,6 +607,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
      */
     /** Undoes the agent's work from [m] on: those messages go and the files it changed come back as they were. */
     suspend fun undoFrom(sessionId: String, m: ChatMessage) {
+        if (m.id.startsWith("zzzz-")) throw IllegalStateException("Essa mensagem é do cérebro online e não pode ser desfeita no servidor local.")
         val dir = session(sessionId)?.directory
         runCatching { api.abort(sessionId, dir) }
         api.revert(sessionId, dir, m.id)
@@ -588,6 +624,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
 
     /** [drop]: ids of the message's files the user took off while editing; the rest go with the new text. */
     suspend fun edit(ctx: Context, sessionId: String, m: ChatMessage, text: String, atts: List<Attachment>, drop: Set<String> = emptySet()) {
+        if (m.id.startsWith("zzzz-")) throw IllegalStateException("Essa mensagem é do cérebro online e não pode ser editada no servidor local.")
         val dir = session(sessionId)?.directory
         runCatching { api.abort(sessionId, dir) }
         api.revert(sessionId, dir, m.id)
@@ -646,6 +683,9 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     /** The stop button: quietly, with no error sound, no double knock, no sad or happy cloud. */
     suspend fun stop(id: String) {
         stoppedAt[id] = System.currentTimeMillis()
+        retries.update { it - id }
+        statuses.update { it - id }
+        saveBusy()
         api.abort(id, session(id)?.directory)
     }
 
@@ -696,28 +736,33 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     private var switching = false
 
     /**
-     * Zen or Copilot answered with a limit: go on with a free model of another provider (Copilot when signed in)
-     * and resend the last message. With none, the retry card stays and offers the free options.
+     * User chose "Free options" after a limit: switch to another free model
+     * (Copilot when signed in) and resend the preserved last message.
+     * Returns false when no free route is available, so the UI can open the
+     * free-options/login screen instead of pretending it switched.
      */
-    private fun fallToFree(id: String, capped: String, name: String) {
-        if (switching) return
+    suspend fun continueWithFree(id: String, capped: String?): Boolean {
+        if (switching) return false
         switching = true
-        Graph.scope.launch {
-            try {
-                val last = chats[id]?.messages?.lastOrNull { it.info.isUser } ?: return@launch
-                val text = last.parts.filter { it.type == "text" && it.raw.str("synthetic") != "true" }.joinToString("\n") { it.text }
-                if (text.isBlank()) return@launch
-                val next = app.ocmobile.data.Limits.nextFree(avoid = capped)
-                when {
-                    next != null -> { prefs.providerId = next.first; prefs.modelId = next.second; prefs.variant = ""; toasts.tryEmit("$name's free limit is used up, switched to ${next.third}") }
-                    capped != FreeModels.COPILOT_ID && FreeModels.copilotAvailable() && FreeModels.enableCopilot() -> toasts.tryEmit("$name's free limit is used up, switched to GitHub Copilot")
-                    else -> return@launch
-                }
-                edit(Graph.app, id, last, text, emptyList())
-            } catch (e: Exception) {
-                toasts.tryEmit(e.message ?: "Could not switch the model")
-            } finally { switching = false }
-        }
+        try {
+            val last = chats[id]?.messages?.lastOrNull { it.info.isUser } ?: return false
+            val text = last.parts.filter { it.type == "text" && it.raw.str("synthetic") != "true" }.joinToString("\n") { it.text }
+            if (text.isBlank()) return false
+            val avoid = capped ?: prefs.providerId
+            val next = Limits.nextFree(avoid = avoid)
+            when {
+                next != null -> { prefs.providerId = next.first; prefs.modelId = next.second; prefs.variant = ""; toasts.tryEmit("Limite grátis acabou — troquei para ${next.third} e reenviei sua mensagem.") }
+                avoid != FreeModels.COPILOT_ID && FreeModels.copilotAvailable() && FreeModels.enableCopilot() ->
+                    toasts.tryEmit("Limite grátis acabou — troquei para GitHub Copilot e reenviei sua mensagem.")
+                else -> return false
+            }
+            dismissLimit(id)
+            edit(Graph.app, id, last, text, emptyList())
+            return true
+        } catch (e: Exception) {
+            toasts.tryEmit(e.message ?: "Could not switch the model")
+            return false
+        } finally { switching = false }
     }
 
     suspend fun createSession(directory: String): Session {
@@ -727,7 +772,7 @@ class ChatHub(private val api: OpenCodeApi, private val events: EventHub, privat
     }
 }
 
-data class RetryInfo(val message: String, val label: String?, val link: String?, val title: String?, val nextAt: Long? = null)
+data class RetryInfo(val message: String, val label: String?, val link: String?, val title: String?, val nextAt: Long? = null, val cappedProvider: String? = null)
 
 data class Attachment(val uri: Uri, val mime: String, val name: String) {
     val isImage get() = mime.startsWith("image/")

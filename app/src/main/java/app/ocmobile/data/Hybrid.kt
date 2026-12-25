@@ -320,6 +320,9 @@ object Hybrid {
             throw e
         } catch (e: Exception) {
             val noReply = isSimple(text) && (e.message ?: "").let { it.contains("demorou para começar") || it.contains("não respondeu") }
+            // A limit must never be retried in a fresh session: same capped
+            // provider, another long wait. The notice card offers the choice.
+            if ((e.message ?: "").contains("Limite grátis")) throw e
             if (!isDeadSession(e) && !noReply) throw e
             // Recover once (dead session or stuck/no-reply turn), compact context
             // only, in a fresh session: conversation on screen is kept,
@@ -430,6 +433,8 @@ object Hybrid {
             if (shape != lastShape) { lastShape = shape; lastChangeAt = System.currentTimeMillis() }
             val busy = Graph.chats.statuses.value[id] != null
             if (busy) wasBusy = true
+            if (Graph.chats.limitNotices.value.containsKey(id)) throw IllegalStateException(
+                "Limite grátis do modelo local acabou. Parei o turno para não ficar trabalhando à toa — sua mensagem ficou preservada. Toque em Opções gratuitas para trocar de modelo e reenviar, ou use o cérebro online em /provedor.")
             // never became busy and nothing arrived: the send died silently — fail in
             // ~90s with a spoken error instead of Thinking for the full 15 minutes
             if (!visible && System.currentTimeMillis() - sentAt > if (simple) 12_000 else 25_000) {
@@ -458,8 +463,11 @@ object Hybrid {
             val dead = it.contains("Session not found", true) || it.contains("EffectDrizzle", true) ||
                 it.contains("insert into", true)
             throw IllegalStateException(
-                if (dead) "Session not found" // recovered by localAsk wrapper, never shown
-                else "O cérebro local falhou: ${it.lineSequence().first().trim().take(240)}",
+                when {
+                    dead -> "Session not found" // recovered by localAsk wrapper, never shown
+                    Limits.isLimit(null, it) -> "Limite grátis do modelo local acabou. Sua mensagem ficou preservada — toque em Opções gratuitas para trocar de modelo e reenviar, ou use o cérebro online em /provedor."
+                    else -> "O cérebro local falhou: ${it.lineSequence().first().trim().take(240)}"
+                },
             )
         }
         // last chunk may have landed during the settle delay above; the spoken answer

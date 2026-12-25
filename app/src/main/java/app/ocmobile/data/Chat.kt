@@ -15,6 +15,7 @@ import app.ocmobile.api.str
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.coroutines.sync.withLock
 
 /** [key] is the list key: the server's copy of our message keeps the draft's, so the bubble stays put. */
 class ChatMessage(val id: String, info: MessageInfo, val key: String = id) {
@@ -53,6 +54,7 @@ class Chat(val id: String, private val api: OpenCodeApi) {
     /** Messages that came with the initial load: they need no appear animation. */
     val initialIds = HashSet<String>()
     var live = false
+    private val loadMutex = kotlinx.coroutines.sync.Mutex()
 
     /** Shows a sent message right away, before the server confirms it. */
     /** Our message shown at once, before the server has it; with its pictures, so text and images arrive together. */
@@ -79,7 +81,9 @@ class Chat(val id: String, private val api: OpenCodeApi) {
 
     fun truncateFrom(messageId: String) { messages.removeAll { it.id >= messageId } }
 
-    suspend fun load() {
+    suspend fun load() = loadMutex.withLock { loadLocked() }
+
+    private suspend fun loadLocked() {
         try {
             val asked = System.currentTimeMillis()
             val list = api.messages(id, directory, 400)
@@ -153,8 +157,14 @@ class Chat(val id: String, private val api: OpenCodeApi) {
             live = true
             loadError = null
             runCatching { api.todos(id, directory) }.getOrNull()?.let { todos = parseTodos(it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Leaving the screen cancels the load; that is not a chat error
+            // (it used to paint "The coroutine scope left the composition" red).
+            loadError = null
+            throw e
         } catch (e: Exception) {
-            loadError = e.message ?: "Could not load the chat"
+            loadError = e.message?.takeUnless { it.contains("coroutine scope left the composition", true) }
+                ?: "Could not load the chat"
         } finally {
             loading = false
         }
@@ -184,12 +194,12 @@ class Chat(val id: String, private val api: OpenCodeApi) {
                 val m = find(info.id)
                 if (m != null) {
                     m.info = info
-                    if (info.role == "user") messages.removeAll { it.id.startsWith("zzzz-local-") }
+                    if (info.role == "user") messages.firstOrNull { it.id.startsWith("zzzz-local-") }?.let { messages.remove(it) }
                 } else {
                     // the real user message replaces the "local" one (the one we showed right away): same list key,
                     // and the draft's parts until the server sends its own, so the bubble neither empties nor jumps
                     val local = if (info.role == "user") messages.firstOrNull { it.id.startsWith("zzzz-local-") } else null
-                    if (info.role == "user") messages.removeAll { it.id.startsWith("zzzz-local-") }
+                    if (local != null) messages.remove(local)
                     insert(ChatMessage(info.id, info, local?.key ?: info.id).also { real -> local?.parts?.let { real.parts.addAll(it) } })
                 }
             }
@@ -202,7 +212,7 @@ class Chat(val id: String, private val api: OpenCodeApi) {
                 val m = find(part.messageID) ?: run {
                     if (part.type == "text" || part.type == "file") {
                         val local = messages.firstOrNull { it.id.startsWith("zzzz-local-") }
-                        messages.removeAll { it.id.startsWith("zzzz-local-") }
+                        if (local != null) messages.remove(local)
                         val info = MessageInfo(id = part.messageID, sessionID = id, role = "user", time = local?.info?.time ?: TimeInfo(created = System.currentTimeMillis()))
                         insert(ChatMessage(part.messageID, info, local?.key ?: part.messageID).also { real -> local?.parts?.let { real.parts.addAll(it) } })
                     } else insert(ChatMessage(part.messageID, MessageInfo(id = part.messageID, sessionID = id, role = "assistant")))

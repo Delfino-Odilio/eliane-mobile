@@ -122,7 +122,11 @@ class OpenCodeApi(private val prefs: Prefs) {
         return http.newCall(req).await().use { r ->
             if (!r.isSuccessful) throw ApiException(r.code, errorText(withContext(Dispatchers.IO) { r.body.string() }, r.code))
             // straight from the stream, huge strings cut: an old chat with photos was 200 MB and crashed the app
-            withContext(Dispatchers.IO) { runCatching { r.body.charStream().use { SlimJson(it).parse() } }.getOrNull() }
+            withContext(Dispatchers.IO) {
+                // A parse failure is an error, not an empty chat/session list.
+                runCatching { r.body.charStream().use { SlimJson(it).parse() } }
+                    .getOrElse { throw IllegalStateException("Resposta inválida do servidor local. Tente de novo.") }
+            }
         }
     }
 
