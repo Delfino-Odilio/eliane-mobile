@@ -22,12 +22,12 @@ Nesta versão:
 
 ## Instalação
 
-Baixe o APK na [release mais recente](../../releases/latest) — atualmente a **v0.0.4-beta-2**:
+Baixe o APK na [release mais recente](../../releases/latest) — atualmente a **v0.0.4-beta-5**:
 
 | Aparelho | O que você recebe | Arquivo |
 |---|---|---|
-| Android 8+, arm64 | O app completo, com servidor OpenCode próprio no celular | `eliane-mobile-v0.0.4-beta-2.apk` |
-| Android 32-bit (armv7) | Conecta ao OpenCode de um computador, sem servidor no celular | `eliane-mobile-v0.0.4-beta-2-armv7.apk.zip` |
+| Android 8+, arm64 | O app completo, com servidor OpenCode próprio no celular | `eliane-mobile-v0.0.4-beta-5.apk` |
+| Android 32-bit (armv7) | Conecta ao OpenCode de um computador, sem servidor no celular | `eliane-mobile-v0.0.4-beta-5-armv7.apk.zip` |
 
 1. Baixe o APK e instale (o Android vai pedir permissão para instalar de fontes desconhecidas).
 2. Se você já tinha uma versão antiga instalada com outra chave de assinatura, **desinstale o app antigo uma vez** antes — a versão nova não instala por cima e os dados locais antigos se perdem.

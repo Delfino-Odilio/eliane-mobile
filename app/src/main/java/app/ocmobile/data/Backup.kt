@@ -61,7 +61,7 @@ object Backup {
 
     /** Settings keys that are secrets (or carry them): never exported, never restored. */
     private val SECRET_KEYS = setOf(
-        "eleven_key", "openrouter_key", "phone_token", "server_password",
+        "eleven_key", "openrouter_key", "phone_token", "server_password", "bus_widget_token",
         "devices", // remote servers, each with its password
         // histórico e rascunhos também ficam fora do backup manual
         "openrouter_history", "brain_turns", "brain_origins",
@@ -162,13 +162,21 @@ object Backup {
             state.value = State.Working("Copying the backup")
             val tmp = Graph.paths.host(TMP).apply { parentFile?.mkdirs() }
             ctx.contentResolver.openInputStream(uri)?.use { i -> tmp.outputStream().use { i.copyTo(it) } } ?: error("Could not read the file")
-            state.value = State.Working("Stopping the server")
-            withServerStopped {
-                state.value = State.Working("Unpacking")
-                val log = StringBuilder()
-                val ex = RESTORE_EXCLUDE.joinToString(" ") { "--exclude='$it'" }
-                val rc = Graph.runtime.runGuest(listOf("/bin/bash", "-lc", "tar -xzf $TMP $ex -C / && rm -f $TMP"), timeoutSec = 1800) { log.appendLine(it) }
-                if (rc != 0) error("tar failed: " + log.lines().takeLast(3).joinToString(" "))
+            state.value = State.Working("Validating the backup")
+            val staging = File(ctx.filesDir, "restore-staging")
+            try {
+                // Never hand an untrusted archive to guest tar: validate paths/types,
+                // skip links/devices/credentials/executable locations, strip exec
+                // bits, extract to staging, then merge without following links.
+                val result = BackupArchive.extract(tmp, staging, RESTORE_EXCLUDE)
+                state.value = State.Working("Stopping the server")
+                withServerStopped {
+                    state.value = State.Working("Restoring ${result.files} files")
+                    BackupArchive.merge(staging, Graph.paths.rootfs)
+                }
+            } finally {
+                runCatching { BackupArchive.deleteTreeNoFollow(staging) }
+                runCatching { tmp.delete() }
             }
             val pf = Graph.paths.host(PREFS_FILE)
             if (pf.isFile) {

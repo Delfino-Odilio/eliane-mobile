@@ -72,7 +72,7 @@ class BusWidgetProvider : AppWidgetProvider() {
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == ACTION_REFRESH) {
+        if (intent.action == ACTION_REFRESH && intent.getStringExtra(EXTRA_TOKEN) == refreshToken(context)) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BusWidgetProvider::class.java))
             if (ids.isNotEmpty()) refresh(context, manager, ids)
@@ -109,7 +109,8 @@ class BusWidgetProvider : AppWidgetProvider() {
             R.id.widget_bus_refresh,
             PendingIntent.getBroadcast(
                 context, 9103,
-                Intent(context, BusWidgetProvider::class.java).setAction(ACTION_REFRESH),
+                Intent(context, BusWidgetProvider::class.java).setAction(ACTION_REFRESH)
+                    .putExtra(EXTRA_TOKEN, refreshToken(context)),
                 pendingFlags(),
             ),
         )
@@ -247,5 +248,18 @@ class BusWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "app.ocmobile.action.BUS_WIDGET_REFRESH"
+        private const val EXTRA_TOKEN = "eliane_widget_token"
+
+        // The receiver is exported for AppWidget system updates; a private token
+        // stops another app from firing the custom refresh (network/battery) itself.
+        private fun refreshToken(context: Context): String {
+            val prefs = context.getSharedPreferences("oc", Context.MODE_PRIVATE)
+            prefs.getString("bus_widget_token", null)?.let { return it }
+            val bytes = ByteArray(24)
+            java.security.SecureRandom().nextBytes(bytes)
+            val token = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            prefs.edit().putString("bus_widget_token", token).apply()
+            return token
+        }
     }
 }

@@ -342,14 +342,33 @@ fun FilesScreen(start: String, nav: Nav) {
     menuFor?.let { f ->
         OcDialog(f.name, { menuFor = null }, "Close", null, dismissText = "Close") {
             Column {
-                if (f.isFile) SettingsRow("Share", icon = Ic.Share, onClick = {
+                if (f.isFile && !java.nio.file.Files.isSymbolicLink(f.toPath())) SettingsRow("Share", icon = Ic.Share, onClick = {
                     menuFor = null
-                    runCatching {
-                        val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-                        ctx.startActivity(android.content.Intent.createChooser(
-                            android.content.Intent(android.content.Intent.ACTION_SEND).setType("*/*").putExtra(android.content.Intent.EXTRA_STREAM, u).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), null,
-                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.onFailure { Graph.chats.toasts.tryEmit("Couldn't share it") }
+                    // FileProvider no longer exposes rootfs/: copy only this chosen
+                    // regular file to cache/share and grant access to that copy.
+                    scope.launch {
+                        runCatching {
+                            val copy = withContext(Dispatchers.IO) {
+                                val shareRoot = java.io.File(ctx.cacheDir, "share").apply { mkdirs() }
+                                shareRoot.listFiles()?.forEach { old ->
+                                    if (System.currentTimeMillis() - old.lastModified() > 24 * 60 * 60_000L) {
+                                        if (old.isDirectory) old.deleteRecursively() else old.delete()
+                                    }
+                                }
+                                val dir = java.io.File(shareRoot, System.currentTimeMillis().toString()).apply { mkdirs() }
+                                val safeName = f.name.replace('/', '_').ifBlank { "file" }
+                                java.io.File(dir, safeName).also { dest ->
+                                    f.inputStream().buffered().use { input ->
+                                        dest.outputStream().buffered().use { output -> input.copyTo(output) }
+                                    }
+                                }
+                            }
+                            val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", copy)
+                            ctx.startActivity(android.content.Intent.createChooser(
+                                android.content.Intent(android.content.Intent.ACTION_SEND).setType("*/*").putExtra(android.content.Intent.EXTRA_STREAM, u).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), null,
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }.onFailure { Graph.chats.toasts.tryEmit("Couldn't share it") }
+                    }
                 })
                 SettingsRow("Copy path", icon = Ic.Copy, onClick = {
                     menuFor = null

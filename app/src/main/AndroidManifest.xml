@@ -158,7 +158,6 @@
             android:label="Ônibus Teresina ao vivo">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="app.ocmobile.action.BUS_WIDGET_REFRESH" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bus_info" />
         </receiver>

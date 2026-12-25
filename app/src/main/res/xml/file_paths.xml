@@ -4,5 +4,5 @@
     <cache-path name="view" path="view/" />
     <cache-path name="updates" path="updates/" />
     <files-path name="export" path="export/" />
-    <files-path name="rootfs" path="rootfs/" />
+    <cache-path name="share" path="share/" />
 </paths>
