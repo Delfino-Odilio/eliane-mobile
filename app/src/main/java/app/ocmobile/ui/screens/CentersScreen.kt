@@ -84,6 +84,7 @@ fun CentersScreen(nav: Nav) {
                     SettingsGroup {
                         Plugins.catalog.filter { query.isBlank() || (it.name + it.category).contains(query, true) }.forEach { p ->
                             SettingsRow(p.name, subtitle = "${p.category} · ${p.desc} ${Plugins.status(p)}",
+                                onClick = if (p.id == "controle") ({ nav.push(app.ocmobile.ui.Route.PhoneControl) }) else null,
                                 trailing = { if (p.real) SmallButton(if (Plugins.enabled(p.id)) "Desativar" else "Ativar",
                                     { Plugins.setEnabled(p.id, !Plugins.enabled(p.id)); rev++ }) })
                         }

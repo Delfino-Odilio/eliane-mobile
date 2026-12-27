@@ -402,8 +402,17 @@ object Hybrid {
         val missing = if (simple) emptyList() else history.map { it.first to BusCard.strip(it.second).trim().take(700) }
             .filter { it.second.isNotBlank() && it.second !in serverTexts && contextKey(it.first, it.second) !in already }
             .distinctBy { it.first to it.second }.takeLast(8)
-        val contextBlock = if (missing.isEmpty()) null else buildString {
-            append("Contexto da conversa até aqui (continue daí, sem repetir):\n")
+        val codingBrief = if (text.trim().lowercase().startsWith("/codar"))
+            "Tarefa de código no aparelho (Eliane): trabalhe no workspace/projeto atual, use a equipe de agentes " +
+                "se estiver ativa, terminal e git do Ubuntu local, rode testes/lint quando existirem e reporte o que " +
+                "passou/falhou sem inventar. Para mexer em outros apps use as ferramentas phone_* (phone_screen antes/depois, " +
+                "confirmação do usuário em ação sensível é obrigatória e cancelamento é final). Não prometa compilar APK " +
+                "pesado no celular: prepare o código e, se houver workflow do GitHub, deixe pronto para Run workflow. " +
+                "Relatório final curto: arquivos mudados, testes, commit/workflow e próximo passo."
+            else null
+        val contextBlock = if (missing.isEmpty() && codingBrief == null) null else buildString {
+            codingBrief?.let { append(it).append("\n") }
+            if (missing.isNotEmpty()) append("Contexto da conversa até aqui (continue daí, sem repetir):\n")
             var budget = 3_500
             for ((role, content) in missing) {
                 val line = (if (role == "user") "Usuário: " else "Eliane: ") + content.take(budget) + "\n"

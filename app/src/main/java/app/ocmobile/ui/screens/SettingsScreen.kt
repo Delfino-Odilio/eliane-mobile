@@ -239,6 +239,20 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                 Modifier.padding(horizontal = 20.dp).padding(top = 10.dp),
                 size = 13.sp, color = c.textDim, lineHeight = 19.sp, raw = true,
             )
+            app.ocmobile.ui.components.SectionLabel("Controle do celular — novidade")
+            SettingsGroup {
+                SettingsRow(
+                    "Controle do celular",
+                    subtitle = when {
+                        !app.ocmobile.data.PhoneControl.enabled() ->
+                            "Desligado por padrão: ligue para a Eliane ler a tela e mexer nos outros apps com a sua permissão"
+                        !app.ocmobile.data.PhoneControl.serviceConnected() ->
+                            "Ligado, falta ativar a acessibilidade da Eliane"
+                        else -> "Pronto: “abre o WhatsApp”, “toca em Pesquisar”, “o que tá na tela?” — ação sensível pede confirmação"
+                    },
+                    icon = Ic.Phone, chevron = true, onClick = { nav.push(Route.PhoneControl) },
+                )
+            }
             app.ocmobile.ui.components.SectionLabel("GitHub")
             GitHubSettingsCard(nav)
             app.ocmobile.ui.components.SectionLabel("Appearance")

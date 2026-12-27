@@ -217,7 +217,7 @@ object PhoneBridge {
                 put("protocolVersion", params["protocolVersion"] ?: JsonPrimitive("2025-03-26"))
                 putJsonObject("capabilities") { putJsonObject("tools") { put("listChanged", false) } }
                 putJsonObject("serverInfo") { put("name", "opencode-mobile-phone"); put("version", "1.0") }
-                put("instructions", "Tools that act on the user's Android phone, which also runs this OpenCode server. Use them when the user asks for something on the phone itself: notifications, the clipboard, photos, saving files to Downloads, opening links, previewing a site, or working in the one folder the user authorized via SAF (saf_* tools, relative paths only).")
+                put("instructions", "Tools that act on the user's Android phone, which also runs this OpenCode server. Use them when the user asks for something on the phone itself: notifications, the clipboard, photos, saving files to Downloads, opening links, previewing a site, or working in the one folder the user authorized via SAF (saf_* tools, relative paths only). PHONE CONTROL (phone_* tools, plugin off by default): when the user asks you to operate another app (open WhatsApp and find someone, tap, scroll, type), loop phone_screen -> one action -> phone_screen to verify, at most ~12 steps. Prefer phone_tap_text over coordinates. Sensitive actions (send/delete/buy/pay/bank/password/permissions/install) ask the user on an overlay and may be cancelled — never work around a cancellation. Password fields are masked; never ask for or type a password the user did not dictate in this task.")
             })
             "ping" -> rpcResult(id, JsonObject(emptyMap()))
             "tools/list" -> rpcResult(id, buildJsonObject {
@@ -474,6 +474,37 @@ object PhoneBridge {
                 BusAlerts.remove(id)
                 buildJsonObject { put("removed", id); put("ok", true) }.toString()
             },
+            Tool("phone_screen", "Phone control: read screen", "Read the current screen of the phone (visible texts/buttons with tap coordinates, password fields masked). Part of Controle do celular: plugin off by default, needs the user to enable Eliane accessibility. Call before and after each phone_* action to verify.",
+                schema()) { PhoneControl.screen() },
+            Tool("phone_open_app", "Phone control: open app", "Open an installed app by its launcher name (e.g. WhatsApp) or package name. Bank/finance apps ask the user to confirm first.",
+                schema(listOf("app"), "app" to ("string" to "App name as on the home screen, or package name"))) { a ->
+                PhoneControl.openApp(a.s("app")?.trim()?.takeIf { it.isNotEmpty() } ?: error("Informe o app."))
+            },
+            Tool("phone_tap_text", "Phone control: tap text", "Tap the visible button/item with this text (preferred over coordinates). Sensitive targets (send/delete/buy/pay/password/permissions) ask the user to confirm on an overlay; a cancellation is final.",
+                schema(listOf("text"), "text" to ("string" to "Exact visible text of the button/item"))) { a ->
+                PhoneControl.tapText(a.s("text")?.trim()?.takeIf { it.isNotEmpty() } ?: error("Informe o texto."))
+            },
+            Tool("phone_tap_xy", "Phone control: tap point", "Tap screen coordinates from phone_screen. Prefer phone_tap_text; sensitive points ask the user to confirm.",
+                schema(listOf("x", "y"), "x" to ("integer" to "X coordinate"), "y" to ("integer" to "Y coordinate"))) { a ->
+                PhoneControl.tapXY(a.i("x") ?: error("Informe x."), a.i("y") ?: error("Informe y."))
+            },
+            Tool("phone_scroll", "Phone control: scroll", "Scroll the current screen down or up.",
+                schema(emptyList(), "direction" to ("string" to "down (default) or up"))) { a ->
+                PhoneControl.scroll(a.s("direction")?.lowercase() != "up")
+            },
+            Tool("phone_type", "Phone control: type", "Type text into the focused text field (tap the field first). Password fields ask the user to confirm and are never logged.",
+                schema(listOf("text"), "text" to ("string" to "Text to type"),
+                    "append" to ("boolean" to "Append to existing text instead of replacing (default false)"))) { a ->
+                PhoneControl.type(a.s("text") ?: error("Informe o texto."), a.s("append")?.lowercase() == "true")
+            },
+            Tool("phone_global", "Phone control: back/home/recents", "Press back, home, recents or open notifications.",
+                schema(listOf("action"), "action" to ("string" to "back | home | recents | notifications"))) { a ->
+                PhoneControl.global(a.s("action")?.trim()?.lowercase() ?: error("Informe a ação."))
+            },
+            Tool("phone_screenshot", "Phone control: screenshot", "Take a screenshot (Android 11+). Always asks the user to confirm first; returns the saved path in this environment, which you can then read as an image.",
+                schema()) { PhoneControl.screenshot() },
+            Tool("phone_stop", "Phone control: stop", "Stop the phone-control session immediately (same as the floating Parar button).",
+                schema()) { PhoneControl.stop(); "Controle parado." },
         )
     }
 

@@ -82,10 +82,10 @@ object BrainCommands {
     fun isCommand(text: String): Boolean {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
-            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/onibus", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins")
+            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/onibus", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins", "/controle", "/codar", "/equipe")
         // Natural bus questions are answered by the app too (chat + voice), before either
         // brain: the UI uses this to show/save the turn like a command turn.
-        return BusIntent.parse(text) != null || VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) ||
+        return BusIntent.parse(text) != null || PhoneIntent.parse(text) != null || VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) ||
             VOICE_SWITCH.matches(t) || VOICE_SWAP_PROVIDER.matches(t) || VOICE_LIST_MODELS.matches(t) ||
             VOICE_MODEL_SWITCH.matches(t)
     }
@@ -93,6 +93,17 @@ object BrainCommands {
     /** Runs the command, or null when [text] is not one. */
     suspend fun handle(text: String): Hybrid.Reply? {
         BusIntent.parse(text)?.let { return busNatural(it) }
+        // Controle do celular: one-step actions run here (fast, no model);
+        // a multi-step task on the local brain falls through to the agent,
+        // which drives the phone_* MCP tools itself.
+        // /codar on the local brain falls through to the OpenCode agent (team,
+        // workspace, terminal/git, phone_* control); Hybrid adds the coding brief.
+        if (norm(text).startsWith("/codar") && Hybrid.chosenBrain() == "local") return null
+        PhoneIntent.parse(text)?.let { intent ->
+            if (intent.kind == PhoneIntent.Kind.TASK && Hybrid.chosenBrain() == "local" &&
+                PhoneControl.ready()) return null
+            return phoneNatural(intent)
+        }
         if (!isCommand(text)) return null
         val t = norm(text)
         val cmd = t.substringBefore(' ')
@@ -105,6 +116,18 @@ object BrainCommands {
                 ". Google/Telegram/WhatsApp aguardam OAuth/API oficial da sua conta — nada fingido como conectado.", Hybrid.onlineLabel)
             cmd == "/arquivos" -> arquivos(text.trim().substringAfter(' ', "").trim())
             cmd == "/onibus" -> onibus(text.trim().substringAfter(' ', "").trim())
+            cmd == "/controle" -> controle(arg)
+            cmd == "/codar" -> Hybrid.Reply(
+                "Codar é com a IA local (OpenCode no aparelho: equipe de agentes, workspace, terminal, git e testes). " +
+                    "Troque para ela em /provedor e mande de novo: /codar " + arg.ifBlank { "<tarefa>" } +
+                    ". Compilar APK pesado no celular não é prometido: o agente prepara o código e o workflow do GitHub compila.",
+                Hybrid.onlineLabel)
+            cmd == "/equipe" -> {
+                Graph.chats.openRequest.value = "route:team"
+                Hybrid.Reply("Equipe de agentes: modo ${Graph.prefs.teamMode} (manual/auto/off em Configurações → Team). " +
+                    "Com a IA local, peça /codar <tarefa> para codar no workspace com terminal, git e testes, " +
+                    "e controlar apps pelas ferramentas phone_* com confirmação em ação sensível.", Hybrid.localLabel)
+            }
             cmd in setOf("/ajuda", "/help", "/comandos") || VOICE_AJUDA.matches(t) -> ajuda()
             cmd in setOf("/models", "/modelos", "/modelo") -> models(arg)
             VOICE_LIST_MODELS.matches(t) -> models("")
@@ -116,6 +139,63 @@ object BrainCommands {
         }
     }
 
+
+    /** /controle: status, ligar, desligar, parar — the phone-control plugin switch. */
+    private fun controle(arg: String): Hybrid.Reply {
+        val label = "Controle do celular"
+        return when (arg) {
+            "ligar", "ativar", "on" -> {
+                Plugins.setEnabled(PhoneControl.PLUGIN_ID, true)
+                Graph.chats.openRequest.value = "route:phonecontrol"
+                Hybrid.Reply("Plugin Controle do celular ligado. Falta ativar a acessibilidade da Eliane na tela que abri — depois peça “abre o WhatsApp” ou “o que tá na tela?”.", label)
+            }
+            "desligar", "desativar", "off" -> {
+                Plugins.setEnabled(PhoneControl.PLUGIN_ID, false)
+                Hybrid.Reply("Controle do celular desligado. Não leio nem toco em outros apps.", label)
+            }
+            "parar", "para" -> { PhoneControl.stop(); Hybrid.Reply("Controle parado.", label) }
+            else -> Hybrid.Reply(PhoneControl.statusText() +
+                "\nComandos: /controle ligar · /controle desligar · /controle parar. " +
+                "Natural: “abre o WhatsApp”, “toca em Pesquisar”, “rola pra baixo”, “digita oi”, “volta”, “o que tá na tela?”, “tira um print”, “para de controlar”.", label)
+        }
+    }
+
+    /**
+     * Controle do celular por pergunta natural (chat e voz), antes dos cérebros:
+     * passo único executa direto; tarefa completa online roda o loop PhoneAgent.
+     * Desligado/sem acessibilidade vira instrução clara e abre a tela do plugin.
+     */
+    private suspend fun phoneNatural(intent: PhoneIntent.Intent): Hybrid.Reply {
+        val label = "Controle do celular"
+        if (intent.kind == PhoneIntent.Kind.STOP) {
+            PhoneControl.stop()
+            return Hybrid.Reply("Parei de controlar o celular.", label)
+        }
+        if (intent.kind == PhoneIntent.Kind.STATUS) return controle("")
+        if (!PhoneControl.ready()) {
+            Graph.chats.openRequest.value = "route:phonecontrol"
+            return Hybrid.Reply(PhoneControl.statusText() + " Abri a tela do Controle do celular para você ativar.", label)
+        }
+        val text = runCatching {
+            when (intent.kind) {
+                PhoneIntent.Kind.SCREEN -> PhoneControl.screen()
+                PhoneIntent.Kind.SHOT -> PhoneControl.screenshot()
+                PhoneIntent.Kind.OPEN -> PhoneControl.openApp(intent.arg)
+                PhoneIntent.Kind.TAP -> PhoneControl.tapText(intent.arg)
+                PhoneIntent.Kind.SCROLL_DOWN -> PhoneControl.scroll(true)
+                PhoneIntent.Kind.SCROLL_UP -> PhoneControl.scroll(false)
+                PhoneIntent.Kind.BACK -> PhoneControl.global("back")
+                PhoneIntent.Kind.HOME -> PhoneControl.global("home")
+                PhoneIntent.Kind.RECENTS -> PhoneControl.global("recents")
+                PhoneIntent.Kind.TYPE -> PhoneControl.type(intent.arg)
+                PhoneIntent.Kind.TASK -> PhoneAgent.run(intent.arg)
+                else -> PhoneControl.statusText()
+            }
+        }.getOrElse { it.message ?: "Não consegui controlar o celular agora." }
+        val spoken = if (intent.kind == PhoneIntent.Kind.SCREEN)
+            "Li a tela. Os textos e botões estão na conversa." else text.take(220)
+        return Hybrid.Reply(text, label, spoken = spoken)
+    }
 
     /**
      * /arquivos: a pasta autorizada via SAF, só com a IA local escolhida — o conteúdo
@@ -787,6 +867,11 @@ object BrainCommands {
             • /models online <nome> — troca o modelo online
             • /models local <nome> — troca o modelo local
             • /arquivos — pasta autorizada (SAF) · /arquivos listar [pasta] · /arquivos ler <arquivo>
+            • /controle — Controle do celular (desligado por padrão): /controle ligar|desligar|parar;
+              natural: "abre o WhatsApp", "toca em Pesquisar", "rola pra baixo", "digita oi", "o que tá na tela?",
+              "tira um print", "para de controlar" — ação sensível pede sua confirmação
+            • /codar <tarefa> — IA local coda no aparelho (equipe, workspace, terminal, git, testes; APK compila no workflow do GitHub)
+            • /equipe — equipe de agentes que codam e controlam o celular
             • Ônibus Teresina, sem comando: pergunte "qual ônibus tá perto de mim?", "ônibus 202 tá onde?",
               "qual ônibus vai para o INSS?", "próximos na parada da Fripisa" ou
               "me avisa quando o 202 estiver perto da parada do Fripisa",

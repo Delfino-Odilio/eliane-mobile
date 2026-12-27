@@ -26,6 +26,7 @@ object Plugins {
         Plugin("lembretes", "Lembretes e tarefas", "Produtividade", "Alarmes e notificações locais, sem internet.", true, ""),
         Plugin("conhecimento", "Base de conhecimento", "Produtividade", "Documentos autorizados pesquisáveis.", true, ""),
         Plugin("backup", "Backup e atualização", "Sistema", "Backup JSON e atualização pelo GitHub Releases.", true, ""),
+        Plugin("controle", "Controle do celular", "Automação", "Desligado por padrão: com a acessibilidade ativada por você, a Eliane lê a tela e mexe nos outros apps (abre, toca, rola, digita, print), confirmação obrigatória em ação sensível e botão Parar na tela.", true, ""),
         Plugin("onibus", "Ônibus Teresina (SIU)", "Transporte", "Ônibus ao vivo do SIU Mobile/TACOM, ativo: pergunte naturalmente “qual ônibus tá perto de mim?” — cartão Controle de Ônibus com mapa e tabela, linha, destino, parada e alerta mesmo com o app fechado.", true, ""),
         Plugin("gmail", "Gmail", "Google", "Conector preparado.", false, "Depende de OAuth do Google com sua conta."),
         Plugin("calendar", "Google Calendar", "Google", "Conector preparado.", false, "Depende de OAuth do Google com sua conta."),
@@ -34,8 +35,16 @@ object Plugins {
         Plugin("telegram", "Telegram", "Comunicação", "Conector preparado.", false, "Depende de bot/API oficial configurado por você."),
         Plugin("whatsapp", "WhatsApp", "Comunicação", "Conector preparado.", false, "Depende de API oficial compatível e conta comercial."),
     )
-    fun enabled(id: String): Boolean = id !in Graph.prefs.elianePluginsOff.split(",").filter { it.isNotBlank() }
+    fun enabled(id: String): Boolean =
+        // Phone control is opt-in twice over: off by default, never implied by absence from the off-list.
+        if (id == PhoneControl.PLUGIN_ID) Graph.prefs.phoneControlOn
+        else id !in Graph.prefs.elianePluginsOff.split(",").filter { it.isNotBlank() }
     fun setEnabled(id: String, on: Boolean) {
+        if (id == PhoneControl.PLUGIN_ID) {
+            Graph.prefs.phoneControlOn = on
+            if (!on) runCatching { PhoneControl.stop() }
+            return
+        }
         val off = Graph.prefs.elianePluginsOff.split(",").filter { it.isNotBlank() }.toMutableSet()
         if (on) off.remove(id) else off.add(id)
         Graph.prefs.elianePluginsOff = off.joinToString(",")
@@ -44,7 +53,10 @@ object Plugins {
     }
     fun status(p: Plugin): String = when {
         !p.real -> p.needs
+        p.id == PhoneControl.PLUGIN_ID && enabled(p.id) && !PhoneControl.serviceConnected() ->
+            "Ligado, falta ativar a acessibilidade da Eliane"
         enabled(p.id) -> "Ativo neste aparelho"
+        p.id == PhoneControl.PLUGIN_ID -> "Desligado por padrão"
         else -> "Desativado por você"
     }
 }

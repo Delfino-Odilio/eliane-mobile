@@ -39,6 +39,7 @@ sealed interface Route {
     data object SideMenu : Route
     data object PhoneTools : Route
     data object BusLive : Route
+    data object PhoneControl : Route
     data object GitHub : Route
     data object Backup : Route
     data object Team : Route
@@ -125,6 +126,7 @@ object NavMemory {
         Route.SideMenu,
         Route.PhoneTools,
         Route.BusLive,
+        Route.PhoneControl,
         Route.GitHub,
         Route.Backup,
         Route.Team,

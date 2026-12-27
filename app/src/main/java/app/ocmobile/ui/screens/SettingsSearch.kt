@@ -68,6 +68,7 @@ private val spots = listOf(
     Spot("Agents", "Capabilities", "agent build plan helpers sub-agents агенты помощники план", Ic.Users, Route.Agents), // i18n-ignore
     Spot("Permissions", "App", "ask auto edit allow approve разрешения спрашивать авто", Ic.Shield, Route.PermissionsCfg), // i18n-ignore
     Spot("Phone tools", "App", "phone sms camera contacts act телефон смс камера контакты", Ic.Phone, Route.PhoneTools), // i18n-ignore
+        Spot("Controle do celular", "App", "acessibilidade controlar tocar rolar digitar abrir app print tela whatsapp", Ic.Phone, Route.PhoneControl), // i18n-ignore
     Spot("Connectors", "App", "mcp servers tools integrations коннекторы инструменты", Ic.Puzzle, Route.Connectors), // i18n-ignore
     Spot("OpenCode", "App", "server local ubuntu update version log restart storage space terminal сервер убунту обновление версия лог перезапуск место память терминал", Ic.Terminal, Route.OcSettings), // i18n-ignore
     Spot("Memory", "App", "remember facts память запомнить факты", Ic.Sparkle, Route.Memory), // i18n-ignore

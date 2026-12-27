@@ -321,6 +321,9 @@ class Prefs(ctx: Context) {
     var safTreeUri by str("saf_tree_uri", "")
     var safPending by str("saf_pending", "")
     var safAudit by str("saf_audit", "")
+    /** Controle do celular (acessibilidade): desligado por padrão, log sem conteúdo. */
+    var phoneControlOn by bool("phone_control_on", false)
+    var phoneControlLog by str("phone_control_log", "")
 
 
     // Server
