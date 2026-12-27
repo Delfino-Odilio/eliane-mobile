@@ -510,7 +510,9 @@ object PhoneBridge {
 
     fun enabledTools(): List<Tool> {
         val off = Graph.prefs.phoneToolsOff.split(',').filter { it.isNotBlank() }.toSet()
-        return all.filter { it.name !in off }
+        // Independent modules: bus off hides only bus_* tools, screen-assistant
+        // off hides only phone_* tools; neither toggle touches the other module.
+        return all.filter { ElianeModules.toolAllowed(it.name, ElianeModules.busOn(), ElianeModules.screenOn(), off) }
     }
 
     // ---------- location ----------

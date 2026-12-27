@@ -23,6 +23,7 @@ import app.ocmobile.R
 import app.ocmobile.data.BrainCommands
 import app.ocmobile.data.BusCard
 import app.ocmobile.data.BusPermissions
+import app.ocmobile.data.ElianeModules
 import app.ocmobile.voice.AssistantActivity
 import java.io.File
 import java.net.HttpURLConnection
@@ -174,7 +175,9 @@ class BusWidgetProvider : AppWidgetProvider() {
         val views = RemoteViews(context.packageName, R.layout.widget_bus)
         views.setOnClickPendingIntent(R.id.widget_bus_root, openAppIntent(context))
         views.setOnClickPendingIntent(R.id.widget_bus_refresh, refreshPendingIntent(context))
+        val busOff = !runCatching { ElianeModules.busOn() }.getOrDefault(true)
         val status = when {
+            busOff -> "Módulo Ônibus desligado — toque para abrir a Eliane e ligar em /onibus ligar"
             error != null -> error
             !BusPermissions.hasLocation() -> "Toque para permitir a localização e ver os ônibus perto de você"
             !BusPermissions.gpsOn() -> "GPS desligado — toque para abrir e ligar a localização"
@@ -187,7 +190,7 @@ class BusWidgetProvider : AppWidgetProvider() {
         )
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cachedAt = prefs.getLong(KEY_UPDATED_AT, 0L)
-        val showCache = cachedAt > 0L && BusPermissions.hasLocation() && BusPermissions.gpsOn()
+        val showCache = !busOff && cachedAt > 0L && BusPermissions.hasLocation() && BusPermissions.gpsOn()
         views.setTextViewText(
             R.id.widget_bus_stop,
             if (showCache) prefs.getString(KEY_STOP, null).orEmpty().ifBlank { "Ônibus Teresina · SIU" }
@@ -222,6 +225,7 @@ class BusWidgetProvider : AppWidgetProvider() {
     }
 
     private suspend fun liveViews(context: Context): RemoteViews {
+        if (!runCatching { ElianeModules.busOn() }.getOrDefault(true)) return baseViews(context)
         if (!BusPermissions.hasLocation() || !BusPermissions.gpsOn()) return baseViews(context)
         val loc = lastKnown(context)
             ?: return baseViews(context, error = "Sem localização recente — toque para abrir e atualizar")

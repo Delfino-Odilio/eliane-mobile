@@ -46,7 +46,7 @@ object BrainCommands {
      * for a UI prompt or a fresh GPS fix before it can paint live SIU rows.
      */
     suspend fun widgetBusCard(lat: Double, lng: Double): BusCard.Data? {
-        if (!Plugins.enabled("onibus")) return null
+        if (!ElianeModules.busOn()) return null
         val result = busNearbyText(lat, lng, null)
         val card = result.card?.copy(refreshText = "qual ônibus tá perto de mim?") ?: return null
         lastBusIntent = BusIntent.Intent(BusIntent.Kind.NEARBY)
@@ -82,28 +82,33 @@ object BrainCommands {
     fun isCommand(text: String): Boolean {
         val t = norm(text)
         if (t.startsWith("/")) return t.split(Regex("\\s+")).first() in
-            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/onibus", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins", "/controle", "/codar", "/equipe")
+            setOf("/ajuda", "/help", "/comandos", "/trocar", "/conectar", "/provedor", "/online", "/local", "/auto", "/automatico", "/models", "/modelos", "/modelo", "/arquivos", "/onibus", "/tela", "/lembrete", "/lembretes", "/tarefa", "/tarefas", "/plugins", "/controle", "/codar", "/equipe")
         // Natural bus questions are answered by the app too (chat + voice), before either
         // brain: the UI uses this to show/save the turn like a command turn.
-        return BusIntent.parse(text) != null || PhoneIntent.parse(text) != null || VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) ||
+        return ElianeModules.route(text) != ElianeModules.Route.NONE || VOICE_AJUDA.matches(t) || VOICE_CONNECT.matches(t) ||
             VOICE_SWITCH.matches(t) || VOICE_SWAP_PROVIDER.matches(t) || VOICE_LIST_MODELS.matches(t) ||
             VOICE_MODEL_SWITCH.matches(t)
     }
 
     /** Runs the command, or null when [text] is not one. */
     suspend fun handle(text: String): Hybrid.Reply? {
-        BusIntent.parse(text)?.let { return busNatural(it) }
+        // Independent modules first, each owning only its own phrases:
+        // bus questions never reach the screen assistant and explicit screen
+        // actions never reach the bus module. Neither touches the brain.
+        if (ElianeModules.route(text) == ElianeModules.Route.BUS)
+            BusIntent.parse(text)?.let { return busNatural(it) }
         // Controle do celular: one-step actions run here (fast, no model);
         // a multi-step task on the local brain falls through to the agent,
         // which drives the phone_* MCP tools itself.
         // /codar on the local brain falls through to the OpenCode agent (team,
         // workspace, terminal/git, phone_* control); Hybrid adds the coding brief.
         if (norm(text).startsWith("/codar") && Hybrid.chosenBrain() == "local") return null
-        PhoneIntent.parse(text)?.let { intent ->
-            if (intent.kind == PhoneIntent.Kind.TASK && Hybrid.chosenBrain() == "local" &&
-                PhoneControl.ready()) return null
-            return phoneNatural(intent)
-        }
+        if (ElianeModules.route(text) == ElianeModules.Route.SCREEN)
+            PhoneIntent.parse(text)?.let { intent ->
+                if (intent.kind == PhoneIntent.Kind.TASK && Hybrid.chosenBrain() == "local" &&
+                    PhoneControl.ready()) return null
+                return phoneNatural(intent)
+            }
         if (!isCommand(text)) return null
         val t = norm(text)
         val cmd = t.substringBefore(' ')
@@ -111,12 +116,12 @@ object BrainCommands {
         return when {
             cmd == "/lembrete" || cmd == "/lembretes" -> lembrete(text)
             cmd == "/tarefa" || cmd == "/tarefas" -> tarefa(text.trim().substringAfter(' ', "").trim())
-            cmd == "/plugins" -> Hybrid.Reply("Central de Plugins em Configurações → Plugins, lembretes, tarefas e diagnóstico. Ativos: " +
+            cmd == "/plugins" -> Hybrid.Reply(ElianeModules.statusText() + "\nCentral de Plugins em Configurações → Plugins, lembretes, tarefas e diagnóstico. Ativos: " +
                 Plugins.catalog.filter { it.real && Plugins.enabled(it.id) }.joinToString(", ") { it.name } +
                 ". Google/Telegram/WhatsApp aguardam OAuth/API oficial da sua conta — nada fingido como conectado.", Hybrid.onlineLabel)
             cmd == "/arquivos" -> arquivos(text.trim().substringAfter(' ', "").trim())
             cmd == "/onibus" -> onibus(text.trim().substringAfter(' ', "").trim())
-            cmd == "/controle" -> controle(arg)
+            cmd == "/controle" || cmd == "/tela" -> controle(arg)
             cmd == "/codar" -> Hybrid.Reply(
                 "Codar é com a IA local (OpenCode no aparelho: equipe de agentes, workspace, terminal, git e testes). " +
                     "Troque para ela em /provedor e mande de novo: /codar " + arg.ifBlank { "<tarefa>" } +
@@ -142,7 +147,7 @@ object BrainCommands {
 
     /** /controle: status, ligar, desligar, parar — the phone-control plugin switch. */
     private fun controle(arg: String): Hybrid.Reply {
-        val label = "Controle do celular"
+        val label = "Assistente de tela · Controle do celular"
         return when (arg) {
             "ligar", "ativar", "on" -> {
                 Plugins.setEnabled(PhoneControl.PLUGIN_ID, true)
@@ -166,7 +171,7 @@ object BrainCommands {
      * Desligado/sem acessibilidade vira instrução clara e abre a tela do plugin.
      */
     private suspend fun phoneNatural(intent: PhoneIntent.Intent): Hybrid.Reply {
-        val label = "Controle do celular"
+        val label = "Assistente de tela · Controle do celular"
         if (intent.kind == PhoneIntent.Kind.STOP) {
             PhoneControl.stop()
             return Hybrid.Reply("Parei de controlar o celular.", label)
@@ -279,9 +284,9 @@ object BrainCommands {
      * (GPS off, permission denied, SIU down) becomes a clear message, never a stuck chat.
      */
     private suspend fun busNatural(intent: BusIntent.Intent): Hybrid.Reply {
-        val label = "SIU Teresina · ônibus ao vivo"
-        if (!Plugins.enabled("onibus")) return Hybrid.Reply(
-            "O plugin Ônibus Teresina está desligado. Ligue em Configurações → Plugins, lembretes, tarefas e diagnóstico e pergunte de novo.",
+        val label = "Ônibus Teresina · SIU ao vivo"
+        if (!ElianeModules.busOn()) return Hybrid.Reply(
+            "O módulo Ônibus Teresina está desligado (o Assistente de tela não é afetado). Ligue com /onibus ligar ou em Configurações → Ônibus Teresina e pergunte de novo.",
             label,
         )
         // "atualiza a previsão" re-runs the last bus question against the live SIU.
@@ -362,6 +367,8 @@ object BrainCommands {
             lastBusIntent = effective; lastBusAnswer = text; lastBusAt = System.currentTimeMillis()
             if (stamped != null) { lastBusCard = stamped; lastBusCardAt = stamped.updatedAt }
         }
+        BusModuleLog.log(effective.kind.name.lowercase(),
+            if (text.startsWith("Não consegui falar com o SIU")) "sem resposta do SIU" else "ok")
         // Voice gets the short version: title + first three arrivals, the rest stays on screen.
         val spoken = text.lines().filter { it.isNotBlank() }.take(4).joinToString(". ")
             .replace("•", "").replace(Regex("\\s+"), " ").trim()
@@ -428,12 +435,31 @@ object BrainCommands {
             (if (notif) "." else " — mas as notificações estão desligadas, então o aviso não aparece até você permitir.")
     }
 
-    /** Hidden compatibility for the old explicit form; never shown in help/tips. */
-    private suspend fun onibus(arg: String): Hybrid.Reply = when {
+    /** /onibus: module switch/status, plus hidden compatibility for the old explicit form. */
+    private suspend fun onibus(arg: String): Hybrid.Reply = when (arg.lowercase()) {
+        "ligar", "ativar", "on" -> {
+            Plugins.setEnabled(ElianeModules.BUS_ID, true)
+            BusModuleLog.log("modulo", "ligado")
+            Hybrid.Reply("Módulo Ônibus Teresina ligado. Pergunte “qual ônibus tá perto de mim?” — o Assistente de tela continua como estava.", "Ônibus Teresina · SIU ao vivo")
+        }
+        "desligar", "desativar", "off" -> {
+            Plugins.setEnabled(ElianeModules.BUS_ID, false)
+            BusModuleLog.log("modulo", "desligado")
+            Hybrid.Reply("Módulo Ônibus Teresina desligado: sem perguntas de ônibus, widget nem alertas. O Assistente de tela não é afetado.", "Ônibus Teresina · SIU ao vivo")
+        }
+        "status" -> Hybrid.Reply(
+            "Ônibus Teresina: ${if (ElianeModules.busOn()) "ligado" else "desligado"} · " +
+                "${BusAlerts.list().count { it.enabled }} alerta(s) ativo(s) · " +
+                "localização ${if (BusPermissions.hasLocation()) "permitida" else "não permitida"} · " +
+                "notificações ${if (BusPermissions.hasNotifications()) "permitidas" else "desligadas"}.\n" +
+                "Comandos: /onibus ligar · /onibus desligar · /onibus status. Natural: “qual ônibus tá perto de mim?”, “ônibus 202 tá onde?”.",
+            "Ônibus Teresina · SIU ao vivo")
+        else -> when {
         arg.isBlank() -> busNatural(BusIntent.Intent(BusIntent.Kind.NEARBY))
         arg.lowercase() in setOf("alertas", "favoritas", "favoritos") ->
             busNatural(BusIntent.Intent(BusIntent.Kind.ALERTS))
         else -> busNatural(BusIntent.Intent(BusIntent.Kind.STOP, stopQuery = arg))
+        }
     }
 
     private fun busAlertsText(): String {
@@ -867,15 +893,16 @@ object BrainCommands {
             • /models online <nome> — troca o modelo online
             • /models local <nome> — troca o modelo local
             • /arquivos — pasta autorizada (SAF) · /arquivos listar [pasta] · /arquivos ler <arquivo>
-            • /controle — Controle do celular (desligado por padrão): /controle ligar|desligar|parar;
+            Módulos independentes (desligar um não afeta o outro; nenhum é o cérebro):
+            • Ônibus Teresina (SIU) — /onibus ligar|desligar|status; natural, sem comando:
+              "qual ônibus tá perto de mim?", "ônibus 202 tá onde?", "qual ônibus vai para o INSS?",
+              "próximos na parada da Fripisa", "me avisa quando o 202 estiver perto da parada do Fripisa",
+              "atualiza a previsão", "favorita essa parada", "abre essa parada no mapa", "compartilha essa previsão"
+            • Assistente de tela / Controle do celular (desligado por padrão) — /controle ligar|desligar|parar;
               natural: "abre o WhatsApp", "toca em Pesquisar", "rola pra baixo", "digita oi", "o que tá na tela?",
               "tira um print", "para de controlar" — ação sensível pede sua confirmação
             • /codar <tarefa> — IA local coda no aparelho (equipe, workspace, terminal, git, testes; APK compila no workflow do GitHub)
             • /equipe — equipe de agentes que codam e controlam o celular
-            • Ônibus Teresina, sem comando: pergunte "qual ônibus tá perto de mim?", "ônibus 202 tá onde?",
-              "qual ônibus vai para o INSS?", "próximos na parada da Fripisa" ou
-              "me avisa quando o 202 estiver perto da parada do Fripisa",
-              "atualiza a previsão", "favorita essa parada", "abre essa parada no mapa" ou "compartilha essa previsão"
 
             Agora quem responde: $mode.
             Dica: os botões IA local / Online / Auto acima do campo de mensagem trocam de cérebro num toque, levando o contexto da conversa.

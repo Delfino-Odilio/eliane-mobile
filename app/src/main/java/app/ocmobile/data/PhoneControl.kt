@@ -262,8 +262,8 @@ object PhoneIntent {
         val text = raw.trim()
         if (text.isBlank() || text.startsWith("/")) return null
         val t = fold(text)
-        // Bus questions belong to the bus plugin, never here.
-        if (BusIntent.parse(text) != null) return null
+        // No bus check here: ElianeModules.route decides which independent
+        // module owns a phrase (explicit screen action wins, then bus).
         when {
             t in setOf("para de controlar", "parar controle", "para o controle", "para de mexer no celular",
                 "para de controlar o celular", "solta o celular") -> return Intent(Kind.STOP)

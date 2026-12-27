@@ -184,19 +184,19 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                 SettingsRow("Plugins, lembretes, tarefas e diagnóstico", subtitle = "Central da Eliane: integrações, automações, conhecimento e estado", chevron = true, onClick = { nav.push(Route.Centers) })
                 SettingsRow("Conversas, memória e personalidade", subtitle = "Pesquisar, renomear, fixar, arquivar, memória inteligente, backup e atualização", chevron = true, onClick = { nav.push(Route.Evolution) })
             }
-            app.ocmobile.ui.components.SectionLabel("Ônibus Teresina — novidade")
+            app.ocmobile.ui.components.SectionLabel("Módulo Ônibus Teresina (SIU) — independente")
             SettingsGroup {
-                var busOn by remember { mutableStateOf(app.ocmobile.data.Plugins.enabled("onibus")) }
+                var busOn by remember { mutableStateOf(app.ocmobile.data.ElianeModules.busOn()) }
                 SettingsRow(
                     "Ônibus Teresina (SIU) ao vivo",
                     subtitle = if (busOn)
-                        "Ativo, sem comando: pergunte “qual ônibus tá perto de mim?” — mapa/tabela do SIU e alerta mesmo com o app fechado"
+                        "Ativo, sem comando e sem ler a tela: pergunte “qual ônibus tá perto de mim?” — mapa/tabela do SIU e alerta mesmo com o app fechado"
                     else "Desligado: ligue para perguntar ônibus perto, linha, destino e parada naturalmente",
                     icon = Ic.Pin,
                     trailing = {
                         OcSwitch(busOn) {
                             busOn = it
-                            app.ocmobile.data.Plugins.setEnabled("onibus", it)
+                            app.ocmobile.data.Plugins.setEnabled(app.ocmobile.data.ElianeModules.BUS_ID, it)
                         }
                     },
                 )
@@ -239,13 +239,13 @@ fun SettingsScreen(nav: Nav, onMenu: () -> Unit) {
                 Modifier.padding(horizontal = 20.dp).padding(top = 10.dp),
                 size = 13.sp, color = c.textDim, lineHeight = 19.sp, raw = true,
             )
-            app.ocmobile.ui.components.SectionLabel("Controle do celular — novidade")
+            app.ocmobile.ui.components.SectionLabel("Módulo Assistente de tela — independente")
             SettingsGroup {
                 SettingsRow(
                     "Controle do celular",
                     subtitle = when {
                         !app.ocmobile.data.PhoneControl.enabled() ->
-                            "Desligado por padrão: ligue para a Eliane ler a tela e mexer nos outros apps com a sua permissão"
+                            "Desligado por padrão, independente do Ônibus: ligue para a Eliane ler a tela e mexer nos outros apps com a sua permissão"
                         !app.ocmobile.data.PhoneControl.serviceConnected() ->
                             "Ligado, falta ativar a acessibilidade da Eliane"
                         else -> "Pronto: “abre o WhatsApp”, “toca em Pesquisar”, “o que tá na tela?” — ação sensível pede confirmação"

@@ -150,7 +150,7 @@ fun PhoneToolsScreen(nav: Nav) {
                         }
                     }
                 }
-                SectionLabel("Favourite stops and alerts")
+                SectionLabel("Módulo Ônibus Teresina — paradas favoritas, alertas e registro")
                 val alerts = remember(prefs.busAlertsJson) { BusAlerts.list() }
                 if (alerts.isEmpty()) {
                     SettingsGroup {
@@ -188,7 +188,13 @@ fun PhoneToolsScreen(nav: Nav) {
                         "you open Eliane again. No GPS is used for a saved stop.",
                     Modifier.padding(horizontal = 20.dp).padding(top = 10.dp), size = 13.sp, color = c.textDim, lineHeight = 19.sp,
                 )
-                SectionLabel("Tools")
+                val busLog = remember(rev, prefs.busLog) { app.ocmobile.data.BusModuleLog.lines() }
+                if (busLog.isNotEmpty()) {
+                    SettingsGroup {
+                        SettingsRow("Registro do módulo Ônibus", subtitle = busLog.take(5).joinToString("\n"), icon = Ic.Bell)
+                    }
+                }
+                SectionLabel("Tools (ônibus e tela seguem os módulos: desligado some daqui para o agente)")
                 SettingsGroup {
                     PhoneBridge.all.forEach { t ->
                         SettingsRow(t.title, subtitle = t.desc.substringBefore(". ").removeSuffix("."), trailing = {
