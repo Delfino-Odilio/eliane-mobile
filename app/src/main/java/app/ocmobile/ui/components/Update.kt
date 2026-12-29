@@ -148,14 +148,8 @@ private fun WhatsNewHost() {
 object WhatsNew {
     val notes: Map<String, List<String>> = mapOf(
         "0.0.4 beta-5" to listOf(
-            "Ônibus Teresina ao vivo pelo SIU Mobile/TACOM, sem comando: pergunte “qual ônibus tá perto de mim?”",
-            "Novo cartão Controle de Ônibus com mapa, tabela de linhas, status e localização atualizados",
-            "Linha, destino, parada pelo nome e alerta de chegada por pergunta natural, no chat e na voz",
-            "Permissão de localização pedida só na hora da pergunta; notificação só para alerta",
-            "Favorita parada, atualiza a previsão, abre no mapa e compartilha, tudo falando naturalmente",
-            "Widgets na tela inicial: Eliane por voz no microfone e ônibus ao vivo com mapa/tabela",
+            "Widget Eliane por voz na tela inicial",
             "Chat apagado fica na tela para ler; conversar nele pede criar outro com o botão Criar e Conversar",
-            "Alerta de ônibus avisa mesmo com o app fechado, com notificação discreta e pouca bateria",
         ),
         "0.0.3 beta-6" to listOf(
             "Change a provider's address or key in place: tap it in Providers",

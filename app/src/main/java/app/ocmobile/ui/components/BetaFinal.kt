@@ -83,10 +83,6 @@ fun BetaFinalHost() {
                         size = 15.sp, color = c.textDim, lineHeight = 21.sp, align = TextAlign.Center, raw = true,
                     )
                     Spacer(Modifier.height(12.dp))
-                    Txt(
-                        "Novidade: Controle do celular — com a sua permissão, a Eliane lê a tela e mexe nos outros apps (abre, toca, rola, digita), com confirmação em ação sensível e botão Parar. E o Ônibus Teresina pelo SIU continua ao vivo, com alerta mesmo com o app fechado.",
-                        size = 14.sp, color = c.text, lineHeight = 20.sp, align = TextAlign.Center, raw = true,
-                    )
                     Spacer(Modifier.height(20.dp))
                     Box(
                         Modifier.fillMaxWidth().height(52.dp).clip(Oc.pill).background(Color.White)
@@ -124,11 +120,9 @@ fun BetaFinalHost() {
     }
 }
 
-private const val BETA_FINAL_VERSION = 4 // 4 = Controle do celular (accessibility, off by default); shown once even if revision 3 was seen
+private const val BETA_FINAL_VERSION = 4
 
 private val BETA_FEATURES: List<Pair<String, String>> = listOf(
-    "Controle do celular — novidade" to "Desligado por padrão: ligue o plugin e ative a acessibilidade da Eliane para ela ler a tela e mexer nos outros apps — “abre o WhatsApp”, “toca em Pesquisar”, “rola pra baixo”, “digita oi”, “o que tá na tela?”, “tira um print” ou tarefa completa “abre o WhatsApp e procura a Maria”. Enviar, apagar, comprar, pagar, banco, senha e permissões só com a sua confirmação no aviso sobre a tela; botão flutuante Parar interrompe na hora; campo de senha mascarado e log sem conteúdo. Junto com a IA local, /codar <tarefa> usa equipe de agentes, workspace, terminal, git e testes no aparelho; APK pesado compila no workflow do GitHub.",
-    "Ônibus Teresina (SIU) — novidade" to "Pergunte naturalmente “qual ônibus tá perto de mim?”, “ônibus 202 tá onde?” ou “qual vai para o INSS?”: dados ao vivo do SIU, card Controle de Ônibus com mapa e tabela, direção, minutos, parada, favoritos e alerta que avisa mesmo com o app fechado (notificação discreta, pouca bateria, para sozinho sem alertas). Localização e notificações são pedidas só quando necessárias.",
     "Chat de texto e de voz" to "Conversar digitando ou falando, com respostas em streaming e continuidade da conversa.",
     "Dois cérebros, um por vez" to "IA local no aparelho (offline, mexe no dispositivo) ou provedor online como a OpenRouter; troca no botão de cérebro ou por /provedor, com o contexto levado junto.",
     "Voz da Eliane" to "Reconhecimento em português, ElevenLabs feminina com a sua chave e voz do Android como reserva; assistente padrão abrindo direto na chamada de voz, chamando por Eliane ou Liane sem microfone em segundo plano.",
