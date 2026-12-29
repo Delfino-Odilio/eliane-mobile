@@ -229,9 +229,6 @@ private fun Shell(rt: RuntimeState) {
                 "route:github" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.GitHub) }
                 "route:backup" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.Backup) }
                 "route:skills" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.Skills) }
-                "route:phone" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.PhoneTools) }
-                "route:bus" -> { drawer.slideClose(); nav.root(Route.Home); nav.push(Route.BusLive) }
-                "route:phonecontrol" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.PhoneControl) }
                 "route:team" -> { drawer.slideClose(); nav.root(Route.Settings); nav.push(Route.Team) }
                 "route:openrouter" -> { drawer.slideClose(); nav.root(Route.Home); nav.push(Route.OpenRouter) }
                 "route:login" -> { drawer.slideClose(); nav.root(Route.Home); nav.push(Route.Login) }
@@ -613,9 +610,6 @@ private fun RouteContent(r: Route, nav: Nav, open: () -> Unit) {
         is Route.Files -> app.ocmobile.ui.screens.FilesScreen(r.path, nav)
         Route.Appearance -> AppearanceScreen(nav)
         Route.SideMenu -> app.ocmobile.ui.screens.SideMenuScreen(nav)
-        Route.PhoneTools -> app.ocmobile.ui.screens.PhoneToolsScreen(nav)
-        Route.BusLive -> app.ocmobile.ui.screens.BusLiveScreen(nav)
-        Route.PhoneControl -> app.ocmobile.ui.screens.PhoneControlScreen(nav)
         Route.GitHub -> app.ocmobile.ui.screens.GitHubScreen(nav)
         Route.Backup -> app.ocmobile.ui.screens.BackupScreen(nav)
         Route.Team -> app.ocmobile.ui.screens.TeamScreen(nav)

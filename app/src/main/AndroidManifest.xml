@@ -34,11 +34,6 @@
         <intent>
             <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
         </intent>
-        <!-- Controle do celular: see/launch the user's launcher apps by name -->
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
     </queries>
 
     <application
@@ -147,7 +142,7 @@
             </intent-filter>
         </service>
 
-        <!-- home-screen widgets: voice straight to the microphone, live bus map/table -->
+        <!-- home-screen widget: voice straight to the microphone -->
         <receiver
             android:name=".widgets.VoiceWidgetProvider"
             android:exported="true"
@@ -157,31 +152,6 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_voice_info" />
         </receiver>
-        <receiver
-            android:name=".widgets.BusWidgetProvider"
-            android:exported="true"
-            android:label="Ônibus Teresina ao vivo">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_bus_info" />
-        </receiver>
-
-        <!-- Controle do celular: accessibility hands (plugin off by default,
-             sensitive actions confirmed on overlay, floating Parar) -->
-        <service
-            android:name=".data.ElianeAccessibilityService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
-        </service>
-
         <activity
             android:name=".data.PhotoActivity"
             android:exported="false"
@@ -505,20 +475,6 @@
         <service
             android:name=".runtime.ServerService"
             android:exported="false" />
-
-        <!-- bus alerts with the app closed: light foreground service, only while an alert is on -->
-        <service
-            android:name=".data.BusAlertService"
-            android:exported="false" />
-        <receiver
-            android:name=".data.BusAlertReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-            </intent-filter>
-        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

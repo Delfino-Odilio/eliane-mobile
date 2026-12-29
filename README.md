@@ -74,7 +74,7 @@ Baixe o APK na [release mais recente](../../releases/latest) — atualmente a **
 
 - `runtime/` baixa e descompacta o rootfs e o OpenCode e roda tudo via proot (do Termux, embarcado como `libproot.so` em `jniLibs`). O `ServerService` é um serviço em primeiro plano que mantém o servidor vivo.
 - `api/` é um cliente REST e SSE para o OpenCode 1.x.
-- `data/` guarda estado do chat, catálogo de modelos, uso, memória, skills, login do GitHub, o servidor MCP do celular (`PhoneBridge`), traduções e backup.
+- `data/` guarda estado do chat, catálogo de modelos, uso, memória, skills, login do GitHub, traduções e backup.
 - `ui/` é o app em Compose. Os visuais ficam em `ui/theme/Looks.kt`; os blocos de gráfico e imagem, em `ui/components/RichBlocks.kt`.
 - `assistant/` traz o assistente de voz: `ElianeVoiceInteractionService`, `AssistantActivity` e `ElianeRecognitionService`.
 - `tools/connect-qr.sh` sobe o OpenCode num computador e imprime o QR code para o app.

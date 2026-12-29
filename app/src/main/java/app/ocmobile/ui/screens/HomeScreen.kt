@@ -203,24 +203,12 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
                 LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp)) {
                     items(unified) { (role, content, source) ->
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = if (role == "user") Alignment.End else Alignment.Start) {
-                            val bus = if (role == "user") null else app.ocmobile.data.BusCard.parse(content)
-                            if (bus?.card != null) {
-                                // Controle de Ônibus card above, organized text below;
-                                // a payload that fails to parse falls back to text only.
-                                app.ocmobile.ui.components.BusCardView(bus.card)
-                                Spacer(Modifier.height(8.dp))
-                                Box(
-                                    Modifier.fillMaxWidth().clip(Oc.round(18.dp))
-                                        .background(c.surface)
-                                        .border(1.dp, c.border, Oc.round(18.dp))
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                ) { Txt(bus.text, size = 15.sp, lineHeight = 21.sp, raw = true) }
-                            } else Box(
+                            Box(
                                 Modifier.clip(Oc.round(18.dp))
                                     .background(if (role == "user") c.userBubble else c.surface)
                                     .border(1.dp, c.border, Oc.round(18.dp))
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
-                            ) { Txt(bus?.text ?: content, size = 15.sp, lineHeight = 21.sp, raw = true) }
+                            ) { Txt(app.ocmobile.data.BusCard.strip(content), size = 15.sp, lineHeight = 21.sp, raw = true) }
                             if (role != "user" && source.isNotBlank())
                                 Txt(source, size = 12.sp, color = c.textDim, modifier = Modifier.padding(top = 3.dp, start = 4.dp), raw = true)
                         }
@@ -304,7 +292,7 @@ fun HomeScreen(nav: Nav, onMenu: () -> Unit, code: Boolean = false) {
             if (code && Graph.prefs.composerChips) Box(Modifier.padding(bottom = 6.dp)) { ComposerChips(Graph.prefs.currentDir, git = !Graph.devices.isRemote) { picker = true } }
             // brain toggle lives as the small button in the top bar (BrainTopButton), not a big bar here
             if (deletedChat) Txt("Chat excluído — você pode ler, mas para conversar crie outro chat.", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 13.sp, color = c.textDim, raw = true)
-            if (!code && !ghost) Txt("Dica: pergunte “qual ônibus tá perto de mim?” · botão de cérebro troca local/online · /ajuda", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
+            if (!code && !ghost) Txt("Dica: botão de cérebro troca local/online · /ajuda", Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp), size = 12.sp, color = c.textDim, raw = true)
             ComposerHost(
                 state = state, nav = nav, busy = sending, dashed = ghost,
                 placeholder = if (code) "Describe a task" else if (Oc.look.id.kimiLike) "Ask anything" else "Chat with OpenCode…",

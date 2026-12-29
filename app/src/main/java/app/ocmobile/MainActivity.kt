@@ -17,7 +17,7 @@ class MainActivity : ComponentActivity() {
         // First-token latency only: warm the chosen brain while the UI draws, so the
         // first message does not pay server-start/TLS setup. Idempotent, one brain.
         runCatching { app.ocmobile.data.Hybrid.prewarm() }
-        setContent { OcTheme { OcRoot(); app.ocmobile.ui.components.BusPermissionHost() } }
+        setContent { OcTheme { OcRoot() } }
         handle(intent)
     }
 
@@ -31,13 +31,6 @@ class MainActivity : ComponentActivity() {
         if (i?.action == android.content.Intent.ACTION_VIEW) i.dataString?.let { app.ocmobile.data.ConnectLink.offer(it) }
         // only a chat id may come from outside (notifications): "route:..." is internal navigation,
         // an exported intent must never reach settings/backup/connect/preview screens
-        // home-screen bus widget tap: only this fixed internal destination, nothing else from outside
-        if (i?.getBooleanExtra("open_bus", false) == true) Graph.chats.openRequest.value = "route:bus"
-        if (i?.getStringExtra("eliane_widget") == "bus") {
-            app.ocmobile.data.BrainCommands.focusBusLine =
-                i.getStringExtra("eliane_bus_line")?.filter { it.isDigit() }?.take(6).orEmpty()
-            Graph.chats.openRequest.value = "route:bus"
-        }
         i?.getStringExtra("session")?.takeIf { !it.startsWith("route:") }?.let { Graph.chats.openRequest.value = it }
         if (i?.action == android.content.Intent.ACTION_SEND || i?.action == android.content.Intent.ACTION_SEND_MULTIPLE) {
             app.ocmobile.data.ShareInbox.take(this, i)

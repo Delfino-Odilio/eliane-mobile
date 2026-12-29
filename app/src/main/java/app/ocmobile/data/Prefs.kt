@@ -215,13 +215,6 @@ class Prefs(ctx: Context) {
     var brainPrune by str("brain_prune", "8000")       // tool output cut to head and tail above this many characters; 0 keeps it
     var updateAuto by bool("update_auto", true)          // check GitHub releases on launch
     var autoResume by bool("auto_resume", false)          // a task cut off by a stopped server continues by itself
-    var phoneTools by bool("phone_tools", true)          // "phone" MCP: the agent can act on this phone
-    var phoneToken by secret("phone_token", "")
-    var phoneToolsOff by str("phone_tools_off", "")      // disabled tools, comma-separated
-    var busAlertsJson by str("bus_alerts", "[]")       // favourite SIU stops and bus alerts, as JSON
-    var busLocationAsked by bool("bus_location_asked", false) // location permission was already requested (permanent-denial detection)
-    var busNotifAsked by bool("bus_notif_asked", false)       // notification permission was already requested for bus alerts
-    var busLog by str("bus_log", "")                        // bus module log: time/action/result only, never coordinates
     var googleMapsKey by secret("google_maps_key", "")   // optional Google Maps Geocoding/Places key, encrypted like other secrets
     var liveNotify by bool("live_notify", true)          // notification with work progress and permission buttons
     var questionAuto by bool("question_auto", true)      // a question nobody answers for 10 minutes: the agent picks itself
@@ -322,9 +315,6 @@ class Prefs(ctx: Context) {
     var safTreeUri by str("saf_tree_uri", "")
     var safPending by str("saf_pending", "")
     var safAudit by str("saf_audit", "")
-    /** Controle do celular (acessibilidade): desligado por padrão, log sem conteúdo. */
-    var phoneControlOn by bool("phone_control_on", false)
-    var phoneControlLog by str("phone_control_log", "")
 
 
     // Server
@@ -401,7 +391,7 @@ class Prefs(ctx: Context) {
 
     /** Todos os segredos conhecidos neste aparelho, para redação (BugReport): valores exatos. */
     fun knownSecrets(): List<String> {
-        val out = mutableListOf(openRouterKey, elevenKey, phoneToken, serverPassword, googleMapsKey)
+        val out = mutableListOf(openRouterKey, elevenKey, serverPassword, googleMapsKey)
         runCatching {
             val arr = org.json.JSONArray(devicesJson)
             for (i in 0 until arr.length()) out += arr.optJSONObject(i)?.optString("password").orEmpty()

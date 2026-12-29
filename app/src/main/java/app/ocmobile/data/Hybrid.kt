@@ -405,8 +405,7 @@ object Hybrid {
         val codingBrief = if (text.trim().lowercase().startsWith("/codar"))
             "Tarefa de código no aparelho (Eliane): trabalhe no workspace/projeto atual, use a equipe de agentes " +
                 "se estiver ativa, terminal e git do Ubuntu local, rode testes/lint quando existirem e reporte o que " +
-                "passou/falhou sem inventar. Para mexer em outros apps use as ferramentas phone_* (phone_screen antes/depois, " +
-                "confirmação do usuário em ação sensível é obrigatória e cancelamento é final). Não prometa compilar APK " +
+                "passou/falhou sem inventar. Não prometa compilar APK " +
                 "pesado no celular: prepare o código e, se houver workflow do GitHub, deixe pronto para Run workflow. " +
                 "Relatório final curto: arquivos mudados, testes, commit/workflow e próximo passo."
             else null
